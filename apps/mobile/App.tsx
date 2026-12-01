@@ -1,3 +1,4 @@
+import { BasketScanner, type ScanResult } from './src/components/BasketScanner';
 import {SaleConflictFeedback} from './src/components/SaleConflictFeedback';
 import {saleConflictIssue,canCorrectSaleAttempt,type SaleConflictIssue} from './src/data/saleConflict';
 import {submittedAttempts} from './src/data/purchaseAttemptStorage';
@@ -128,6 +129,9 @@ import {
 } from "./src/data/purchaseReceipt";
 import { AuthScreen } from "./src/screens/AuthScreen";
 import { StockScreen } from "./src/screens/StockScreen";
+import { StartupLoading } from './src/components/StartupLoading';
+import { restoreSession } from './src/auth/restoreSession';
+import { instanceFetch } from './src/auth/session';
 
 type CardLanguage = "fr" | "en" | "ja" | "zh";
 type CardCondition = "M" | "NM" | "EX" | "GD" | "LP" | "PL" | "PO";
@@ -225,6 +229,8 @@ export default function App() {
   }
 
   const [ready, setReady] = useState(false);
+  const [startupError, setStartupError] = useState('');
+  const [startupAttempt, setStartupAttempt] = useState(0);
   const [authenticated, setAuthenticated] = useState(false);
   useEffect(() => {
     setSessionForeground(authenticated && AppState.currentState === "active");
@@ -433,19 +439,27 @@ export default function App() {
   }, []);
 
   useEffect(() => {
+    let active = true;
     void (async () => {
       const saved = await readInstanceUrl();
+      if (!active) return;
       setInstanceUrl(saved ?? "");
       setInstanceReady(Boolean(saved));
       if (saved) await loadBranding();
-      setAuthenticated(Boolean(saved && (await readSession())));
+      if (!active) return;
+      const valid = saved ? await restoreSession({
+        readToken: readSession,
+        verify: () => instanceFetch('/auth/profile', {}, true),
+        clear: clearSession,
+      }) : false;
+      if (!active) return;
+      setAuthenticated(valid);
       setReady(true);
-    })().catch((reason) => {
-      setError(String(reason));
-      setInstanceError(String(reason));
-      setReady(true);
+    })().catch(() => {
+      if (active) setStartupError('Impossible de vérifier votre session. Vérifiez votre connexion puis réessayez.');
     });
-  }, []);
+    return () => { active = false; };
+  }, [startupAttempt]);
   useEffect(
     () =>
       onSessionExpired(() => {
@@ -1070,6 +1084,14 @@ export default function App() {
     if (!selected || next === 0) toggleSale(item);
     setSaleQuantities(current => ({ ...current, [item._id]: String(next || 1) }));
   };
+  const addScannedItem = (item: Item): ScanResult => {
+    if (saleLock.current) return 'blocked';
+    setItems(current => current.some(row => row._id === item._id) ? current.map(row => row._id === item._id ? item : row) : [...current, item]);
+    setSelectedItemIds(ids => ids.includes(item._id) ? ids : [...ids, item._id]);
+    setSaleQuantities(current => ({ ...current, [item._id]: '1' }));
+    setSalePrices(prices => ({ ...prices, [item._id]: item.askingPriceCents === undefined ? '' : (item.askingPriceCents / 100).toFixed(2) }));
+    return 'added';
+  };
   const basketUnitCount = selectedItems.reduce((sum, item) => sum + (Number(saleQuantities[item._id] ?? '1') || 0), 0);
   const saleTotalCents = selectedItems.reduce((sum, item) => sum + Math.round((Number((salePrices[item._id] ?? '').replace(',', '.')) || 0) * 100) * (Number(saleQuantities[item._id] ?? '1') || 0), 0);
   async function reviewSaleConflict(itemId?:string,summary?:string) {
@@ -1204,11 +1226,8 @@ export default function App() {
   };
 
   if (!ready)
-    return (
-      <SafeAreaView style={styles.page} onTouchStart={markUserActivity}>
-        <ActivityIndicator />
-      </SafeAreaView>
-    );
+    return <StartupLoading error={startupError} onRetry={() => { setStartupError(''); setStartupAttempt(value => value + 1); }} />;
+  if (instanceReady && !brandingReady && !brandingError) return <StartupLoading />;
   if (instanceReady && !brandingReady)
     return <SafeAreaView style={styles.page}><View style={{padding: 24, gap: 16}}>
       <Text style={{color: colors.text}}>{brandingError || 'Connexion à la boutique…'}</Text>
@@ -1759,6 +1778,7 @@ export default function App() {
               <Text style={[{ color: colors.text }, styles.saleIntro]}>
                 Retrouvez une carte ou un produit, puis ajustez les quantités avant de passer au paiement.
               </Text>
+              <BasketScanner basketIds={selectedItemIds} disabled={busy} onAdd={addScannedItem} />
               <SearchField
                 value={saleSearch}
                 onChange={setSaleSearch}
@@ -1821,6 +1841,7 @@ export default function App() {
 
           {(page === "saleSummary" || page === "salePayment") && (
             <View>
+              {page === "saleSummary" && <BasketScanner basketIds={selectedItemIds} disabled={busy} onAdd={addScannedItem} />}
               {saleConflict&&(saleReviewTarget?<View style={{gap:8,marginBottom:12}}><Text style={{color:colors.secondary}}>Panier conservé. La ligne choisie est affichée en premier.</Text><ActionButton secondary label="Afficher la vérification du stock" onPress={()=>setSaleReviewTarget(null)}/><ActionButton secondary label="Corriger après refus confirmé" onPress={()=>void reviewSaleConflict()}/></View>:<SaleConflictFeedback issue={saleConflict} onReview={(itemId,summary)=>void reviewSaleConflict(itemId,summary)} onRefreshStock={()=>{saleStockData.reload();setPage('sales');}}/>)}
               {!selectedItems.length ? (
                 <View>

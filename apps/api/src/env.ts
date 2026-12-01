@@ -22,6 +22,8 @@ const schema = z.object({
   JWT_TTL_SECONDS: z.coerce.number().int().positive().default(3600),
   SESSION_REFRESH_INTERVAL_SECONDS: z.coerce.number().int().positive().default(900),
   WEB_ORIGIN: z.string().url(),
+  // Public site used in shared links and label QR codes; defaults to WEB_ORIGIN.
+  PUBLIC_SITE_URL: z.string().url().optional(),
   COOKIE_SECURE: z
     .enum(['true', 'false'])
     .default('true')

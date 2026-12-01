@@ -22,6 +22,7 @@ export type Seller = {
   address?: string;
 };
 export type Item = {
+  publicId?: string; labelPrintedAt?: number; labelPriceCents?: number | null; labelCondition?: string;
   productRevision?: number; revision?: number; variant?: string; privateNotes?: string; publicAttributes?: Record<string,string>; privateAttributes?: Record<string,string>; catalogueCardId?: string; catalogueSetId?: string;
   quantity?: number; format?: 'display' | 'booster' | 'box' | 'other'; packSize?: number; taxRateBps?: number; coverPhotoId?: string;
   hiddenFromCatalogue?: boolean;
@@ -268,6 +269,10 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
       INVALID_STOCK_SELECTION: 'Sélectionnez entre 1 et 500 articles distincts.',
       ITEM_NOT_AVAILABLE: 'Une des cartes n’est plus disponible dans le stock.',
       PURCHASE_NOT_FOUND: 'Rachat introuvable.',
+      LABEL_NOT_FOUND: 'Carte introuvable.',
+      LABEL_JOB_NOT_FOUND: 'Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis le stock.',
+      LABEL_JOB_CLOSED: 'Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis le stock.',
+      INVALID_LABEL_SELECTION: 'Sélection d’étiquettes invalide. Actualisez le stock.',
     };
     const error = new Error(
       (payload.error && messages[payload.error]) ||

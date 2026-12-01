@@ -72,6 +72,11 @@ export default defineSchema({
     .index('by_owner', ['ownerId'])
     .index('by_seller', ['sellerId']),
   items: defineTable({
+    publicId: v.optional(v.string()),
+    labelPrintedAt: v.optional(v.number()),
+    labelPriceCents: v.optional(v.union(v.number(), v.null())),
+    labelCondition: v.optional(v.string()),
+    labelPreparedAt: v.optional(v.number()),
     revision: v.optional(v.number()),
     variant: v.optional(v.string()),
     publicAttributes: v.optional(v.record(v.string(),v.string())),
@@ -139,7 +144,20 @@ export default defineSchema({
     .index('by_status', ['status'])
     .index('by_purchase', ['purchaseId'])
     .index('by_consignment', ['consignmentId'])
-    .index('by_owner_operation', ['ownerId', 'operationId']),
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_public_id', ['publicId']),
+  labelPrintJobs: defineTable({
+    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
+    mode: v.union(v.literal('toPrint'), v.literal('toReprint'), v.literal('items')),
+    entries: v.array(v.object({
+      itemId: v.id('items'), publicId: v.string(), name: v.string(), identifier: v.optional(v.string()),
+      priceCents: v.union(v.number(), v.null()), condition: v.string(),
+    })),
+    remaining: v.number(),
+    createdAt: v.number(),
+    confirmOperationId: v.optional(v.string()), confirmDigest: v.optional(v.string()),
+    confirmedItemIds: v.optional(v.array(v.id('items'))), confirmedAt: v.optional(v.number()),
+  }).index('by_owner_operation', ['ownerId', 'operationId']),
   stockVisibilityOperations: defineTable({
     ownerId: v.string(),
     operationId: v.string(),

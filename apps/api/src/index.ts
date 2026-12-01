@@ -10,6 +10,7 @@ import { env } from './env.js';
 import { attachmentRoutes } from './routes/attachments.js';
 import { authRoutes } from './routes/auth.js';
 import { catalogueRoutes } from './routes/catalogue.js';
+import { publicCardRoutes } from './routes/publicCard.js';
 import { operationRoutes } from './routes/operations.js';
 import { marketPriceRoutes } from './routes/marketPrices.js';
 
@@ -27,9 +28,10 @@ app.use(
 );
 app.route('/',publicConfigRoutes());
 app.get('/.well-known/jwks.json', async (c) => c.json(await jwks()));
-app.get('/api/v1/instance', (c) => c.json({ service: 'tcg-marge-api', apiVersion: 1, imageUploadFormats: ['image/jpeg', 'image/png', 'image/webp'], convexUrl: env.CONVEX_URL }));
+app.get('/api/v1/instance', (c) => c.json({ service: 'tcg-marge-api', apiVersion: 1, imageUploadFormats: ['image/jpeg', 'image/png', 'image/webp'], convexUrl: env.CONVEX_URL, publicSiteUrl: env.PUBLIC_SITE_URL ?? env.WEB_ORIGIN }));
 app.route('/api/v1/auth', authRoutes(repo));
 app.route('/', catalogueRoutes());
+app.route('/', publicCardRoutes());
 app.route('/api/v1/receipts', receiptRoutes(repo));
 app.route('/api/v1', marketPriceRoutes(repo));
 app.route('/api/v1', attachmentRoutes(repo));

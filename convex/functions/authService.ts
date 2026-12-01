@@ -22,7 +22,7 @@ export const execute = action({
       v.literal('ticketIdentity'), v.literal('ticketArchive'), v.literal('ticketClaimEmail'), v.literal('ticketEmailResult'),
       v.literal('consignmentDocumentIdentity'), v.literal('consignmentDocumentArchive'),
       v.literal('receiptPrepare'), v.literal('receiptGet'), v.literal('receiptList'), v.literal('receiptSign'), v.literal('receiptArchive'), v.literal('receiptClaimEmail'), v.literal('receiptEmailResult'),
-      v.literal('cataloguePhotoObject'),
+      v.literal('cataloguePhotoObject'), v.literal('publicCardPhotoObject'),
       v.literal('accountByEmail'),
       v.literal('accountById'),
       v.literal('signatoryProfile'),
@@ -58,6 +58,8 @@ export const execute = action({
 
       case 'cataloguePhotoObject':
         return ctx.runQuery(internal.operations.cataloguePhotoObject, args.payload);
+      case 'publicCardPhotoObject':
+        return ctx.runQuery(internal.labels.publicCardPhotoObject, args.payload);
       case 'accountByEmail':
         return ctx.runQuery(internal.auth.accountByEmail, args.payload);
       case 'accountById':

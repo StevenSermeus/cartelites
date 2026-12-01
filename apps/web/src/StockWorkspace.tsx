@@ -13,6 +13,8 @@ import {
   FiMinus,
   FiPackage,
   FiPlus,
+  FiPrinter,
+  FiShare2,
   FiSearch,
   FiShoppingBag,
   FiShoppingCart,
@@ -27,6 +29,8 @@ import './stock-workspace.css';
 import {MarketPrices} from './MarketPrices';
 import {StockTraceability} from './StockTraceability';
 import type {Request} from './GradingCompanies';
+import { LabelPrintDialog, LabelStatusBadge, ShareCardDialog, assignMissingPublicIds, useLabelSummary, type PrintRequest } from './CardLabels';
+import { formatLabelPrice, labelStatus, tracksLabel } from '../../../packages/domain/src/cardLabels';
 
 export type StockWorkspaceItem = {
   _id: string;
@@ -58,6 +62,10 @@ export type StockWorkspaceItem = {
   purchaseReference?: string;
   coverPhotoId?: string;
   photos?: { _id: string; filename: string; contentType?: string }[];
+  publicId?: string;
+  labelPrintedAt?: number;
+  labelPriceCents?: number | null;
+  labelCondition?: string;
 };
 export type StockFilters = {
   tcg: 'all' | 'pokemon' | 'riftbound' | 'other';
@@ -68,6 +76,7 @@ export type StockFilters = {
   gradingStatus: 'all' | 'graded' | 'ungraded';
   gradingCompany: string;
   gradingGrade: string;
+  label: 'all' | 'toPrint' | 'toReprint' | 'upToDate' | 'sold';
 };
 export type StockWorkspaceProps<T extends StockWorkspaceItem = StockWorkspaceItem> = {
   items: readonly T[];
@@ -218,6 +227,9 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
   const detail = inspected ? (items.find((item) => item._id === inspected._id) ?? inspected) : null;
   const [priceError, setPriceError] = useState('');
   const [priceNotice, setPriceNotice] = useState('');
+  const [sharing, setSharing] = useState<T | null>(null), [printing, setPrinting] = useState<PrintRequest | null>(null), [labelNotice, setLabelNotice] = useState('');
+  const labels = useLabelSummary(true);
+  useEffect(() => { void assignMissingPublicIds(props.request); }, [props.request]);
   const priceErrorId = useId();
   const priceInput = useRef<HTMLInputElement>(null);
   useEffect(() => { setPriceError(''); setPriceNotice(''); }, [detail?._id]);
@@ -228,7 +240,7 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
     Number(filters.gradingCompany !== 'all' && filters.gradingCompany !== '') +
     Number(Boolean(filters.gradingGrade.trim()));
   const hasFilters = Boolean(
-    filters.tcg !== 'all' || filters.series || filters.search || filters.origin !== 'all' || filters.visibility !== 'all' || advancedCount,
+    filters.tcg !== 'all' || filters.series || filters.search || filters.origin !== 'all' || filters.visibility !== 'all' || filters.label !== 'all' || advancedCount,
   );
   const blocked = busy || visibilityBusy;
   function updateFilter<K extends keyof StockFilters>(key: K, value: StockFilters[K]) {
@@ -244,6 +256,7 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
       gradingStatus: 'all',
       gradingCompany: 'all',
       gradingGrade: '',
+      label: 'all',
     });
   }
   function inspect(item: T) {
@@ -346,6 +359,16 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
             <option value="hidden">Masqué du catalogue</option>
           </select>
         </label>
+        <label className="sw-filter">
+          <span className="sw-sr-only">Statut des étiquettes</span>
+          <select aria-label="Statut des étiquettes" value={filters.label} onChange={(event) => updateFilter('label', event.target.value as StockFilters['label'])}>
+            <option value="all">Toutes les étiquettes</option>
+            <option value="toPrint">À imprimer</option>
+            <option value="toReprint">À réimprimer</option>
+            <option value="upToDate">À jour</option>
+            <option value="sold">Vendues</option>
+          </select>
+        </label>
         <Button
           type="button"
           variant="outline"
@@ -445,6 +468,15 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
           {props.notice}
         </p>
       )}
+      <div className="label-toolbar" aria-label="Étiquettes">
+        <span role="status">{labelNotice || (labels.error ? 'Compteurs d’étiquettes indisponibles.' : 'Étiquettes Brother 62 × 20 mm, deux stickers par bande.')}</span>
+        <Button type="button" variant="outline" disabled={!labels.summary?.toPrint} onClick={() => { setLabelNotice(''); setPrinting({ mode: 'toPrint' }); }}>
+          <FiPrinter aria-hidden="true" /> Imprimer tout ({labels.summary?.toPrint ?? '…'})
+        </Button>
+        <Button type="button" variant="outline" disabled={!labels.summary?.toReprint} onClick={() => { setLabelNotice(''); setPrinting({ mode: 'toReprint' }); }}>
+          <FiPrinter aria-hidden="true" /> Réimprimer les étiquettes modifiées ({labels.summary?.toReprint ?? '…'})
+        </Button>
+      </div>
       <div className="sw-bulk" aria-label="Visibilité groupée">
         <span className="sw-bulk-caption" role="status">
           {selection.size
@@ -503,6 +535,7 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
                 Prix demandé
               </th>
               <th scope="col">Catalogue</th>
+              <th scope="col">Étiquette</th>
               <th className="sw-basket-cell" scope="col">
                 Panier
               </th>
@@ -512,6 +545,9 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
             {loading && !items.length
               ? Array.from({ length: 5 }, (_, index) => (
                   <tr className="sw-skeleton-row" key={index} aria-hidden="true">
+                    <td>
+                      <span />
+                    </td>
                     <td>
                       <span />
                     </td>
@@ -641,6 +677,12 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
                             <FiEye aria-hidden="true" />
                           )}
                           <span>{item.hiddenFromCatalogue ? 'Masqué' : 'Visible'}</span>
+                        </Button>
+                      </td>
+                      <td className="sw-label-cell" data-label="Étiquette">
+                        <LabelStatusBadge item={item} />
+                        <Button type="button" variant="ghost" size="sm" aria-label={`Partager ${item.name}`} onClick={() => setSharing(item)}>
+                          <FiShare2 aria-hidden="true" /> Partager
                         </Button>
                       </td>
                       <td className="sw-basket-cell" data-label="Panier">
@@ -797,7 +839,24 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
                 )}
                 {detail.hiddenFromCatalogue ? 'Publier au catalogue' : 'Masquer du catalogue'}
               </Button>
+              <Button type="button" variant="ghost" onClick={() => setSharing(detail)}>
+                <FiShare2 aria-hidden="true" /> Partager
+              </Button>
+              {tracksLabel(detail) && detail.status === 'available' && (
+                <Button type="button" variant="ghost" onClick={() => { setLabelNotice(''); setPrinting({ mode: 'items', itemIds: [detail._id] }); }}>
+                  <FiPrinter aria-hidden="true" /> {labelStatus(detail) === 'toPrint' ? 'Imprimer l’étiquette' : 'Réimprimer l’étiquette'}
+                </Button>
+              )}
             </div>
+            {tracksLabel(detail) && (
+              <section className="sw-detail-section">
+                <h3>Étiquette</h3>
+                <p><LabelStatusBadge item={detail} /> {labelNotice}</p>
+                {detail.labelPrintedAt !== undefined && (
+                  <p>Dernière impression confirmée le {formatDate(detail.labelPrintedAt)} · {formatLabelPrice(detail.labelPriceCents ?? null)} · {detail.labelCondition}</p>
+                )}
+              </section>
+            )}
             <section className="sw-detail-section">
               <h3>Prix dans le catalogue public</h3>
               <p>{detail.priceVisible === false ? 'Prix masqué aux visiteurs.' : 'Prix affiché aux visiteurs.'} Le prix reste visible dans votre stock.</p>
@@ -982,6 +1041,8 @@ export function StockWorkspace<T extends StockWorkspaceItem>(props: StockWorkspa
           </DialogContent>
         </Dialog>
       )}
+      {sharing && <ShareCardDialog item={sharing} request={props.request} onClose={() => setSharing(null)} />}
+      {printing && <LabelPrintDialog print={printing} request={props.request} onClose={() => setPrinting(null)} onRecorded={setLabelNotice} />}
     </section>
   );
 }

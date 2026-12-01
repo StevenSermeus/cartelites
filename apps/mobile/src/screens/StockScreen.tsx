@@ -9,6 +9,9 @@ import {MarketPricePanel} from '../components/MarketPricePanel';
 import { shopCurrency } from '../theme/shopFormatting';
 import { realtime } from '../data/realtime';
 import { InventoryManager } from '../components/InventoryManager';
+import { LabelPrintSheet, LabelStatus, LabelToolbar, ShareCardSheet } from '../components/CardLabels';
+import type { PrintRequest } from '../data/cardLabels';
+import { formatLabelPrice, labelStatus, tracksLabel } from '../../../../packages/domain/src/cardLabels';
 import { StockTraceability } from '../components/StockTraceability';
 import { useTheme, type ThemeColors } from "../theme/ThemeProvider";
 import { Ionicons } from "@expo/vector-icons";
@@ -177,6 +180,8 @@ export function StockScreen({
     return realtime.subscribe<Item | null>('readModels:record', {resource: 'stock', id: focusedId}, setFocusedItem, error => setPriceMessage(error.message));
   }, [focusedId]);
   const [priceSaving, setPriceSaving] = useState(false);
+  const [sharing, setSharing] = useState<Item | null>(null), [printing, setPrinting] = useState<PrintRequest | null>(null), [labelNotice, setLabelNotice] = useState('');
+  const [label, setLabel] = useState<'all' | 'toPrint' | 'toReprint' | 'upToDate' | 'sold'>('all');
   const [priceMessage, setPriceMessage] = useState("");
   const [search, setSearch] = useState("");
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -278,6 +283,7 @@ export function StockScreen({
     Number(productType !== "all") +
     Number(origin !== "all") +
     Number(visibility !== "all") +
+    Number(label !== "all") +
     Number(gradingStatus !== "all") +
     Number(gradingCompany !== "all") +
     Number(Boolean(gradingText.trim()));
@@ -302,6 +308,7 @@ export function StockScreen({
       gradingStatus,
       gradingCompany,
       gradingText,
+      ...(label !== 'all' ? { label, ...(label === 'sold' ? { status: 'sold' } : {}) } : {}),
       size: pageSize,
     },
     true,
@@ -320,6 +327,7 @@ export function StockScreen({
     pageSize,
     origin,
     visibility,
+    label,
   ]);
   const previousFilter = useRef(filterKey);
   useEffect(() => {
@@ -384,6 +392,12 @@ export function StockScreen({
       </Pressable>
     );
   }
+  const labelSheets = (
+    <>
+      {sharing && <ShareCardSheet item={sharing} onClose={() => setSharing(null)} />}
+      {printing && <LabelPrintSheet print={printing} onClose={() => setPrinting(null)} onRecorded={message => { setLabelNotice(message); data.reload(); }} />}
+    </>
+  );
   const pagination = () =>
     data.loading || data.error || data.hasPrevious || data.nextCursor ? (
       <Pagination data={data} />
@@ -481,6 +495,18 @@ export function StockScreen({
                   setVisibility,
                 )}
                 {filterChoice(
+                  "Étiquettes",
+                  label,
+                  [
+                    ["all", "Toutes"],
+                    ["toPrint", "À imprimer"],
+                    ["toReprint", "À réimprimer"],
+                    ["upToDate", "À jour"],
+                    ["sold", "Vendues"],
+                  ] as const,
+                  setLabel,
+                )}
+                {filterChoice(
                   "Origine",
                   origin,
                   [
@@ -534,6 +560,7 @@ export function StockScreen({
                   setSeriesSearch('');
                   setSeriesOpen(false);
                   setVisibility("all");
+                  setLabel("all");
                   setOrigin("all");
                   setProductType("all");
                   setGradingStatus("all");
@@ -563,6 +590,7 @@ export function StockScreen({
       {(
         <>
           <InventoryManager onChanged={async () => { await onRefresh(); data.reload(); }} />
+          <LabelToolbar notice={labelNotice} onPrint={print => { setLabelNotice(''); setPrinting(print); }} />
           <View style={styles.filterRow}>
             <Pressable
               accessibilityRole="button"
@@ -756,6 +784,7 @@ export function StockScreen({
                     {item.origin === "consignment" ? " · Dépôt" : item.origin === "supplier" ? ` · Fournisseur · ${item.quantity ?? 0} en stock` : ""}
                     {item.hiddenFromCatalogue ? " · Masqué" : " · En ligne"}
                   </Text>
+                  <LabelStatus item={item} />
                   <Text style={styles.rowPrice}>
                     {item.askingPriceCents === undefined
                       ? "—"
@@ -816,9 +845,27 @@ export function StockScreen({
                           .join(" · ")}
                       </Text>
                       <Text style={[{ color: colors.text }, styles.tag]}>
-                        {item.status === 'available' ? 'Disponible' : 'Indisponible'}
+                        {item.status === 'available' ? 'Disponible' : item.status === 'sold' ? 'Vendue' : 'Indisponible'}
                       </Text>
                     </View>
+                    <View style={[styles.card, { gap: 8 }]}>
+                      <LabelStatus item={item} />
+                      {tracksLabel(item) && item.labelPrintedAt !== undefined && (
+                        <Text style={[{ color: colors.text }, styles.details]}>
+                          Dernière impression confirmée le {new Date(item.labelPrintedAt).toLocaleDateString('fr-BE')} · {formatLabelPrice(item.labelPriceCents ?? null)} · {item.labelCondition}
+                        </Text>
+                      )}
+                      {!!labelNotice && <Text accessibilityRole="alert" style={[{ color: colors.text }, styles.details]}>{labelNotice}</Text>}
+                      <Pressable accessibilityRole="button" style={styles.pageButton} onPress={() => setSharing(item)}>
+                        <Text style={[{ color: colors.text }, styles.pageButtonText]}>Partager</Text>
+                      </Pressable>
+                      {tracksLabel(item) && item.status === 'available' && (
+                        <Pressable accessibilityRole="button" style={styles.pageButton} onPress={() => { setLabelNotice(''); setPrinting({ mode: 'items', itemIds: [item._id] }); }}>
+                          <Text style={[{ color: colors.text }, styles.pageButtonText]}>{labelStatus(item) === 'toPrint' ? 'Imprimer l’étiquette' : 'Réimprimer l’étiquette'}</Text>
+                        </Pressable>
+                      )}
+                    </View>
+                    {labelSheets}
                     <View style={styles.card}>
                       <View style={styles.formRow}>
                         <Text
@@ -1080,6 +1127,7 @@ export function StockScreen({
           Aucun article disponible trouvé.
         </Text>
       )}
+      {!focusedItem && labelSheets}
     </View>
   );
 }

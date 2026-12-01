@@ -12,5 +12,6 @@ export default defineConfig({
         .replace('%BRAND_COLOR%', escape(brand.theme.light.primary));
     },
   }],
-  server: { host: '0.0.0.0', port: 5174, strictPort: true },
+  // Public card pages are rendered by the API, as behind Nginx in production.
+  server: { host: '0.0.0.0', port: 5174, strictPort: true, proxy: { '/c/': (process.env.VITE_API_URL ?? 'http://localhost:3001').replace(/\/api\/v1\/?$/, '') } },
 });

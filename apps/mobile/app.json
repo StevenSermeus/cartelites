@@ -19,8 +19,16 @@
         "expo-image-picker",
         {
           "photosPermission": "Choisissez une photo pour documenter un article.",
-          "cameraPermission": "Prenez une photo pour documenter un article.",
+          "cameraPermission": "Prenez une photo pour documenter un article ou scannez le QR d’une étiquette.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Prenez une photo pour documenter un article ou scannez le QR d’une étiquette.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ]
     ],

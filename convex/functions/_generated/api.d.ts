@@ -18,6 +18,7 @@ import type * as gradingCompanies from "../gradingCompanies.js";
 import type * as inventory from "../inventory.js";
 import type * as inventoryValidators from "../inventoryValidators.js";
 import type * as itemActivity from "../itemActivity.js";
+import type * as labels from "../labels.js";
 import type * as operations from "../operations.js";
 import type * as paymentHistory from "../paymentHistory.js";
 import type * as purchaseEditing from "../purchaseEditing.js";
@@ -48,6 +49,7 @@ declare const fullApi: ApiFromModules<{
   inventory: typeof inventory;
   inventoryValidators: typeof inventoryValidators;
   itemActivity: typeof itemActivity;
+  labels: typeof labels;
   operations: typeof operations;
   paymentHistory: typeof paymentHistory;
   purchaseEditing: typeof purchaseEditing;

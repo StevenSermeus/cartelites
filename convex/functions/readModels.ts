@@ -1,4 +1,5 @@
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
+import { labelStatus, tracksLabel, type LabelSource } from '../../packages/domain/src/cardLabels';
 import { v } from 'convex/values';
 import { query, type QueryCtx } from './_generated/server';
 import type { Doc, Id } from './_generated/dataModel';
@@ -11,7 +12,7 @@ function resourceOf(value: string): Resource {
   if (!Object.hasOwn(tables, value)) throw new Error('INVALID_RESOURCE');
   return value as Resource;
 }
-async function itemRecord(ctx: QueryCtx, item: Doc<'items'>) {
+export async function itemRecord(ctx: QueryCtx, item: Doc<'items'>) {
   const source = item.consignmentId ? await ctx.db.get(item.consignmentId) : item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
   const seller = source ? await ctx.db.get(source.sellerId) : null;
   const photos = await ctx.db.query('attachments').withIndex('by_item', q => q.eq('itemId', item._id)).take(11);
@@ -70,6 +71,7 @@ const filterArgs = {
   productType: v.optional(v.union(v.literal('all'), v.literal('card'), v.literal('sealed'), v.literal('other'))),
   tcg: v.optional(v.union(v.literal('all'), v.literal('pokemon'), v.literal('riftbound'), v.literal('other'))), series: v.optional(v.string()),
   gradingStatus: v.optional(v.string()), gradingCompany: v.optional(v.string()), gradingText: v.optional(v.string()),
+  label: v.optional(v.union(v.literal('all'), v.literal('toPrint'), v.literal('toReprint'), v.literal('upToDate'), v.literal('sold'))),
 };
 export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
   await authenticate(ctx);
@@ -109,6 +111,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     if (args.purchaseId && String(row.purchaseId) !== args.purchaseId) return false;
     if (args.consignmentId && String(row.consignmentId) !== args.consignmentId) return false;
     if (args.origin && args.origin !== 'all' && (row.origin ?? 'purchase') !== args.origin) return false;
+    if (resource === 'stock' && args.label && args.label !== 'all' && (!tracksLabel(row) || labelStatus(row as unknown as LabelSource) !== args.label)) return false;
     if (args.visibility === 'hidden' && !row.hiddenFromCatalogue) return false;
     if (args.visibility === 'visible' && row.hiddenFromCatalogue) return false;
     if (args.productType && args.productType !== 'all' && (row.productType ?? 'card') !== args.productType) return false;

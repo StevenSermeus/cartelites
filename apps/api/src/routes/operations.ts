@@ -1,5 +1,6 @@
 import {registerHistoryRoutes} from './history.js';
 import { registerInventoryRoutes } from './inventory.js';
+import { registerLabelRoutes } from './labels.js';
 import { registerSaleTicketRoutes } from './saleTickets.js';
 import { createRoute, OpenAPIHono, z } from '@hono/zod-openapi';
 import { ConvexHttpClient } from 'convex/browser';
@@ -135,6 +136,7 @@ export function operationRoutes(repo: ConvexAccountRepository) {
   });
 
   registerInventoryRoutes(app);
+  registerLabelRoutes(app);
   registerSaleTicketRoutes(app);
   registerConsignmentRoutes(app);
   app.onError((error, c) => {
@@ -180,6 +182,7 @@ export function operationRoutes(repo: ConvexAccountRepository) {
       'SALE_NOT_FOUND',
       'SALE_CANCELLED',
       'PURCHASE_CHANGED', 'PURCHASE_NOT_EDITABLE', 'PURCHASE_ITEM_LOCKED', 'PURCHASE_TOO_LARGE', 'INVALID_PURCHASE', 'INVALID_STOCK_SELECTION', 'INVALID_INVENTORY', 'PRODUCT_MISMATCH', 'OPENING_ALREADY_USED', 'GIFT_NOT_FOUND', 'OPENING_NOT_FOUND', 'TICKET_NOT_FOUND', 'INVALID_TICKET', 'TICKET_STALE', 'INVALID_ATTACHMENT',
+      'LABEL_JOB_NOT_FOUND', 'LABEL_JOB_CLOSED', 'INVALID_LABEL_SELECTION', 'INVALID_OPERATION_KEY', 'PUBLIC_ID_UNAVAILABLE',
     ];
     const code = codes.find((value) => new RegExp(`\\b${value}\\b`).test(error.message));
     if (code === 'READ_ONLY_TOKEN') return c.json({ error: code }, 403);

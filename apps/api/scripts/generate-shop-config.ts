@@ -23,4 +23,5 @@ for(const logo of [publicShopConfig.branding.logo,publicShopConfig.branding.logo
 writeFileSync(new URL('../src/generated/publicAssets.ts',import.meta.url),`// Generated allowlisted public assets.\nexport const publicAssets: Record<string,{contentType:string;base64:string}> = ${JSON.stringify(assets)};\n`);
 
 // Shared type contract copied into the standalone API compilation boundary.
-writeFileSync(new URL('../src/generated/marketPrices.ts',import.meta.url), '// Generated from packages/domain/src/marketPrices.ts. Do not edit.\n'+readFileSync(new URL('../../../packages/domain/src/marketPrices.ts',import.meta.url),'utf8'));
+for (const module of ['marketPrices','cardLabels'])
+  writeFileSync(new URL(`../src/generated/${module}.ts`,import.meta.url), `// Generated from packages/domain/src/${module}.ts. Do not edit.\n`+readFileSync(new URL(`../../../packages/domain/src/${module}.ts`,import.meta.url),'utf8'));

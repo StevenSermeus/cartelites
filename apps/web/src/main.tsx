@@ -4,6 +4,7 @@ import { SalesHistoryWorkspace, SaleConflictsWorkspace } from './TransactionHist
 import { PurchaseHistoryWorkspace } from './PurchaseHistoryWorkspace';
 import { SaleTickets } from './SaleTickets';
 import { SalesWorkspace } from './SalesWorkspace';
+import { BasketScanner } from './BasketScanner';
 import { ContactsWorkspace } from './ContactsWorkspace';
 import { StockWorkspace } from './StockWorkspace';
 import { WorkspaceChrome, type WorkspacePage } from './WorkspaceChrome';
@@ -54,6 +55,10 @@ const SettingsPage = lazy(() => import('./SettingsPage'));
 
 type Item = {
   quantity?: number;
+  publicId?: string;
+  labelPrintedAt?: number;
+  labelPriceCents?: number | null;
+  labelCondition?: string;
   hiddenFromCatalogue?: boolean;
   priceVisible?: boolean;
   description?: string;
@@ -311,6 +316,9 @@ async function rawRequest<T = unknown>(path: string, init: RequestInit = {}): Pr
     const failure=(message:string)=>new RequestFailure(message,r.status,payload.error);
     if (payload.error === 'AUTH_SERVICE_UNAVAILABLE') throw failure('Le service de connexion est momentanément indisponible. Réessayez dans un instant.');
     if (payload.error === 'SALE_NOT_FOUND') throw failure('Cette vente est introuvable. Actualisez l’historique.');
+    if (payload.error === 'LABEL_NOT_FOUND') throw failure('Carte introuvable.');
+    if (payload.error === 'LABEL_JOB_NOT_FOUND' || payload.error === 'LABEL_JOB_CLOSED') throw failure('Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis l’inventaire.');
+    if (payload.error === 'INVALID_LABEL_SELECTION') throw failure('Sélection d’étiquettes invalide. Actualisez l’inventaire.');
     if (r.status === 404)
       throw failure(
         `Route API introuvable (${API}${path}). Vérifiez que l’API tourne sur le port 3001 et que VITE_API_URL pointe vers son adresse.`,
@@ -809,6 +817,14 @@ function AccountWorkspace({accountId,onIdentity,onAccountMismatch,sessionError,o
     setSelectedItemIds(ids=>next?[...new Set([...ids,item._id])]:ids.filter(id=>id!==item._id));
     setSalePrices(values=>({...values,[item._id]:((previous&&values[item._id]!==undefined?Number(values[item._id].replace(',','.'))/previous:(item.askingPriceCents??0)/100)*next).toFixed(2)}));
   }
+  function addScannedItem(item:Item):'added'|'blocked' {
+    if(saleAttempt.current.current)return 'blocked';
+    setItems(previous=>[...previous.filter(row=>row._id!==item._id),item]);
+    setSaleQuantities(values=>({...values,[item._id]:1}));
+    setSelectedItemIds(ids=>ids.includes(item._id)?ids:[...ids,item._id]);
+    setSalePrices(values=>({...values,[item._id]:item.askingPriceCents===undefined?'':(item.askingPriceCents/100).toFixed(2)}));
+    return 'added';
+  }
   function quantityControl(item:Item) {
     const quantity=selectedItemIds.includes(item._id)?saleQuantities[item._id]??1:0;
     return <div className="basket-quantity" role="group" aria-label={`Quantité de ${item.name}`}><Button type="button" variant="secondary" aria-label={`Retirer une unité de ${item.name}`} disabled={!quantity} onClick={()=>changeSaleQuantity(item,quantity-1)}>−</Button><span aria-live="polite">{quantity?`✓ ${quantity}`:'0'}</span><Button type="button" aria-label={`Ajouter une unité de ${item.name}`} disabled={quantity>=(item.origin==='supplier'?(item.quantity??0):1)} onClick={()=>changeSaleQuantity(item,quantity+1)}>+</Button></div>;
@@ -904,6 +920,7 @@ function AccountWorkspace({accountId,onIdentity,onAccountMismatch,sessionError,o
     [stockSeries, setStockSeries] = useState(''),
     [stockOrigin, setStockOrigin] = useState('all'),
     [stockVisibility, setStockVisibility] = useState<'all' | 'visible' | 'hidden'>('all'),
+    [stockLabel, setStockLabel] = useState<'all' | 'toPrint' | 'toReprint' | 'upToDate' | 'sold'>('all'),
     [visibilitySelectedIds, setVisibilitySelectedIds] = useState<string[]>([]),
     [visibilityBusy, setVisibilityBusy] = useState(false),
     [visibilityNotice, setVisibilityNotice] = useState(''),
@@ -986,7 +1003,7 @@ function AccountWorkspace({accountId,onIdentity,onAccountMismatch,sessionError,o
     const timer=window.setTimeout(()=>{void refreshPurchaseHistory().catch(()=>{});},250);
     return()=>{historyReadGeneration.current++;window.clearTimeout(timer);};
   },[logged,adminPage,refreshPurchaseHistory,historyRevision]);
-  const stockRead = useReadPage<Item>(request, '/stock', { search: stockSearch, tcg: stockTcg, series: stockSeries, origin: stockOrigin, visibility: adminPage === 'stock' ? stockVisibility : 'all', gradingStatus: stockGradingStatus, gradingCompany: stockGradingCompany, gradingText: stockGradingGrade }, logged && (adminPage === 'stock' || adminPage === 'sales'), historyRevision);
+  const stockRead = useReadPage<Item>(request, '/stock', { search: stockSearch, tcg: stockTcg, series: stockSeries, origin: stockOrigin, visibility: adminPage === 'stock' ? stockVisibility : 'all', ...(adminPage === 'stock' && stockLabel !== 'all' ? { label: stockLabel, ...(stockLabel === 'sold' ? { status: 'sold' } : {}) } : {}), gradingStatus: stockGradingStatus, gradingCompany: stockGradingCompany, gradingText: stockGradingGrade }, logged && (adminPage === 'stock' || adminPage === 'sales'), historyRevision);
   const clientsRead = useReadPage<Client>(request, '/sellers', { search: clientSearch }, logged && adminPage === 'clients', historyRevision);
   useEffect(() => {
     setItems(previous => [...previous.filter(item => selectedItemIds.includes(item._id) && !stockRead.items.some(row => row._id === item._id)), ...stockRead.items]);
@@ -2137,8 +2154,8 @@ function AccountWorkspace({accountId,onIdentity,onAccountMismatch,sessionError,o
           )}
           {adminPage === 'stock' && <fieldset disabled={saleSubmission!=='idle'} style={{border:0,padding:0,margin:0,minWidth:0}}><StockWorkspace
             items={visibleItems} apiBase={API} request={request}
-            filters={{search:stockSearch,tcg:stockTcg,series:stockSeries,origin:stockOrigin,visibility:stockVisibility,gradingStatus:stockGradingStatus,gradingCompany:stockGradingCompany,gradingGrade:stockGradingGrade}}
-            onFiltersChange={f=>{setStockTcg(f.tcg);setStockSeries(f.series);setStockSearch(f.search);setStockOrigin(f.origin);setStockVisibility(f.visibility);setStockGradingStatus(f.gradingStatus);setStockGradingCompany(f.gradingCompany);setStockGradingGrade(f.gradingGrade);setStockPage(1);setVisibilitySelectedIds([]);}}
+            filters={{search:stockSearch,tcg:stockTcg,series:stockSeries,origin:stockOrigin,visibility:stockVisibility,gradingStatus:stockGradingStatus,gradingCompany:stockGradingCompany,gradingGrade:stockGradingGrade,label:stockLabel}}
+            onFiltersChange={f=>{setStockLabel(f.label);setStockTcg(f.tcg);setStockSeries(f.series);setStockSearch(f.search);setStockOrigin(f.origin);setStockVisibility(f.visibility);setStockGradingStatus(f.gradingStatus);setStockGradingCompany(f.gradingCompany);setStockGradingGrade(f.gradingGrade);setStockPage(1);setVisibilitySelectedIds([]);}}
             gradingCompanies={gradingCompanies} loading={stockRead.busy} busy={loading} error={stockRead.error||error} notice={visibilityNotice}
             visibilityBusy={visibilityBusy} visibilitySelection={selectedVisibilityIds} onVisibilitySelectionChange={setVisibilitySelectedIds} onSetVisibility={(ids,hidden)=>void setCatalogueVisibility(ids,hidden)}
             basketQuantities={Object.fromEntries(selectedItemIds.map(id=>[id,saleQuantities[id]??1]))}
@@ -2152,6 +2169,7 @@ function AccountWorkspace({accountId,onIdentity,onAccountMismatch,sessionError,o
           /></fieldset>}
           {editingProductId && <ProductEditor focusPriceVisibility={editPriceVisibility} key={editingProductId} itemId={editingProductId} apiBase={API} request={request} upload={uploadItemAttachment} onClose={() => setEditingProductId(null)} onChanged={async () => { stockRead.reload(); await load(); }} />}
           {['sales','saleSummary'].includes(adminPage) && <fieldset disabled={saleSubmission!=='idle'} style={{border:0,padding:0,margin:0,minWidth:0}}><SalesWorkspace mode={adminPage==='sales'?'selection':'review'} items={visibleItems}
+            scanner={<BasketScanner<Item> request={request} basketIds={selectedItemIds} disabled={saleSubmission!=='idle'} onAdd={addScannedItem} />}
             basketItems={selectedItemIds.flatMap(id=>{const item=items.find(x=>x._id===id);return item?[item]:[];})}
             basketQuantities={Object.fromEntries(selectedItemIds.map(id=>[id,saleQuantities[id]??1]))} lineTotals={salePrices} totalCents={selectedSaleTotalCents} apiBase={API}
             tcg={stockTcg} series={stockSeries} onTcgChange={value=>{setStockTcg(value as Tcg | 'all');setStockSeries('');}} onSeriesChange={setStockSeries}

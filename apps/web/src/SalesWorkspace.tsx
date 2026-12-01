@@ -1,5 +1,5 @@
 import { SeriesFilter, useSeriesOptions } from './SeriesInput';
-import { useRef, useState } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import {
   FiArrowLeft,
   FiArrowRight,
@@ -25,6 +25,8 @@ import './sales-workspace.css';
 
 export type SalesWorkspaceProps<T extends StockWorkspaceItem = StockWorkspaceItem> = {
   mode: 'selection' | 'review';
+  /** Caisse: adds scanned label copies to the active basket. */
+  scanner?: ReactNode;
   items: readonly T[];
   basketItems: readonly T[];
   basketQuantities: Readonly<Record<string, number>>;
@@ -200,6 +202,7 @@ export function SalesWorkspace<T extends StockWorkspaceItem>(props: SalesWorkspa
           : 'Vérification du panier et du règlement'
       }
     >
+      {props.scanner}
       {props.mode === 'selection' ? (
         <>
           <div className="sales-selection-toolbar">
