@@ -16,10 +16,12 @@ export function CardmarketButton({
   card,
   disabled,
   needsVariant,
+  compact = false,
 }: {
   card: CatalogueCard;
   disabled: boolean;
   needsVariant: boolean;
+  compact?: boolean;
 }) {
   const colors = usePalette();
   const [product, setProduct] = useState<CardmarketProduct | null>(null);
@@ -64,7 +66,7 @@ export function CardmarketButton({
   return (
     <View style={{ gap: 8 }}>
       <Button
-        variant="secondary"
+        variant={compact ? 'ghost' : 'secondary'}
         isDisabled={disabled || loading || needsVariant}
         onPress={() => void open()}
       >
@@ -78,18 +80,20 @@ export function CardmarketButton({
                 : 'Rechercher sur Cardmarket ↗'}
         </Button.Label>
       </Button>
-      <Text style={{ color: colors.muted, fontSize: 12 }}>
-        {needsVariant
-          ? 'Le lien suivra la version sélectionnée.'
-          : loading
-            ? 'Correspondance fournie par CardCorpus.'
-            : product
-              ? `${product.scope === 'variant' ? 'Produit associé à cette variante' : 'Produit associé à cette carte'} par CardCorpus. ${product.reverseHolo ? 'Version reverse holo : vérifiez la finition de l’offre.' : 'Vérifiez la langue et la finition de l’offre.'}`
-              : unavailable
-                ? 'Lien direct indisponible. Recherche par nom et numéro en secours.'
-                : 'Aucun produit unique associé à cette sélection. Recherche par nom et numéro.'}
-      </Text>
-      {!loading && !needsVariant && (
+      {!compact && (
+        <Text style={{ color: colors.muted, fontSize: 12 }}>
+          {needsVariant
+            ? 'Le lien suivra la version sélectionnée.'
+            : loading
+              ? 'Correspondance fournie par CardCorpus.'
+              : product
+                ? `${product.scope === 'variant' ? 'Produit associé à cette variante' : 'Produit associé à cette carte'} par CardCorpus. ${product.reverseHolo ? 'Version reverse holo : vérifiez la finition de l’offre.' : 'Vérifiez la langue et la finition de l’offre.'}`
+                : unavailable
+                  ? 'Lien direct indisponible. Recherche par nom et numéro en secours.'
+                  : 'Aucun produit unique associé à cette sélection. Recherche par nom et numéro.'}
+        </Text>
+      )}
+      {!compact && !loading && !needsVariant && (
         <Button variant="ghost" isDisabled={disabled} onPress={() => void open(true)}>
           <Button.Label>Rechercher par nom seul</Button.Label>
         </Button>

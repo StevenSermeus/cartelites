@@ -10,6 +10,7 @@ import {
 } from '@tcg-marge/domain';
 import type { RecognizedCard } from '../../../modules/cardcorpus-runtime/recognitionEngine';
 import { selectionLanguageDecision } from './scanSelection';
+import { CardmarketButton } from './CardmarketButton';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { usePalette } from '../../theme/usePalette';
 import {
@@ -307,6 +308,13 @@ export function ScanResultCard({
           </Button>
         </View>
       )}
+      <CardmarketButton
+        key={`${catalogueKey(card.reference)}-${needsVariant}`}
+        card={card}
+        disabled={busy}
+        needsVariant={needsVariant}
+        compact
+      />
       <Button variant="ghost" onPress={() => setDetailsOpen(!detailsOpen)}>
         <Button.Label>
           {detailsOpen ? 'Masquer les détails du scan' : 'Photo et détails du scan'}

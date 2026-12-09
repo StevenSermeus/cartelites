@@ -9,7 +9,7 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { Camera, ScanLine, Focus, CheckCircle2, AlertCircle } from 'lucide-react-native';
+import { Camera, ImagePlus, ScanLine, Focus, CheckCircle2, AlertCircle } from 'lucide-react-native';
 import { createAutoCaptureGate } from '../features/scanner/autoCapture';
 import { useCameraPermissions } from 'expo-camera';
 import {
@@ -656,13 +656,17 @@ export function CardScannerPage({
           variant="ghost"
           isDisabled={busy || !languages.ready}
           onPress={() => void capture('library')}
+          isIconOnly
+          accessibilityLabel="Importer une photo"
         >
-          <Button.Label>Importer</Button.Label>
+          <ImagePlus size={22} color={colors.primary} />
         </Button>
         {photo && (
           <Button
             variant="ghost"
             isDisabled={busy}
+            isIconOnly
+            accessibilityLabel="Reprendre la photo"
             onPress={() => {
               generation.current++;
               setResult(null);
@@ -671,7 +675,7 @@ export function CardScannerPage({
               setError('');
             }}
           >
-            <Button.Label>Reprendre</Button.Label>
+            <Camera size={22} color={colors.primary} />
           </Button>
         )}
         {photo && !result?.cards.length && (
