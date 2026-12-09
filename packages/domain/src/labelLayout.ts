@@ -40,6 +40,7 @@ export type StickerLayout = {
   x: number;
   qr: { x: number; y: number; box: number; module: number; size: number; dark: boolean[] } | null;
   textArea: { x: number; y: number; width: number; height: number };
+  name: TextBox;
   price: TextBox;
   condition: TextBox;
   logo?: { href: string; x: number; y: number; width: number; height: number };
@@ -63,14 +64,24 @@ function fit(text: string, max: number, width: number, bold: boolean, measure: M
 function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'right', measure: MeasureText, logo: LabelLogo | null, format: LabelFormat): StickerLayout {
   const left = x + (side === 'left' ? labelPaper.edgeMargin : labelPaper.splitMargin);
   const right = x + labelPaper.stickerWidth - (side === 'left' ? labelPaper.splitMargin : labelPaper.edgeMargin);
-  const top = labelPaper.verticalMargin, height = labelPaper.stripHeight - 2 * labelPaper.verticalMargin;
+  const nameWidth = right - left;
+  const fullName = entry.name.trim().replace(/\s+/g, ' ');
+  const nameSize = Math.max(1.9, fit(fullName, 2.4, nameWidth, true, measure).size);
+  let nameText = fullName;
+  if (measure(nameText, nameSize, true) > nameWidth) {
+    const characters = [...fullName];
+    while (characters.length && measure(characters.join('').trimEnd() + '…', nameSize, true) > nameWidth) characters.pop();
+    nameText = characters.join('').trimEnd() + '…';
+  }
+  const name: TextBox = { text: nameText, x: left, baseline: labelPaper.verticalMargin + 2.4 * 0.8, size: nameSize, width: measure(nameText, nameSize, true) };
+  const top = labelPaper.verticalMargin + 2.9, height = labelPaper.stripHeight - labelPaper.verticalMargin - top;
   if (format === 'priceCondition') {
     const textArea = { x: left, y: top, width: right - left, height };
     const priceText = formatLabelPrice(entry.priceCents);
     const price = fit(priceText, 6, textArea.width, true, measure);
     const condition = fit(entry.condition, Math.min(4.5, price.size), textArea.width, false, measure);
     const gap = 1.4, y = top + (height - price.size - gap - condition.size) / 2;
-    return { entry, url: '', x, qr: null, textArea,
+    return { name, entry, url: '', x, qr: null, textArea,
       price: { text: priceText, x: left + (textArea.width - price.width) / 2, baseline: y + price.size * 0.8, ...price },
       condition: { text: entry.condition, x: left + (textArea.width - condition.width) / 2, baseline: y + price.size + gap + condition.size * 0.8, ...condition },
     };
@@ -92,9 +103,9 @@ function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'righ
     const priceText = formatLabelPrice(entry.priceCents);
     const price = fit(priceText, footerHeight, textArea.width - desiredCondition.width - gap, true, measure);
     const condition = fit(entry.condition, Math.min(3.2, price.size), textArea.width * 0.45, false, measure);
-    if (module >= 4 * dot && logoHeight >= 7 && price.size >= 2.6 && condition.size >= 1.8) {
+    if (module >= 3 * dot && logoHeight >= 7 && price.size >= 2.6 && condition.size >= 1.8) {
       const baseline = textArea.y + footerHeight * 0.8;
-      return { entry, url, x, textArea,
+      return { name, entry, url, x, textArea,
         qr: { x: left, y: top + (upperHeight - box) / 2, box, module, size: matrix.size, dark: matrix.dark },
         price: { text: priceText, x: left, baseline, ...price },
         condition: { text: entry.condition, x: right - condition.width, baseline, ...condition },
@@ -132,11 +143,11 @@ function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'righ
     const readable = (withLogo: number, without: number, minimum: number) => withLogo >= Math.min(without, minimum) - 1e-9;
     if (logoHeight >= limits.minLogoHeight && readable(text.price.size, plain.price.size, limits.minPrice) && readable(text.condition.size, plain.condition.size, limits.minCondition)) {
       const placed = stack(limits.withLogo, logoHeight);
-      return { entry, url, x, qr, textArea, price: placed.price, condition: placed.condition,
+      return { name, entry, url, x, qr, textArea, price: placed.price, condition: placed.condition,
         logo: { href: logo.href, x: textArea.x, y: placed.logoTop, width, height: logoHeight } };
     }
   }
-  return { entry, url, x, qr, textArea, price: plain.price, condition: plain.condition };
+  return { name, entry, url, x, qr, textArea, price: plain.price, condition: plain.condition };
 }
 
 /** Left half for the first copy of each pair, right half for the next; an odd last strip keeps its right half blank. */

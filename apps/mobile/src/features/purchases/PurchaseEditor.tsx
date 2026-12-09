@@ -6,7 +6,6 @@ import { captureAccountScope, getSessionScope } from '../../auth/session';
 import { useGradingCompanies, invalidateGradingCompanies } from '../../data/useGradingCompanies';
 import { gradingPayload, gradingFailure } from '../../data/gradingCompanies';
 import { MotionModal as Modal } from '../shared/MotionModal';
-import { MarketPricePanel } from '../stock/MarketPricePanel';
 import { formatShopMoney, shopCurrency } from '../../theme/shopFormatting';
 import { useTheme, type ThemeColors } from '../../theme/useFeatureTheme';
 import { useState, useRef, type Dispatch, type SetStateAction } from 'react';
@@ -596,10 +595,7 @@ export function PurchaseEditor({
                     ))}
                   </View>
                 </View>
-                <Text style={s.note}>
-                  Reprise habituelle : 70 à 90 % de la cote. Comparez Cardmarket et, pour le gradé
-                  et l’ancien, GCC, eBay et Vinted.
-                </Text>
+                <Text style={s.note}>Reprise habituelle : 70 à 90 % de la cote.</Text>
                 <View style={s.formGroup}>
                   {selectRow('Identité et prix de vente', advanced ? 'Masquer' : 'Modifier', () =>
                     setAdvanced(!advanced),
@@ -625,14 +621,6 @@ export function PurchaseEditor({
                     </>
                   )}
                 </View>
-                <MarketPricePanel
-                  name={item.name}
-                  identifier={item.identifier}
-                  series={item.series}
-                  language={item.language}
-                  gradingCompany={item.gradingCompany}
-                  gradingGrade={item.gradingGrade}
-                />
                 <AttachmentPreview current={item.photo} onUse={(file) => photo(item.key, file)} />
                 {item.photo && (
                   <Pressable

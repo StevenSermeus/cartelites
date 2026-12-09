@@ -10,7 +10,7 @@ import {
 } from '@tcg-marge/domain';
 import type { RecognizedCard } from '../../../modules/cardcorpus-runtime/recognitionEngine';
 import { selectionLanguageDecision } from './scanSelection';
-import { CardmarketButton } from './CardmarketButton';
+import { SelectionField } from '../../components/forms/SelectionField';
 import { usePalette } from '../../theme/usePalette';
 import {
   finishLabel,
@@ -40,6 +40,8 @@ export function ScanResultCard({
   ) => void;
 }) {
   const colors = usePalette();
+  const [detailsOpen, setDetailsOpen] = useState(false);
+  const [alternativesOpen, setAlternativesOpen] = useState(false);
   const groups = resultChoices(result.candidates);
   const probable = probableGroupIndices(groups);
   const [chosenGroupIndex, setGroupIndex] = useState<number | null>(null);
@@ -186,7 +188,7 @@ export function ScanResultCard({
     ...(!decision.ok
       ? [
           decision.code === 'unknown_language'
-            ? 'La langue n’a pas pu être déterminée. Reprenez une photo nette du recto avec le texte lisible.'
+            ? 'Confirmez la langue imprimée sur la carte.'
             : decision.code === 'disabled_language'
               ? `${decision.message} Ouvrez « Langues, moteur et pack » pour modifier les langues.`
               : decision.message,
@@ -200,133 +202,70 @@ export function ScanResultCard({
   ];
   return (
     <View style={{ gap: 18 }}>
-      <View style={{ flexDirection: 'row', gap: 12 }}>
-        {[
-          { uri: photoUri, label: 'Votre photo' },
-          { uri: card.image, label: 'Référence catalogue' },
-        ].map(({ uri, label }) => (
-          <View key={label} style={{ flex: 1, gap: 8 }}>
-            <View
-              style={{
-                height: 220,
-                borderRadius: 18,
-                overflow: 'hidden',
-                backgroundColor: colors.surface,
-              }}
-            >
-              {uri ? (
-                <Image
-                  source={{ uri }}
-                  resizeMode="contain"
-                  accessibilityLabel={label}
-                  style={{ width: '100%', height: '100%' }}
-                />
-              ) : (
-                <Text style={{ color: colors.muted, padding: 16 }}>Image indisponible</Text>
-              )}
-            </View>
-            <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 12 }}>{label}</Text>
-          </View>
-        ))}
-      </View>
-      <View style={{ gap: 12, padding: 18, borderRadius: 20, backgroundColor: colors.surface }}>
-        <Text style={{ color: colors.primary, fontWeight: '600' }}>
-          {probable.includes(groupIndex)
-            ? 'Correspondance probable · à vérifier'
-            : 'Correspondance moins proche · à vérifier'}
-        </Text>
-        <Text style={{ color: colors.foreground, fontSize: 26, fontWeight: '700' }}>
-          {card.name}
-        </Text>
-        <Text style={{ color: colors.muted }}>
-          {card.setName} · {card.printedNumber} · {card.reference.printedLanguage.toUpperCase()}
-        </Text>
-        <Text style={{ color: colors.foreground, fontWeight: '600' }}>
-          Version {needsVariant ? '· choisissez la finition' : ''}
-        </Text>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-          {group.map((choice, index) => {
-            const selected = variantIndex === index || (group.length === 1 && index === 0);
-            const variant =
-              choice.card.reference.provider === 'cardcorpus'
-                ? choice.card.reference.variantId
-                : undefined;
-            return (
-              <Pressable
-                key={index}
-                disabled={busy}
-                accessibilityRole="radio"
-                accessibilityState={{ checked: selected, disabled: busy }}
-                onPress={() => {
-                  setConfirmedLanguageKey(null);
-                  setVariantIndex(index);
-                }}
-                style={{
-                  paddingHorizontal: 16,
-                  paddingVertical: 12,
-                  borderRadius: 24,
-                  borderWidth: 1,
-                  borderColor: selected ? colors.primary : colors.border,
-                  backgroundColor: selected ? colors.selected : colors.surface,
-                }}
-              >
-                <Text style={{ color: colors.foreground, fontWeight: selected ? '700' : '400' }}>
-                  {choice.finish
-                    ? finishLabel(choice.finish)
-                    : variant
-                      ? `Variante ${variant}`
-                      : finishLabel()}
-                </Text>
-              </Pressable>
-            );
-          })}
-        </View>
-        <Text style={{ color: colors.muted }}>
-          Vérifiez les reflets sur votre carte. Les versions proposées viennent du catalogue ; la
-          brillance n’est pas détectée automatiquement.
-        </Text>
-        {!decision.ok && (
-          <Text accessibilityRole="alert" style={{ color: colors.foreground }}>
-            {decision.message}
-          </Text>
+      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 14 }}>
+        {card.image && (
+          <Image
+            source={{ uri: card.image }}
+            resizeMode="contain"
+            accessibilityLabel={card.name}
+            style={{ width: 90, height: 126 }}
+          />
         )}
-        {decision.ok && !languageMatches && (
-          <Text accessibilityRole="alert" style={{ color: colors.foreground }}>
-            La photo semble être en {detected?.toUpperCase()}. Choisissez une référence dans cette
-            langue.
+        <View style={{ flex: 1, gap: 6 }}>
+          <Text style={{ color: colors.foreground, fontSize: 22, fontWeight: '700' }}>
+            {card.name}
           </Text>
-        )}
-        {result.quality === 'back' && (
-          <Text style={{ color: colors.foreground }}>
-            Dos de carte détecté : photographiez le recto pour confirmer.
-          </Text>
-        )}
-        {result.verification === 'incomplete' && (
+          <Text style={{ color: colors.muted }}>{card.setName}</Text>
           <Text style={{ color: colors.muted }}>
-            Vérification incomplète. Comparez le nom, le numéro et l’extension.
+            {card.printedNumber} · {card.reference.printedLanguage.toUpperCase()}
           </Text>
-        )}
-        {result.warnings.map((warning, index) => (
-          <Text key={index} style={{ color: colors.muted }}>
-            {warning}
+          <Text style={{ color: colors.primary }}>
+            {probable.includes(groupIndex) ? 'Carte à confirmer' : 'Correspondance incertaine'}
           </Text>
-        ))}
+        </View>
       </View>
-      <CardmarketButton
-        key={`${catalogueKey(card.reference)}-${needsVariant}`}
-        card={card}
-        disabled={busy}
-        needsVariant={needsVariant}
-      />
-      {gallery}
+      {group.length > 1 ? (
+        <View pointerEvents={busy ? 'none' : 'auto'} accessibilityState={{ disabled: busy }}>
+          <SelectionField
+            label="Version"
+            value={variantIndex === null ? '' : String(variantIndex)}
+            options={[
+              ...(variantIndex === null ? [{ value: '', label: 'Choisir la finition' }] : []),
+              ...group.map((choice, index) => ({
+                value: String(index),
+                label: choice.finish
+                  ? finishLabel(choice.finish)
+                  : choice.card.reference.provider === 'cardcorpus'
+                    ? `Variante ${choice.card.reference.variantId}`
+                    : finishLabel(),
+              })),
+            ]}
+            onChange={(value) => {
+              if (!value) return;
+              setConfirmedLanguageKey(null);
+              setVariantIndex(Number(value));
+            }}
+          />
+        </View>
+      ) : (
+        <Text style={{ color: colors.muted }}>Version : {finishLabel(candidate.finish)}</Text>
+      )}
+      {groups.length > 1 && (
+        <Button variant="ghost" onPress={() => setAlternativesOpen(!alternativesOpen)}>
+          <Button.Label>
+            {alternativesOpen ? 'Masquer les autres cartes' : 'Ce n’est pas la bonne carte ?'}
+          </Button.Label>
+        </Button>
+      )}
+      {alternativesOpen && gallery}
       {canAdd && (
         <View style={{ gap: 10 }}>
           {!detectedDecision.ok && detectedDecision.code === 'unknown_language' && (
             <View style={{ gap: 8 }}>
               <Text style={{ color: colors.foreground }}>
                 {manualLanguage
-                  ? 'Langue confirmée manuellement pour cette carte.'
-                  : 'La langue n’a pas été reconnue. Vérifiez le texte imprimé sur votre carte avant de confirmer.'}
+                  ? 'Langue confirmée.'
+                  : 'Le texte de votre carte est-il dans cette langue ?'}
               </Text>
               <Button
                 variant="secondary"
@@ -343,22 +282,20 @@ export function ScanResultCard({
               </Button>
             </View>
           )}
-          {confirmationBlocks.length > 0 && (
+          {confirmationBlocks.some(
+            (message) => message !== 'Confirmez la langue imprimée sur la carte.',
+          ) && (
             <View
               accessibilityLiveRegion="polite"
               style={{ padding: 14, gap: 8, borderRadius: 14, backgroundColor: colors.selected }}
             >
-              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                <AlertCircle size={20} color={colors.primary} />
-                <Text style={{ color: colors.foreground, fontWeight: '600', flex: 1 }}>
-                  Pour pouvoir ajouter cette carte
-                </Text>
-              </View>
-              {confirmationBlocks.map((message) => (
-                <Text key={message} style={{ color: colors.foreground }}>
-                  {message}
-                </Text>
-              ))}
+              {confirmationBlocks
+                .filter((message) => message !== 'Confirmez la langue imprimée sur la carte.')
+                .map((message) => (
+                  <Text key={message} style={{ color: colors.foreground }}>
+                    {message}
+                  </Text>
+                ))}
             </View>
           )}
           <Button
@@ -366,16 +303,31 @@ export function ScanResultCard({
             accessibilityHint={confirmationBlocks.join(' ')}
             onPress={() => onConfirm(card, detected, candidate.finish, manualLanguage)}
           >
-            <Button.Label>
-              {busy
-                ? 'Traitement en cours…'
-                : needsVariant
-                  ? 'Choisissez une version'
-                  : confirmationBlocks.length
-                    ? 'Vérification nécessaire avant l’ajout'
-                    : 'Confirmer et ajouter au dossier'}
-            </Button.Label>
+            <Button.Label>{busy ? 'Traitement…' : 'Ajouter cette carte'}</Button.Label>
           </Button>
+        </View>
+      )}
+      <Button variant="ghost" onPress={() => setDetailsOpen(!detailsOpen)}>
+        <Button.Label>
+          {detailsOpen ? 'Masquer les détails du scan' : 'Photo et détails du scan'}
+        </Button.Label>
+      </Button>
+      {detailsOpen && (
+        <View style={{ gap: 8 }}>
+          <Image
+            source={{ uri: photoUri }}
+            resizeMode="contain"
+            accessibilityLabel="Votre photo"
+            style={{ height: 180 }}
+          />
+          <Text style={{ color: colors.muted }}>
+            Vérifiez le nom, le numéro et les reflets sur votre carte.
+          </Text>
+          {result.warnings.map((warning, index) => (
+            <Text key={index} style={{ color: colors.muted }}>
+              {warning}
+            </Text>
+          ))}
         </View>
       )}
     </View>

@@ -13,7 +13,10 @@ function winAnsi(text: string) {
   const bytes: number[] = [];
   for (const character of text) {
     const code = character.codePointAt(0) ?? 63;
-    if (code === 0x20ac) bytes.push(0x80);
+    if (code === 0x2013 || code === 0x2014) bytes.push(code === 0x2013 ? 0x96 : 0x97);
+    else if (code === 0x2019) bytes.push(0x92);
+    else if (code === 0x2026) bytes.push(0x85);
+    else if (code === 0x20ac) bytes.push(0x80);
     else if (code === 0x202f || code === 0x00a0) bytes.push(0xa0);
     else if ((code >= 0x20 && code <= 0x7e) || (code >= 0xa1 && code <= 0xff)) bytes.push(code);
     else bytes.push(63);
@@ -22,6 +25,10 @@ function winAnsi(text: string) {
 }
 function advance(byte: number, table: number[]) {
   if (byte >= 0x20 && byte <= 0x7e) return table[byte - 0x20];
+  if (byte === 0x96) return 556;
+  if (byte === 0x97) return 1000;
+  if (byte === 0x92) return 222;
+  if (byte === 0x85) return 1000;
   if (byte === 0x80) return 556;
   if (byte === 0xa0) return 278;
   // Latin-1 letters: width of their unaccented base letter, else a wide default.
@@ -46,6 +53,7 @@ function pageContent(strip: StripLayout) {
       if (qr.dark[row * qr.size + col])
         rects.push(`${pt(qr.x + (col + quiet) * qr.module)} ${y(qr.y + (row + quiet + 1) * qr.module)} ${pt(qr.module)} ${pt(qr.module)} re`);
     if (rects.length) ops.push(`${rects.join('\n')} f`);
+    ops.push(`BT /F2 ${pt(sticker.name.size)} Tf ${pt(sticker.name.x)} ${y(sticker.name.baseline)} Td ${hex(sticker.name.text)} Tj ET`);
     ops.push(`BT /F2 ${pt(sticker.price.size)} Tf ${pt(sticker.price.x)} ${y(sticker.price.baseline)} Td ${hex(sticker.price.text)} Tj ET`);
     ops.push(`BT /F1 ${pt(sticker.condition.size)} Tf ${pt(sticker.condition.x)} ${y(sticker.condition.baseline)} Td ${hex(sticker.condition.text)} Tj ET`);
     if (sticker.logo) ops.push(`q ${pt(sticker.logo.width)} 0 0 ${pt(sticker.logo.height)} ${pt(sticker.logo.x)} ${y(sticker.logo.y + sticker.logo.height)} cm /Logo Do Q`);

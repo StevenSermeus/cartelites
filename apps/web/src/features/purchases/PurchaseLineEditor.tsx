@@ -2,7 +2,6 @@ import { GradeSelect } from '../../components/forms/GradeSelect';
 import { useRef, useState } from 'react';
 import { optimizeUploadImage } from '../../optimizeImage';
 import { API } from '../../realtime';
-import { MarketPrices } from '../stock/MarketPrices';
 import { Input } from '../../components/ui/input';
 import { Button } from '../../components/ui/button';
 import { GradingCompanyPicker } from '../settings/GradingCompanies';
@@ -145,7 +144,6 @@ export function PurchaseLineEditor({
           </Button>
         </div>
       )}
-      <MarketPrices request={request} item={row} />
       <details>
         <summary>Numéro, langue et gradation</summary>
         <div className="form-grid">

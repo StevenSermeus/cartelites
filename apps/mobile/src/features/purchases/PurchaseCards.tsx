@@ -1,3 +1,4 @@
+import { SelectionField } from '../../components/forms/SelectionField';
 import { usePhotoScanner } from '../scanner/ScannerProvider';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
 import { catalogueImageSources } from '../../../../../packages/domain/src/catalogueImages';
@@ -33,7 +34,7 @@ export function PurchaseCards() {
     [retry, setRetry] = useState(0);
   const { query, tcg, language, page, editing } = drafts.cardsUi;
   const openScanner = usePhotoScanner('purchase', drafts.active.id, (selection) => {
-    const {recognition} = selection;
+    const { recognition } = selection;
     if (!drafts.ready) return false;
     const row = {
       ...emptyDraft(),
@@ -41,7 +42,18 @@ export function PurchaseCards() {
       included: true,
       tcg: 'pokemon' as const,
       photo: null,
-      ...(recognition ? {name:recognition.card.name,series:recognition.card.setName,identifier:recognition.card.printedNumber,language:recognition.language,catalogueReference:recognition.card.reference,catalogueImageUrl:recognition.card.image?.startsWith('https://') ? recognition.card.image : ''} : {}),
+      ...(recognition
+        ? {
+            name: recognition.card.name,
+            series: recognition.card.setName,
+            identifier: recognition.card.printedNumber,
+            language: recognition.language,
+            catalogueReference: recognition.card.reference,
+            catalogueImageUrl: recognition.card.image?.startsWith('https://')
+              ? recognition.card.image
+              : '',
+          }
+        : {}),
     };
     drafts.setRows((rows) => [...rows, row]);
     drafts.updateCardsUi({ editing: row.key });
@@ -199,35 +211,38 @@ export function PurchaseCards() {
           onPress={() => setEditing(row.key)}
         />
       ))}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-        {(['pokemon', 'riftbound', 'other'] as const).map((value) => (
-          <Button
-            key={value}
-            variant={tcg === value ? 'primary' : 'secondary'}
-            onPress={() => {
-              setTcg(value);
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+        <View style={{ flex: 1, minWidth: 130 }}>
+          <SelectionField
+            label="Jeu"
+            value={tcg}
+            options={[
+              { value: 'pokemon', label: 'Pokémon' },
+              { value: 'riftbound', label: 'Riftbound' },
+              { value: 'other', label: 'Manuel' },
+            ]}
+            onChange={(value) => {
+              setTcg(value as typeof tcg);
               setPage(1);
             }}
-          >
-            <Button.Label>
-              {value === 'pokemon' ? 'Pokémon' : value === 'riftbound' ? 'Riftbound' : 'Manuel'}
-            </Button.Label>
-          </Button>
-        ))}
-      </View>
-      <View style={{ flexDirection: 'row', gap: 6 }}>
-        {(['fr', 'en', 'ja', 'zh'] as const).map((value) => (
-          <Button
-            key={value}
-            variant={language === value ? 'primary' : 'secondary'}
-            onPress={() => {
-              setLanguage(value);
+          />
+        </View>
+        <View style={{ flex: 1, minWidth: 130 }}>
+          <SelectionField
+            label="Langue"
+            value={language}
+            options={[
+              { value: 'fr', label: 'Français' },
+              { value: 'en', label: 'Anglais' },
+              { value: 'ja', label: 'Japonais' },
+              { value: 'zh', label: 'Chinois' },
+            ]}
+            onChange={(value) => {
+              setLanguage(value as typeof language);
               setPage(1);
             }}
-          >
-            <Button.Label>{value.toUpperCase()}</Button.Label>
-          </Button>
-        ))}
+          />
+        </View>
       </View>
       <Button variant="secondary" onPress={() => add()}>
         <Button.Label>Ajouter manuellement</Button.Label>

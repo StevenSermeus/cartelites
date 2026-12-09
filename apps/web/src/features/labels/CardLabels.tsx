@@ -275,6 +275,8 @@ export function LabelStrip({ strip, className }: { strip: StripLayout; className
       />
       {strip.stickers.map((sticker) => (
         <g key={sticker.entry.itemId}>
+          <text x={sticker.name.x} y={sticker.name.baseline} fontSize={sticker.name.size}
+            fontWeight={700} fontFamily={labelFont} fill="#000">{sticker.name.text}</text>
           {sticker.qr && <path d={qrPath(sticker.qr)} fill="#000" shapeRendering="crispEdges" />}
           <text
             x={sticker.price.x}

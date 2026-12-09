@@ -1,5 +1,5 @@
+import { SelectionField } from '../../components/forms/SelectionField';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
-import { MarketPricePanel } from '../stock/MarketPricePanel';
 import { AttachmentPreview } from '../shared/AttachmentPreview';
 import { useState } from 'react';
 import { View, Text } from 'react-native';
@@ -37,8 +37,14 @@ export function PurchaseLineForm({
         borderColor: colors.border,
       }}
     >
-      {!row.photo && row.catalogueImageUrl && <CatalogueThumbnail image={row.catalogueImageUrl} name={row.name} />}
-      {row.catalogueReference && <Text style={{color:colors.muted}}>CardCorpus · {row.catalogueReference.printedLanguage} · {row.catalogueReference.cardId}</Text>}
+      {!row.photo && row.catalogueImageUrl && (
+        <CatalogueThumbnail image={row.catalogueImageUrl} name={row.name} />
+      )}
+      {row.catalogueReference && (
+        <Text style={{ color: colors.muted }}>
+          CardCorpus · {row.catalogueReference.printedLanguage} · {row.catalogueReference.cardId}
+        </Text>
+      )}
       <FormField
         label="Carte"
         value={row.name}
@@ -65,14 +71,6 @@ export function PurchaseLineForm({
         value={row.askingPrice}
         onChangeText={(askingPrice) => onChange({ ...row, askingPrice })}
       />
-      <MarketPricePanel
-        name={row.name}
-        identifier={row.identifier}
-        series={row.series}
-        language={row.language}
-        gradingCompany={row.gradingCompany}
-        gradingGrade={row.gradingGrade}
-      />
       <Button variant="secondary" onPress={() => setAdvanced(!advanced)}>
         <Button.Label>
           {advanced ? 'Masquer les détails' : 'État, série, gradation et photo'}
@@ -90,28 +88,35 @@ export function PurchaseLineForm({
             value={row.identifier}
             onChangeText={(identifier) => onChange({ ...row, identifier })}
           />
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'] as const).map((condition) => (
-              <Button
-                key={condition}
-                variant={row.condition === condition ? 'primary' : 'secondary'}
-                onPress={() => onChange({ ...row, condition })}
-              >
-                <Button.Label>{condition}</Button.Label>
-              </Button>
-            ))}
-          </View>
-          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {(['fr', 'en', 'ja', 'zh'] as const).map((language) => (
-              <Button
-                key={language}
-                isDisabled={!!row.catalogueReference && language !== row.language}
-                variant={row.language === language ? 'primary' : 'secondary'}
-                onPress={() => onChange({ ...row, language })}
-              >
-                <Button.Label>{language.toUpperCase()}</Button.Label>
-              </Button>
-            ))}
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            <View style={{ flex: 1, minWidth: 130 }}>
+              <SelectionField
+                label="État"
+                value={row.condition}
+                options={['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'].map((value) => ({
+                  value,
+                  label: value,
+                }))}
+                onChange={(condition) =>
+                  onChange({ ...row, condition: condition as PurchaseDraft['condition'] })
+                }
+              />
+            </View>
+            <View style={{ flex: 1, minWidth: 130 }}>
+              <SelectionField
+                label="Langue"
+                value={row.language}
+                options={(['fr', 'en', 'ja', 'zh'] as const)
+                  .filter((language) => !row.catalogueReference || language === row.language)
+                  .map((value) => ({
+                    value,
+                    label: { fr: 'Français', en: 'Anglais', ja: 'Japonais', zh: 'Chinois' }[value],
+                  }))}
+                onChange={(language) =>
+                  onChange({ ...row, language: language as PurchaseDraft['language'] })
+                }
+              />
+            </View>
           </View>
           <FormField
             label="Notes privées de gradation"

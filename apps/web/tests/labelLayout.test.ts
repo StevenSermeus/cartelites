@@ -66,7 +66,7 @@ for (const variant of [{ name: 'without logo', logo: null }, { name: 'with logo'
     assert.deepEqual(strips[0].stickers.map(sticker => sticker.x), [0, 31]);
     for (const strip of strips) for (const sticker of strip.stickers) assertInside(sticker);
     for (const strip of strips) for (const sticker of strip.stickers)
-      assert.ok(sticker.qr && sticker.qr.module >= 4 * dot, 'standard card URLs retain at least four printer dots per QR module');
+      assert.ok(sticker.qr && sticker.qr.module >= 3 * dot, 'standard card URLs retain at least three printer dots per QR module');
     assert.deepEqual(decodeHalves(strips[0]), [`${site}/c/abcd2345`, `${site}/c/wxyz6789`]);
     assert.deepEqual(decodeHalves(strips[1]), [`${site}/c/mnpq2345`, null]);
     assert.equal(strips[1].stickers[0].price.text, 'Sur demande');

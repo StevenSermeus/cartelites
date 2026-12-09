@@ -539,24 +539,26 @@ export function CardScannerPage({
           )}
         </View>
       )}
-      <View
-        accessibilityLiveRegion="polite"
-        style={{
-          flexDirection: 'row',
-          alignItems: 'center',
-          gap: 10,
-          padding: 12,
-          borderRadius: 14,
-          backgroundColor: colors.surface,
-        }}
-      >
-        {busy ? (
-          <ActivityIndicator color={colors.primary} />
-        ) : (
-          <StatusIcon size={22} color={colors.primary} />
-        )}
-        <Text style={{ flex: 1, color: colors.foreground }}>{statusLabel}</Text>
-      </View>
+      {(!result?.cards.length || busy || !!error) && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={{
+            flexDirection: 'row',
+            alignItems: 'center',
+            gap: 10,
+            padding: 12,
+            borderRadius: 14,
+            backgroundColor: colors.surface,
+          }}
+        >
+          {busy ? (
+            <ActivityIndicator color={colors.primary} />
+          ) : (
+            <StatusIcon size={22} color={colors.primary} />
+          )}
+          <Text style={{ flex: 1, color: colors.foreground }}>{statusLabel}</Text>
+        </View>
+      )}
       {!photo && hasLiveCardDetection && (
         <View
           style={{
@@ -649,33 +651,35 @@ export function CardScannerPage({
           onConfirm={confirmCard}
         />
       ))}
-      <Button
-        variant="secondary"
-        isDisabled={busy || !languages.ready}
-        onPress={() => void capture('library')}
-      >
-        <Button.Label>Choisir une photo</Button.Label>
-      </Button>
-      {photo && (
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button
-          variant="secondary"
-          isDisabled={busy}
-          onPress={() => {
-            generation.current++;
-            setResult(null);
-            setPhoto(null);
-            setCameraReady(false);
-            setError('');
-          }}
+          variant="ghost"
+          isDisabled={busy || !languages.ready}
+          onPress={() => void capture('library')}
         >
-          <Button.Label>Reprendre la photo</Button.Label>
+          <Button.Label>Importer</Button.Label>
         </Button>
-      )}
-      {photo && (
-        <Button isDisabled={busy || !pack || !languages.ready} onPress={() => void scan()}>
-          <Button.Label>{busy ? 'Traitement…' : 'Relancer la reconnaissance'}</Button.Label>
-        </Button>
-      )}
+        {photo && (
+          <Button
+            variant="ghost"
+            isDisabled={busy}
+            onPress={() => {
+              generation.current++;
+              setResult(null);
+              setPhoto(null);
+              setCameraReady(false);
+              setError('');
+            }}
+          >
+            <Button.Label>Reprendre</Button.Label>
+          </Button>
+        )}
+        {photo && !result?.cards.length && (
+          <Button isDisabled={busy || !pack || !languages.ready} onPress={() => void scan()}>
+            <Button.Label>{busy ? 'Traitement…' : 'Relancer la reconnaissance'}</Button.Label>
+          </Button>
+        )}
+      </View>
       {!sessionId && (
         <Text style={{ color: colors.muted }}>
           Pour ajouter une carte à un dossier, ouvrez le scanner depuis un rachat ou un dépôt-vente.
@@ -701,9 +705,6 @@ export function CardScannerPage({
           {languages.error}
         </Text>
       )}
-      <Button variant="ghost" onPress={() => navigation.goBack()}>
-        <Button.Label>Retour sans ajouter</Button.Label>
-      </Button>
     </ScreenLayout>
   );
 }

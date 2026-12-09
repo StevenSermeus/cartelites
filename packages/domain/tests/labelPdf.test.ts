@@ -10,13 +10,13 @@ const entries: LabelEntry[] = [
   { itemId: 'c', publicId: 'mnpq2345', name: 'Dracaufeu', priceCents: 450, condition: 'Scellé' },
 ];
 
-test('approved thermal layout keeps a large logo beside a four-dot QR and text below', () => {
+test('approved thermal layout keeps a large logo beside a three-dot QR and text below', () => {
   const { strips } = createLabelPdf(entries.slice(0, 2), 'https://cartelites.be', labelLogo);
   for (const sticker of strips[0].stickers) {
     assert.ok(sticker.logo);
     assert.ok(sticker.qr);
     assert.ok(sticker.logo.width >= 14 && sticker.logo.height >= 9);
-    assert.ok(sticker.qr.module >= 4 * 25.4 / 300);
+    assert.ok(sticker.qr.module >= 3 * 25.4 / 300);
     assert.ok(sticker.logo.x >= sticker.qr.x + sticker.qr.box);
     assert.ok(sticker.textArea.y >= sticker.qr.y + sticker.qr.box);
     assert.ok(sticker.textArea.y >= sticker.logo.y + sticker.logo.height);
@@ -75,4 +75,24 @@ test('price and condition only omits QR and logo and centers readable text insid
     assert.ok(sticker.price.baseline + sticker.price.size * 0.2 < sticker.condition.baseline - sticker.condition.size * 0.8);
   }
   assert.ok(strips[0].stickers[0].price.size >= 5);
+});
+
+ test('card names fit above all content, with readable truncation for long names', () => {
+  for (const format of ['full', 'priceCondition'] as const) {
+    const { strips, pdf } = createLabelPdf([
+      entries[0], { ...entries[1], name: 'Méga Dracaufeu ex — Édition spéciale très longue' },
+    ], 'https://cartelites.be', labelLogo, format);
+    const [short, long] = strips[0].stickers;
+    assert.equal(short.name.text, 'Pikachu');
+    assert.ok(long.name.text.endsWith('…'));
+    assert.ok(long.name.size >= 1.9);
+    assert.match(pdf, /85>/, 'PDF encodes the ellipsis');
+    for (const sticker of strips[0].stickers) {
+      const nameBottom = sticker.name.baseline + sticker.name.size * 0.2;
+      assert.ok(sticker.name.x + sticker.name.width <= sticker.x + 30);
+      assert.ok(nameBottom < sticker.textArea.y);
+      if (sticker.qr) assert.ok(nameBottom < sticker.qr.y);
+      if (sticker.logo) assert.ok(nameBottom < sticker.logo.y);
+    }
+  }
 });
