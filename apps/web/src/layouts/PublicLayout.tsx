@@ -40,7 +40,6 @@ export function PublicLayout() {
               <NavLink to="/depot-vente">Déposer des cartes</NavLink>
               <NavLink to="/boutique">La boutique</NavLink>
             </nav>
-            <Link to="/connexion">Espace professionnel</Link>
           </>
         )}
       </header>
