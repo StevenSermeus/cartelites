@@ -46,10 +46,10 @@ export const documents=query({args:{kind:kinds,cursor:v.optional(v.string()),sea
     // Only a human reference crosses this boundary; snapshots contain signatures and private business evidence.
     try { const snapshot=JSON.parse(doc.inputSnapshot.json);if(typeof snapshot.reference==='string')reference=snapshot.reference; } catch {}
     if(!words.every(word=>normalize(`${reference} ${file?.filename??''} ${doc.kind}`).includes(word)))continue;
-    const firstLink=await ctx.db.query('documentLinks').withIndex('by_document',q=>q.eq('documentId',doc._id)).first();
+    const links=await ctx.db.query('documentLinks').withIndex('by_document',q=>q.eq('documentId',doc._id)).collect();const firstLink=links[0];
     const emails=await ctx.db.query('emailDeliveries').withIndex('by_document',q=>q.eq('documentId',doc._id)).order('desc').take(20);
     const archived=file?.uploadState==='complete';const base=kind==='ticket'?'/sale-tickets':kind==='consignment'?'/consignments/documents':'/receipts';
-    items.push({id:doc._id,kind,documentKind:doc.kind,reference,version:doc.version,createdAt:doc.createdAt,signedAt:doc.signedAt,status:doc.status,filename:file?.filename,targetId:firstLink?.target.id,emailStatus:emails[0]?.state,emails:emails.map(e=>({status:e.state,createdAt:e.attemptAt,recipient:e.recipient,error:e.error})),emailHistoryScope:'recent',downloadPath:archived?`${base}/${doc._id}/pdf`:undefined,emailPath:archived&&kind!=='consignment'?`${base}/${doc._id}/email`:undefined});
+    items.push({id:doc._id,kind,documentKind:doc.kind,reference,version:doc.version,createdAt:doc.createdAt,signedAt:doc.signedAt,status:doc.status,saleIds:kind==='ticket'?links.filter(link=>link.target.table==='sales').map(link=>link.target.id):undefined,filename:file?.filename,targetId:firstLink?.target.id,emailStatus:emails[0]?.state,emails:emails.map(e=>({status:e.state,createdAt:e.attemptAt,recipient:e.recipient,error:e.error})),emailHistoryScope:'recent',downloadPath:archived?`${base}/${doc._id}/pdf`:undefined,emailPath:archived&&kind!=='consignment'?`${base}/${doc._id}/email`:undefined});
   }
   return {items,isDone:result.isDone,nextCursor:result.isDone?null:JSON.stringify({signature,cursor:result.continueCursor})};
 }});

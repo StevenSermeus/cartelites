@@ -1,0 +1,94 @@
+.sale-detail-summary {
+  display: grid;
+  gap: 16px;
+}
+.sale-detail-summary p {
+  margin: 0;
+}
+.sale-detail-overview {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 16px 40px;
+}
+.sale-detail-caption {
+  display: block;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.sale-detail-amount {
+  display: block;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+}
+.sale-detail-overview dl {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px 28px;
+  margin: 0;
+}
+.sale-detail-overview dt {
+  font-size: 13px;
+  color: var(--muted-foreground);
+}
+.sale-detail-overview dd {
+  margin: 3px 0 0;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+.sale-detail-tickets {
+  display: flex;
+}
+.sale-detail-dialog-context {
+  display: grid;
+  gap: 4px;
+  padding: 12px 0;
+  border-block: 1px solid var(--border);
+  overflow-wrap: anywhere;
+}
+.sale-detail-dialog-context span {
+  font-size: 14px;
+}
+.sale-detail-history .sale-payment-history {
+  margin-top: 20px;
+  font-size: 14px;
+}
+.sale-detail-history .sale-payment-history h3 {
+  font-size: 17px;
+  margin-bottom: 8px;
+}
+.sale-detail-history .sale-payment-history h4 {
+  font-size: 14px;
+}
+.sale-detail-history .sale-payment-history p {
+  font-size: 14px;
+  line-height: 1.5;
+  margin-block: 6px;
+}
+.sale-detail-history .sale-payment-history dl {
+  font-size: 14px;
+}
+@media (max-width: 600px) {
+  .sale-detail-summary {
+    padding: 16px;
+  }
+  .sale-detail-overview {
+    align-items: flex-start;
+  }
+  .sale-detail-overview dl {
+    width: 100%;
+  }
+}
+
+.sale-reference { display: block; font-size: 12px; color: var(--muted-foreground); margin-top: 4px; }
+.sales-history-list { max-width: 960px; }
+.sale-status-badge { display: inline-block !important; padding: 3px 8px; border-radius: 6px; background: var(--secondary); color: var(--foreground) !important; }
+.sale-status-badge[data-status="cancelled"] { color: var(--destructive) !important; background: color-mix(in srgb, var(--destructive) 8%, var(--card)); }
+.sale-status-badge[data-status="received"] { color: var(--success) !important; background: color-mix(in srgb, var(--success) 8%, var(--card)); }
+.sale-detail-history .sale-payment-history li { padding: 16px; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 12px; }
+.sale-detail-history .sale-payment-history li[data-state="current"] { border-left: 3px solid var(--primary); }
+.sale-detail-history .sale-payment-history dl { max-width: 660px; display: grid; gap: 8px; margin-block: 14px; }
+.sale-detail-history .sale-payment-history dl > div { display: grid; grid-template-columns: minmax(110px, 160px) minmax(0, 1fr); gap: 16px; }
+.sale-detail-history .sale-payment-history dd { margin: 0; overflow-wrap: anywhere; }
+
+.sale-list-amount { text-align: right; }

@@ -3,6 +3,7 @@ import { ConvexHttpClient } from 'convex/browser';
 import { makeFunctionReference } from 'convex/server';
 import type { Variables } from '../auth/middleware.js';
 import { env } from '../env.js';
+import { skipEmptyDocumentPages, type DocumentPage } from './documentPagination.js';
 import { requestR2 } from '../storage/r2.js';
 const money = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER),
   qty = z.number().int().min(1).max(100000),
@@ -157,7 +158,11 @@ export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables 
     const parsed=z.object({kind:z.enum(['all','receipt','consignment','ticket']).default('all'),cursor:z.string().max(10000).optional(),search:z.string().max(200).optional(),status:z.enum(['all','archived','signed','prepared']).optional(),from:z.coerce.number().int().nonnegative().optional(),to:z.coerce.number().int().nonnegative().optional()}).safeParse(c.req.query());
     if(!parsed.success)return c.json({error:'INVALID_QUERY'},400);
     const client=new ConvexHttpClient(env.CONVEX_URL);client.setAuth(c.get('accessToken'));
-    return c.json(await client.query(makeFunctionReference<'query'>('workspaceReads:documents'),parsed.data));
+    return c.json(await skipEmptyDocumentPages(
+      cursor => client.query(makeFunctionReference<'query'>('workspaceReads:documents'), { ...parsed.data, cursor }) as Promise<DocumentPage>,
+      parsed.data.cursor,
+      c.req.raw.signal,
+    ));
   });
   app.get('/supplier-receipts', async (c) => {
     const client = new ConvexHttpClient(env.CONVEX_URL);

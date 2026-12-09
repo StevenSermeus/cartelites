@@ -1,3 +1,5 @@
+import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
+import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
 export {salePaymentHistory} from './paymentHistory';
 import {mutation} from './itemActivity';
@@ -113,6 +115,7 @@ export const createPurchase = mutation({
         identifier: v.optional(v.string()),
         serialNumber: v.optional(v.string()),
         catalogueImageUrl: v.optional(v.string()),
+        catalogueReference:v.optional(catalogueReference),
         catalogueCardId:v.optional(v.string()),catalogueSetId:v.optional(v.string()),
         language: v.optional(v.union(v.literal('fr'), v.literal('en'), v.literal('ja'), v.literal('zh'))),
         condition: v.optional(
@@ -189,6 +192,7 @@ export const createPurchase = mutation({
     )
       throw new Error('INVALID_ITEM');
     if ([args.buyerNote, args.sellerNote].some(note => (note?.length ?? 0) > 2000)) throw new Error('INVALID_PURCHASE_NOTE');
+    for (const item of args.items) productCatalogue(item);
     const purchaseId = await ctx.db.insert('purchases', {
       buyerNote: args.buyerNote?.trim() || undefined,
       sellerNote: args.sellerNote?.trim() || undefined,
@@ -392,6 +396,7 @@ export const createSale = mutation({
 
 export const createSales = mutation({
   args: {
+    customerName: v.optional(v.string()),
     paymentStatus: v.optional(salePaymentStatusValidator),
     payment: v.optional(salePaymentValidator),
     operationId: v.string(),
@@ -436,6 +441,7 @@ export const createSales = mutation({
       const saleId = await createSaleTransaction(ctx, {
         ...item,
         operationId: `${args.operationId}:bulk:${index}`,
+        customerName: args.customerName,
         occurredAt: args.occurredAt,
         ...(args.paymentStatus ? { paymentStatus: args.paymentStatus } : {}),
         ...(payments ? { payment: payments[index] } : {}),
@@ -708,10 +714,12 @@ export const publicCatalogue = query({
     });
     const gradingCompanies = new Set<string>(), languages = new Set<string>();
     const seriesCandidates: SeriesItem[] = [];
+    let catalogueMaxPrice = 0;
     const rows = await Promise.all(
       items.map(async (item) => {
         if (!await catalogueEligible(ctx, item) || item.askingPriceCents === undefined) return null;
         seriesCandidates.push(item);
+        if(item.priceVisible !== false) catalogueMaxPrice = Math.max(catalogueMaxPrice,item.askingPriceCents);
         const isCard = !item.productType || item.productType === 'card';
         const language = item.language ?? (isCard ? 'fr' : undefined);
         if (item.gradingCompany) gradingCompanies.add(item.gradingCompany);
@@ -743,9 +751,7 @@ export const publicCatalogue = query({
         if (args.gradingCompany && item.gradingCompany !== args.gradingCompany) return null;
         if (
           args.gradingGrade &&
-          !(item.gradingGrade ?? '')
-            .toLocaleLowerCase()
-            .includes(args.gradingGrade.toLocaleLowerCase())
+          !matchesCatalogueGrade(item.gradingGrade, args.gradingGrade)
         )
           return null;
         return {
@@ -779,6 +785,7 @@ export const publicCatalogue = query({
       page,
       totalCount: filtered.length,
       series: seriesOptions(seriesCandidates, args.tcg),
+      priceRange: {min:0,max:catalogueMaxPrice},
       gradingCompanies: [...gradingCompanies].sort((a,b)=>a.localeCompare(b,'fr')),
       languages: [...languages].sort(),
       continueCursor: String(nextOffset),

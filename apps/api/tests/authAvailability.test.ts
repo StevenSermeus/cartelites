@@ -132,3 +132,43 @@ test('queued requests cannot execute under another account after the browser coo
   );
   assert.equal(writes, 3);
 });
+
+test('account identity requires a valid session and returns only the real owner email', async () => {
+  let valid = true;
+  const owners: string[] = [];
+  const app = authRoutes({
+    isSessionValid: async () => valid,
+    byId: async (owner: string) => {
+      owners.push(owner);
+      return { id: owner, email: 'real@example.test', passwordHash: 'secret-hash', sessionVersion: 4, createdAt: 123, token: 'secret-token' };
+    },
+  } as unknown as ConvexAccountRepository);
+  assert.equal((await app.request('/account')).status, 401);
+  assert.equal((await app.request('/account', { headers: { authorization: 'Bearer invalid' } })).status, 401);
+  assert.deepEqual(owners, []);
+  const token = await issueToken('real-owner');
+  const response = await app.request('/account?ownerId=other', { headers: { authorization: `Bearer ${token}` } });
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get('cache-control'), 'private, no-store');
+  assert.deepEqual(await response.json(), { email: 'real@example.test' });
+  assert.deepEqual(owners, ['real-owner']);
+  valid = false;
+  assert.equal((await app.request('/account', { headers: { Cookie: `session=${token}` } })).status, 401);
+  assert.deepEqual(owners, ['real-owner']);
+});
+
+test('account lookup failure and missing identity never manufacture an email', async () => {
+  let missing = false;
+  const app = authRoutes({
+    isSessionValid: async () => true,
+    byId: async () => { if (missing) return null; throw new Error('store unavailable'); },
+  } as unknown as ConvexAccountRepository);
+  const headers = { Cookie: `session=${await issueToken('owner')}` };
+  const outage = await app.request('/account', { headers });
+  assert.equal(outage.status, 503);
+  assert.deepEqual(await outage.json(), { error: 'AUTH_SERVICE_UNAVAILABLE' });
+  missing = true;
+  const absent = await app.request('/account', { headers });
+  assert.equal(absent.status, 401);
+  assert.deepEqual(await absent.json(), { error: 'INVALID_SESSION' });
+});

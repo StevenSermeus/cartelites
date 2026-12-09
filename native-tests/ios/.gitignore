@@ -1,0 +1,6 @@
+Pods/
+DerivedData/
+*.xcresult/
+Parity.xcodeproj/
+Parity.xcworkspace/
+Podfile.lock

@@ -45,3 +45,15 @@ test('dashboard preserves explicit gift costs and unknown incomplete history ins
  const {t,user}=await setup();await t.run(async ctx=>{await ctx.db.insert('stockOperations',{kind:'gift',occurredAt:1000,createdAt:1000,historyComplete:false});await ctx.db.insert('stockOperations',{kind:'gift',occurredAt:1000,createdAt:1000,historyComplete:false,costCents:321});});
  const {summary}=await user.query(q('readModels:dashboardSummary'),{});assert.equal(summary.giftCount,2);assert.equal(summary.giftLossCents,321);assert.equal(summary.unknownGiftCostCount,1);
 });
+
+
+test('sale lookup matches the buyer name independently of supplier and product', async () => {
+ const {user,contactId}=await setup();
+ const purchase=await user.mutation(m('transactions:createPurchase'),receive(contactId,'buyer-search'));
+ await user.mutation(m('transactions:createSale'),{operationId:'buyer-sale',reference:'SALE-BUYER',occurredAt:2000,customerName:'Élodie Client UI',lines:[{stockItemId:purchase.itemIds[0],quantity:1,lineTotalCents:200}],payment:{status:'received',cashCents:200,transferCents:0}});
+ const found=await user.query(q('readModels:browse'),{resource:'sales',search:'elodie client ui',size:10});
+ assert.equal(found.items.length,1);
+ assert.equal(found.items[0].customerName,'Élodie Client UI');
+ const missing=await user.query(q('readModels:browse'),{resource:'sales',search:'autre client',size:10});
+ assert.equal(missing.items.length,0);
+});

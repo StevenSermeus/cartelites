@@ -13,6 +13,7 @@ import type * as auth from "../auth.js";
 import type * as authService from "../authService.js";
 import type * as consignmentDocuments from "../consignmentDocuments.js";
 import type * as consignmentOperations from "../consignmentOperations.js";
+import type * as demoCatalogueRepair from "../demoCatalogueRepair.js";
 import type * as exportReads from "../exportReads.js";
 import type * as gradingCompanies from "../gradingCompanies.js";
 import type * as inventory from "../inventory.js";
@@ -44,6 +45,7 @@ declare const fullApi: ApiFromModules<{
   authService: typeof authService;
   consignmentDocuments: typeof consignmentDocuments;
   consignmentOperations: typeof consignmentOperations;
+  demoCatalogueRepair: typeof demoCatalogueRepair;
   exportReads: typeof exportReads;
   gradingCompanies: typeof gradingCompanies;
   inventory: typeof inventory;

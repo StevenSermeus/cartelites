@@ -1,3 +1,4 @@
+import {CatalogueReferenceSchema} from './cardCatalogue';
 import { z } from 'zod';
 import {calendarDay} from './calendarDay';
 export {calendarDay} from './calendarDay';
@@ -18,6 +19,7 @@ export const ItemSchema = z.object({
   series: z.string().optional(),
   identifier: z.string().optional(),
   serialNumber: z.string().optional(),
+  catalogueReference: CatalogueReferenceSchema.optional(),
   catalogueImageUrl: z.string().url().optional(),
   language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
   condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
@@ -108,3 +110,7 @@ export * from './shopTheme';
 export * from './tcgdexSearch';
 
 export type * from './marketPrices';
+
+export * from './cardCatalogue';
+export * from './cardcorpusCatalogue';
+export * from './scannerLanguages';

@@ -68,3 +68,8 @@ test('staff stock filters accept the same100-character grading-company names as 
  for(const length of [41,100])assert.equal(readPageQuery.parse({gradingCompany:'A'.repeat(length)}).gradingCompany,'A'.repeat(length));
  assert.equal(readPageQuery.safeParse({gradingCompany:'A'.repeat(101)}).success,false);
 });
+
+ test('stock grade selection survives API parsing without replacing free-text certificates', async()=>{
+ const {readPageQuery}=await import('../src/routes/paginatedReads.js');
+ for(const gradingGrade of ['1','9.5','10','A']) assert.equal(readPageQuery.parse({gradingGrade,gradingText:'certificate'}).gradingGrade,gradingGrade);
+ });

@@ -15,12 +15,17 @@ export const readPageQuery = z.object({
   from: z.coerce.number().finite().optional(), to: z.coerce.number().finite().optional(),
   tcg: z.enum(['all', 'pokemon', 'riftbound', 'other']).optional(), series: z.string().max(300).optional(),
   productType: z.enum(['all', 'card', 'sealed', 'other']).optional(),
-  gradingStatus: z.enum(['all', 'graded', 'ungraded']).optional(), gradingCompany: z.string().max(100).optional(), gradingText: z.string().max(100).optional(),
+  gradingStatus: z.enum(['all', 'graded', 'ungraded']).optional(), gradingCompany: z.string().max(100).optional(), gradingGrade: z.string().max(32).optional(), gradingText: z.string().max(100).optional(),
   label: z.enum(['all', 'toPrint', 'toReprint', 'upToDate', 'sold']).optional(),
 }).refine(value => value.from === undefined || value.to === undefined || value.from <= value.to);
 
 /** Extends the existing GET routes. No parameters preserves their legacy response. */
 export function registerPaginatedReads(app: OpenAPIHono<{ Variables: Variables }>) {
+  app.get('/stock/filter-options', async c => {
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(await client.query(makeFunctionReference<'query'>('readModels:stockFilterOptions'), {}));
+  });
   app.get('/stock/series', async c => {
     const parsed = z.object({ tcg: z.enum(['all', 'pokemon', 'riftbound', 'other']).optional(), includeUnavailable: z.enum(['true', 'false']).transform(value => value === 'true').optional() }).safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: 'INVALID_FILTER' }, 400);

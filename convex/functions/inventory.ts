@@ -1,3 +1,4 @@
+import {productCatalogue} from '../shared/catalogueReference';
 import {readActivity} from '../shared/itemActivity';
 import {mutation} from './itemActivity';
 import {shopDay} from './shopCalendar';
@@ -30,6 +31,7 @@ export const updateProduct = mutation({
     await stockOwner(ctx);
     const item = await ctx.db.get(itemId);
     if (!item) throw new Error('ITEM_NOT_FOUND');
+    productCatalogue({catalogueReference:item.catalogueReference,language:fields.language});
     if((expectedRevision!==undefined&&expectedRevision!==(item.revision??0))||(expectedProductRevision!==undefined&&expectedProductRevision!==(item.revision??0)))throw new Error('REVISION_CONFLICT');
     for(const attributes of [fields.publicAttributes,fields.privateAttributes])if(attributes&&(Object.keys(attributes).length>20||Object.entries(attributes).some(([key,value])=>!key.trim()||key.length>60||value.length>500)))throw new Error('INVALID_METADATA');
     if((fields.privateNotes?.length??0)>3000||(fields.variant?.length??0)>100||(fields.serialNumber?.length??0)>100)throw new Error('INVALID_METADATA');

@@ -1,5 +1,5 @@
 import type { LabelEntry } from './cardLabels';
-import { labelPaper, layoutStrips, type MeasureText, type StripLayout } from './labelLayout';
+import { labelPaper, layoutStrips, type LabelFormat, type MeasureText, type StripLayout } from './labelLayout';
 
 /** 1-bit DeviceGray image (1 = white), rows padded to whole bytes. */
 export type LabelPdfLogo = { width: number; height: number; aspectRatio: number; bitsHex: string };
@@ -42,10 +42,10 @@ function pageContent(strip: StripLayout) {
   ops.push(`0.425 w ${pt(labelPaper.stickerWidth)} ${y(0.5)} m ${pt(labelPaper.stickerWidth)} ${y(1.3)} l S ${pt(labelPaper.stickerWidth)} ${y(height - 1.3)} m ${pt(labelPaper.stickerWidth)} ${y(height - 0.5)} l S`);
   for (const sticker of strip.stickers) {
     const { qr } = sticker, quiet = labelPaper.quietModules, rects: string[] = [];
-    for (let row = 0; row < qr.size; row++) for (let col = 0; col < qr.size; col++)
+    for (let row = 0; qr && row < qr.size; row++) for (let col = 0; col < qr.size; col++)
       if (qr.dark[row * qr.size + col])
         rects.push(`${pt(qr.x + (col + quiet) * qr.module)} ${y(qr.y + (row + quiet + 1) * qr.module)} ${pt(qr.module)} ${pt(qr.module)} re`);
-    ops.push(`${rects.join('\n')} f`);
+    if (rects.length) ops.push(`${rects.join('\n')} f`);
     ops.push(`BT /F2 ${pt(sticker.price.size)} Tf ${pt(sticker.price.x)} ${y(sticker.price.baseline)} Td ${hex(sticker.price.text)} Tj ET`);
     ops.push(`BT /F1 ${pt(sticker.condition.size)} Tf ${pt(sticker.condition.x)} ${y(sticker.condition.baseline)} Td ${hex(sticker.condition.text)} Tj ET`);
     if (sticker.logo) ops.push(`q ${pt(sticker.logo.width)} 0 0 ${pt(sticker.logo.height)} ${pt(sticker.logo.x)} ${y(sticker.logo.y + sticker.logo.height)} cm /Logo Do Q`);
@@ -53,9 +53,10 @@ function pageContent(strip: StripLayout) {
   return ops.join('\n');
 }
 
-/** One 62 × 20 mm page per strip, at 100 % scale. Returns the strips so callers can list what is printed. */
-export function createLabelPdf(entries: readonly LabelEntry[], siteOrigin: string, logo: LabelPdfLogo | null) {
-  const strips = layoutStrips(entries, siteOrigin, measureHelvetica, logo ? { href: 'pdf:logo', aspectRatio: logo.aspectRatio } : null);
+/** One 62 × 23 mm page per strip, at 100 % scale. Returns the strips so callers can list what is printed. */
+export function createLabelPdf(entries: readonly LabelEntry[], siteOrigin: string, logo: LabelPdfLogo | null, format: LabelFormat = 'full') {
+  if (format === 'priceCondition') logo = null;
+  const strips = layoutStrips(entries, siteOrigin, measureHelvetica, logo ? { href: 'pdf:logo', aspectRatio: logo.aspectRatio } : null, format);
   const objects: string[] = [
     '<< /Type /Catalog /Pages 2 0 R >>',
     '',

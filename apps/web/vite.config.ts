@@ -1,9 +1,11 @@
 import { publicShopConfig } from '../../shop.config';
 const brand = publicShopConfig.branding;
 import react from '@vitejs/plugin-react';
+import tailwindcss from '@tailwindcss/vite';
 import { defineConfig } from 'vite';
 export default defineConfig({
-  plugins: [react(), {
+  resolve: { alias: { '@': new URL('./src', import.meta.url).pathname } },
+  plugins: [react(), tailwindcss(), {
     name: 'instance-branding',
     transformIndexHtml(html) {
       const escape = (value: string) => value.replace(/[&<>"']/g, (character) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[character]!);

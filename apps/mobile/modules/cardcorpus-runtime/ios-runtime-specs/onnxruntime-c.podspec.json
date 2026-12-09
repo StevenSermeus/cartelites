@@ -1,0 +1,40 @@
+{
+  "name": "onnxruntime-c",
+  "version": "1.32.0",
+  "summary": "Official Microsoft NuGet iOS ONNX Runtime",
+  "homepage": "https://github.com/microsoft/onnxruntime",
+  "authors": {
+    "Microsoft": "onnxruntime@microsoft.com"
+  },
+  "license": {
+    "type": "MIT",
+    "file": "LICENSE"
+  },
+  "source": {
+    "http": "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/1.32.0/microsoft.ml.onnxruntime.1.32.0.nupkg"
+  },
+  "platforms": {
+    "ios": "15.1"
+  },
+  "vendored_frameworks": "onnxruntime.xcframework",
+  "static_framework": true,
+  "libraries": [
+    "c++",
+    "z",
+    "sqlite3"
+  ],
+  "frameworks": [
+    "Foundation",
+    "CoreML",
+    "Accelerate",
+    "UIKit",
+    "Network",
+    "Security",
+    "SystemConfiguration"
+  ],
+  "preserve_paths": [
+    "LICENSE",
+    "ThirdPartyNotices.txt"
+  ],
+  "source_files": "Headers/*.h"
+}

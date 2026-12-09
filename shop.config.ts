@@ -5,7 +5,7 @@ import { resolveShopLinks } from './packages/domain/src/shopLinks';
 export const shopConfig = {
   version: 1,
   identity: { name: 'Cartélites' }, legal,
-  currency: 'EUR', timezone: 'Europe/Brussels', registrationPolicy: 'closed',
+  currency: 'EUR', timezone: 'Europe/Brussels', registrationPolicy: 'open',
   branding: { name: 'Cartélites', tagline: 'Votre univers de cartes, au même endroit.', description: 'Découvrez les cartes disponibles chez Cartélites.', catalogueLabel: 'Le classeur Cartélites', logo: '/branding/logo.png', logoDark: '/branding/logo.png',
     socialLinks: resolveShopLinks([
       { label: 'Instagram', url: 'https://www.instagram.com/cartelites/', icon: 'instagram' },

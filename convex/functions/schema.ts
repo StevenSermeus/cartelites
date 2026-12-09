@@ -1,3 +1,4 @@
+import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
 import {activityTables} from '../shared/itemActivity';
 import { allocation } from './inventoryValidators';
 import { signatureValidator } from './signatures';
@@ -82,6 +83,7 @@ export default defineSchema({
     publicAttributes: v.optional(v.record(v.string(),v.string())),
     privateAttributes: v.optional(v.record(v.string(),v.string())),
     privateNotes: v.optional(v.string()),
+    catalogueReference: v.optional(catalogueReference),
     catalogueCardId: v.optional(v.string()),
     catalogueSetId: v.optional(v.string()),
     removedPurchaseId: v.optional(v.id('purchases')),

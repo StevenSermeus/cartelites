@@ -17,3 +17,5 @@ coverage/
 *.db-wal
 .DS_Store
 pnpm-debug.log*
+output/
+*.hprof

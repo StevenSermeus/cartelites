@@ -62,6 +62,11 @@ for(const rebuild of [false,true])test(`${rebuild?'rebuild':'legacy'} series: ex
   }
  });
  await assert.rejects(()=>t.query(q('readModels:stockSeries'),{}),/UNAUTHENTICATED/);
+ await assert.rejects(()=>t.query(q('readModels:stockFilterOptions'),{}),/UNAUTHENTICATED/);
+ const staffOptions=await user.query(q('readModels:stockFilterOptions'),{});
+ assert.ok(staffOptions.series.includes('Origines'));
+ assert.ok(staffOptions.series.includes('Staff secret'));
+ assert.ok(Array.isArray(staffOptions.companies));
  assert.deepEqual(await user.query(q('readModels:stockSeries'),{tcg:'riftbound'}),['Origines','Origines 2','Staff secret']);
  assert.deepEqual(await user.query(q('readModels:stockSeries'),{tcg:'pokemon'}),['Origines']);
  const known = await user.query(q('readModels:stockSeries'),{tcg:'riftbound',includeUnavailable:true});

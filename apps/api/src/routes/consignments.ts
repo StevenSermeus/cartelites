@@ -1,3 +1,4 @@
+import { CatalogueReferenceSchema, assertCatalogueBusinessLanguage } from './catalogueReference.js';
 import { registerConsignmentDocumentRoutes } from './consignmentDocuments.js';
 import { createRoute, type OpenAPIHono, z } from '@hono/zod-openapi';
 import { ConvexHttpClient } from 'convex/browser';
@@ -29,6 +30,8 @@ export const consignmentSchema = z
           tcg: z.enum(['pokemon', 'riftbound', 'other']).optional(),
           series: z.string().trim().max(300).optional(),
           identifier: z.string().trim().max(200).optional(),
+        catalogueReference: CatalogueReferenceSchema.optional(),
+          catalogueImageUrl: z.string().url().optional(),
           language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
           condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
           gradingCompany: z.string().trim().min(1).max(100).optional(),
@@ -42,6 +45,7 @@ export const consignmentSchema = z
       .min(1)
       .max(200),
   })
+  .superRefine((value, ctx) => { value.items.forEach((item,index) => { try { assertCatalogueBusinessLanguage(item.catalogueReference,item.language); } catch(error) { ctx.addIssue({code:'custom',path:['items',index,'catalogueReference'],message:(error as Error).message}); } }); })
   .refine((value) => value.flowVersion !== 2 || !!value.contractTerms, { message: 'Les conditions du contrat sont requises.', path: ['contractTerms'] })
   .refine((value) => value.dueAt === undefined || value.dueAt >= value.occurredAt, {
     message: 'L’échéance ne peut pas précéder le dépôt.',

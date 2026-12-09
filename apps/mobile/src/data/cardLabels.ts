@@ -1,11 +1,14 @@
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Print from 'expo-print';
+import { Platform } from 'react-native';
+import { printCachedPdf } from './printCachedPdf';
 import { getApiBaseUrl, instanceFetch } from '../auth/session';
 import { request, type Item } from './apiRepository';
 import { realtime } from './realtime';
 import { labelLogo } from '../../../../branding/labelLogoData';
 import { publicCardUrl, type LabelEntry } from '../../../../packages/domain/src/cardLabels';
+import type { LabelFormat } from '../../../../packages/domain/src/labelLayout';
 import { createLabelPdf } from '../../../../packages/domain/src/labelPdf';
 
 export type LabelSummary = { toPrint: number; toReprint: number; upToDate: number };
@@ -55,15 +58,13 @@ export const confirmLabels = (operationId: string, jobId: string, itemIds: strin
 export const scanLabel = <T extends Item>(publicId: string) =>
   request<{ item: T; available: boolean }>(`/labels/scan/${encodeURIComponent(publicId)}`);
 
-/** Writes the job as 62 × 20 mm PDF pages and hands it to AirPrint (iPhone) or the Android print service. */
-export async function printLabelJob(job: LabelJob, withLogo: boolean) {
-  const { pdf, strips } = createLabelPdf(job.entries, await publicSiteUrl(), withLogo ? labelLogo : null);
+/** Writes the job as 62 × 23 mm PDF pages and hands it to AirPrint (iPhone) or the Android print service. */
+export async function printLabelJob(job: LabelJob, withLogo: boolean, format: LabelFormat = 'full') {
+  const { pdf, strips } = createLabelPdf(job.entries, format === 'full' ? await publicSiteUrl() : '', withLogo ? labelLogo : null, format);
   const uri = `${FileSystem.cacheDirectory}etiquettes-${Crypto.randomUUID()}.pdf`;
   await FileSystem.writeAsStringAsync(uri, pdf);
-  try {
-    await Print.printAsync({ uri });
-  } finally {
-    await FileSystem.deleteAsync(uri, { idempotent: true });
-  }
+  await printCachedPdf(uri, Platform.OS, Print.printAsync, (path) =>
+    FileSystem.deleteAsync(path, { idempotent: true }),
+  );
   return strips;
 }

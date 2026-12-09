@@ -1,3 +1,4 @@
+import type { CatalogueReference } from '@tcg-marge/domain';
 import {shareScopedFile} from './scopedShare';
 import { optimizeAttachment } from './optimizeAttachment';
 import { attachmentForm } from './attachmentForm';
@@ -23,7 +24,7 @@ export type Seller = {
 };
 export type Item = {
   publicId?: string; labelPrintedAt?: number; labelPriceCents?: number | null; labelCondition?: string;
-  productRevision?: number; revision?: number; variant?: string; privateNotes?: string; publicAttributes?: Record<string,string>; privateAttributes?: Record<string,string>; catalogueCardId?: string; catalogueSetId?: string;
+  productRevision?: number; revision?: number; variant?: string; privateNotes?: string; publicAttributes?: Record<string,string>; privateAttributes?: Record<string,string>; catalogueReference?: CatalogueReference; catalogueCardId?: string; catalogueSetId?: string;
   quantity?: number; format?: 'display' | 'booster' | 'box' | 'other'; packSize?: number; taxRateBps?: number; coverPhotoId?: string;
   hiddenFromCatalogue?: boolean;
   priceVisible?: boolean;
@@ -150,7 +151,7 @@ export type PurchaseDraft = {
     language: 'fr' | 'en' | 'ja' | 'zh';
     availableLanguages?: ('fr' | 'en' | 'ja' | 'zh')[];
   }[];
-  catalogueCardId?: string;
+  catalogueReference?: CatalogueReference; catalogueCardId?: string;
   catalogueSetId?: string;
   availableLanguages?: ('fr' | 'en' | 'ja' | 'zh')[];
   searching?: boolean;
@@ -265,7 +266,7 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
       OPENING_ALREADY_USED: 'Des boosters de cette ouverture sont déjà sortis du stock.',
       TICKET_STALE: 'Cette version précède une modification de la vente. Régénérez le ticket.',
       EMAIL_RESULT_UNKNOWN: 'Résultat de l’envoi incertain. Vérifiez avant tout nouvel envoi.',
-      ARCHIVE_UNAVAILABLE: 'Archivage indisponible. La vente reste enregistrée ; réessayez le ticket.',
+      ARCHIVE_UNAVAILABLE: 'Archivage du document indisponible. Réessayez sans modifier les informations ni les signatures.',
       INVALID_STOCK_SELECTION: 'Sélectionnez entre 1 et 500 articles distincts.',
       ITEM_NOT_AVAILABLE: 'Une des cartes n’est plus disponible dans le stock.',
       PURCHASE_NOT_FOUND: 'Rachat introuvable.',
@@ -325,7 +326,7 @@ export function createPurchase(
     gradingCertificate?: string;
     gradingNotes?: string;
     catalogueImageUrl?: string;
-    catalogueCardId?: string;
+    catalogueReference?: CatalogueReference; catalogueCardId?: string;
     catalogueSetId?: string;
   }[],
   date: number,
@@ -356,7 +357,8 @@ export function createPurchase(
       gradingCertificate: entry.gradingCertificate?.trim() || undefined,
       gradingNotes: entry.gradingNotes?.trim() || undefined,
       catalogueImageUrl: entry.catalogueImageUrl,
-      catalogueCardId: entry.catalogueCardId,
+      catalogueReference: entry.catalogueReference,
+      catalogueCardId: entry.catalogueReference ? undefined : entry.catalogueCardId,
       catalogueSetId: entry.catalogueSetId,
       vatRegime: 'margin',
     })),
@@ -538,6 +540,8 @@ export type ConsignmentPayment = {
   reference?: string;
 };
 export type ConsignmentEntry = {
+  catalogueImageUrl?: string;
+  catalogueReference?: CatalogueReference;
   operationId: string;
   name: string;
   productType: 'card' | 'sealed' | 'other';

@@ -1,3 +1,4 @@
+import {productCatalogue,restoredCatalogueReference} from './catalogueReference';
 import {readActivity} from '../../shared/itemActivity';
 /** Inventory HTTP compatibility backed exclusively by canonical lots and movements. */
 import { v } from 'convex/values';
@@ -39,6 +40,7 @@ export const updateProduct=transaction({args:{itemId:v.id('stockItems'),expected
   for(const attrs of [args.publicAttributes,args.privateAttributes])if(attrs&&(Object.keys(attrs).length>20||Object.entries(attrs).some(([key,value])=>!key.trim()||key.length>60||value.length>500)))throw new Error('INVALID_METADATA');
   if((args.privateNotes?.length??0)>3000||(args.variant?.length??0)>100||(args.serialNumber?.length??0)>100)throw new Error('INVALID_METADATA');
   const p=await ctx.db.get(item.productId);if(!p)throw new Error('PRODUCT_NOT_FOUND');
+  productCatalogue({catalogueReference:restoredCatalogueReference(p.catalogue),language:args.language});
   if(args.expectedProductRevision!==undefined&&args.expectedProductRevision!==(p.revision??1))throw new Error('REVISION_CONFLICT');
   validateProduct({...args,productType:p.type,taxRateBps:0});if(args.description.length>3000)throw new Error('INVALID_INVENTORY');
   const dto=await itemRecord(ctx,item);if(item.origin==='consignment'&&args.askingPriceCents<(dto.agreedPriceCents??item.askingPriceCents??0))throw new Error('PRICE_BELOW_AGREEMENT');

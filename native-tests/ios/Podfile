@@ -1,0 +1,7 @@
+platform :ios, '16.4'
+project 'Parity.xcodeproj'
+use_frameworks! :linkage => :static
+target 'ParityTests' do
+ pod 'onnxruntime-c', :path => '../../apps/mobile/modules/cardcorpus-runtime/vendor'
+ pod 'onnxruntime-objc', :path => '../../apps/mobile/modules/cardcorpus-runtime/vendor/objc'
+end

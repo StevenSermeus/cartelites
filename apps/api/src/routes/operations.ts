@@ -1,3 +1,4 @@
+import { CatalogueReferenceSchema } from './catalogueReference.js';
 import {registerHistoryRoutes} from './history.js';
 import { registerInventoryRoutes } from './inventory.js';
 import { registerLabelRoutes } from './labels.js';
@@ -36,6 +37,7 @@ const purchase = z.object({
         identifier: z.string().optional(),
         serialNumber: z.string().optional(),
         catalogueImageUrl: z.string().url().optional(),
+        catalogueReference: CatalogueReferenceSchema.optional(),
         catalogueCardId:z.string().max(100).optional(),catalogueSetId:z.string().max(100).optional(),
         language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
         condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
@@ -69,6 +71,7 @@ const sale = z.object({
   customerName: z.string().optional(),
 });
 const bulkSale = z.object({
+  customerName: z.string().trim().max(300).optional(),
   paymentStatus: z.enum(['pending', 'received']).optional(),
   payment: salePayment.optional(),
   operationId: z.string().uuid(),

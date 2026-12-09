@@ -1,0 +1,31 @@
+plugins { id 'com.android.application' version '9.2.1' }
+android {
+  namespace 'dev.cartelite.scanner.probe'
+  compileSdk 37
+  defaultConfig {
+    applicationId 'dev.cartelite.scanner.probe'
+    minSdk 26
+    targetSdk 36
+    testInstrumentationRunner 'androidx.test.runner.AndroidJUnitRunner'
+  }
+  sourceSets {
+    main.java.srcDirs += '../../apps/mobile/modules/cardcorpus-runtime/android/src/main/java'
+    main.java.exclude '**/*.kt'
+    androidTest.assets.srcDirs = [layout.buildDirectory.dir('parityAssets').get().asFile]
+  }
+  androidResources { noCompress += ['onnx', 'f32'] }
+}
+dependencies {
+  implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
+  implementation 'org.opencv:opencv:4.12.0'
+  implementation 'androidx.camera:camera-view:1.6.0'
+  androidTestImplementation 'androidx.test:runner:1.7.0'
+  androidTestImplementation 'androidx.test.ext:junit:1.3.0'
+}
+
+// Only parity tensors/models belong in this probe APK, never downloaded catalogue packs.
+tasks.register('prepareParityAssets', Sync) {
+  from('../../output/cardcorpus-native') { include 'models/**', 'fixtures/**' }
+  into(layout.buildDirectory.dir('parityAssets'))
+}
+tasks.matching { it.name == 'mergeDebugAndroidTestAssets' }.configureEach { dependsOn('prepareParityAssets') }

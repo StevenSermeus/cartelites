@@ -1,0 +1,495 @@
+{
+  "sets/french/celebrations": {
+    "id": "french/celebrations",
+    "cards": [
+      {
+        "$kind": "card",
+        "set": "french/celebrations",
+        "id": "4",
+        "name": "Dracaufeu",
+        "englishName": "Charizard",
+        "number": {
+          "printed": "4/102",
+          "short": "4"
+        },
+        "rarity": "Classic Collection",
+        "cardType": "pokemon",
+        "language": "fr",
+        "credit": "Mitsuhiro Arita",
+        "artists": [
+          {
+            "$kind": "artist",
+            "id": "mitsuhiro-arita",
+            "name": "Mitsuhiro Arita"
+          }
+        ],
+        "released": {
+          "date": "2021-10-22",
+          "sort": "2021-10-22.00 french/celebrations 00005"
+        },
+        "species": [
+          {
+            "$kind": "species",
+            "id": 6,
+            "name": "Charizard"
+          }
+        ],
+        "picture": {
+          "front": {
+            "image": "2d947ddb1d06e1d020d4042a4e54e8e4",
+            "of": {
+              "$kind": "variant",
+              "set": "french/celebrations",
+              "card": "4",
+              "id": "holo"
+            }
+          }
+        },
+        "variants": [
+          {
+            "id": "holo",
+            "name": "Standard",
+            "role": "standard",
+            "finish": "holo",
+            "picture": {
+              "front": {
+                "image": "2d947ddb1d06e1d020d4042a4e54e8e4"
+              }
+            }
+          }
+        ],
+        "defaultVariant": "holo",
+        "painting": {
+          "$kind": "painting",
+          "id": "charizard-2dke"
+        }
+      }
+    ],
+    "links": [
+      {
+        "$kind": "set",
+        "id": "english/celebrations",
+        "catalog": "english",
+        "relation": "equivalent",
+        "direction": "outgoing",
+        "sameCardCount": 50
+      },
+      {
+        "$kind": "set",
+        "id": "german/celebrations",
+        "catalog": "german",
+        "relation": "equivalent",
+        "direction": "outgoing",
+        "sameCardCount": 50
+      },
+      {
+        "$kind": "set",
+        "id": "italian/celebrations",
+        "catalog": "italian",
+        "relation": "equivalent",
+        "direction": "outgoing",
+        "sameCardCount": 50
+      },
+      {
+        "$kind": "set",
+        "id": "spanish/celebrations",
+        "catalog": "spanish",
+        "relation": "equivalent",
+        "direction": "outgoing",
+        "sameCardCount": 50
+      },
+      {
+        "$kind": "set",
+        "id": "portuguese/celebrations",
+        "catalog": "portuguese",
+        "relation": "equivalent",
+        "direction": "outgoing",
+        "sameCardCount": 49
+      },
+      {
+        "$kind": "set",
+        "id": "zh-hant/25th-anniversary-collection",
+        "catalog": "zh-hant",
+        "relation": "merged_into",
+        "direction": "outgoing",
+        "sameCardCount": 24
+      },
+      {
+        "$kind": "set",
+        "id": "thai/25th-anniversary-collection",
+        "catalog": "thai",
+        "relation": "merged_into",
+        "direction": "outgoing",
+        "sameCardCount": 25
+      },
+      {
+        "$kind": "set",
+        "id": "indonesian/25th-anniversary-collection",
+        "catalog": "indonesian",
+        "relation": "merged_into",
+        "direction": "outgoing",
+        "sameCardCount": 25
+      },
+      {
+        "$kind": "set",
+        "id": "japanese/25th-anniversary-collection",
+        "catalog": "japanese",
+        "relation": "merged_into",
+        "direction": "incoming",
+        "sameCardCount": 25
+      },
+      {
+        "$kind": "set",
+        "id": "korean/25th-anniversary-collection",
+        "catalog": "korean",
+        "relation": "merged_into",
+        "direction": "incoming",
+        "sameCardCount": 25
+      },
+      {
+        "$kind": "set",
+        "id": "japanese/promo-card-pack-25th-anniversary-edition",
+        "catalog": "japanese",
+        "relation": "subset_of",
+        "direction": "incoming",
+        "sameCardCount": 25
+      },
+      {
+        "$kind": "set",
+        "id": "zh-hans/pikachu-legendary-celebration-gift-boxes",
+        "catalog": "zh-hans",
+        "relation": "subset_of",
+        "direction": "incoming",
+        "sameCardCount": 23
+      },
+      {
+        "$kind": "set",
+        "id": "korean/promo-card-pack-25th-anniversary-edition",
+        "catalog": "korean",
+        "relation": "subset_of",
+        "direction": "incoming",
+        "sameCardCount": 24
+      }
+    ]
+  },
+  "paintings/charizard-2dke": {
+    "id": "charizard-2dke",
+    "prints": {
+      "french/celebrations": {
+        "4": {
+          "$kind": "card",
+          "set": "french/celebrations",
+          "id": "4",
+          "name": "Dracaufeu",
+          "englishName": "Charizard",
+          "number": {
+            "printed": "4/102",
+            "short": "4"
+          },
+          "rarity": "Classic Collection",
+          "cardType": "pokemon",
+          "language": "fr",
+          "released": {
+            "date": "2021-10-22",
+            "sort": "2021-10-22.00 french/celebrations 00005"
+          },
+          "credit": "Mitsuhiro Arita",
+          "artists": [
+            {
+              "$kind": "artist",
+              "id": "mitsuhiro-arita",
+              "name": "Mitsuhiro Arita"
+            }
+          ],
+          "species": [
+            {
+              "$kind": "species",
+              "id": 6,
+              "name": "Charizard"
+            }
+          ],
+          "picture": {
+            "front": {
+              "image": "2d947ddb1d06e1d020d4042a4e54e8e4",
+              "of": {
+                "$kind": "variant",
+                "set": "french/celebrations",
+                "card": "4",
+                "id": "holo"
+              }
+            }
+          },
+          "defaultVariant": "holo",
+          "links": {
+            "counterparts": {
+              "english": {
+                "$kind": "card",
+                "set": "english/celebrations",
+                "id": "4-charizard-8d3e89",
+                "printCount": 7
+              },
+              "japanese": {
+                "$kind": "card",
+                "set": "japanese/promo-card-pack-25th-anniversary-edition",
+                "id": "001",
+                "printCount": 4
+              },
+              "korean": {
+                "$kind": "card",
+                "set": "korean/promo-card-pack-25th-anniversary-edition",
+                "id": "1",
+                "printCount": 3
+              },
+              "zh-hant": {
+                "$kind": "card",
+                "set": "zh-hant/base-set",
+                "id": "4",
+                "printCount": 1,
+                "via": "original"
+              },
+              "german": {
+                "$kind": "card",
+                "set": "german/celebrations",
+                "id": "4",
+                "printCount": 1
+              },
+              "italian": {
+                "$kind": "card",
+                "set": "italian/celebrations",
+                "id": "4",
+                "printCount": 3
+              },
+              "spanish": {
+                "$kind": "card",
+                "set": "spanish/celebrations",
+                "id": "4",
+                "printCount": 3
+              },
+              "portuguese": {
+                "$kind": "card",
+                "set": "portuguese/celebrations",
+                "id": "4",
+                "printCount": 2
+              },
+              "dutch": {
+                "$kind": "card",
+                "set": "dutch/base-set",
+                "id": "4",
+                "printCount": 1,
+                "via": "original"
+              }
+            },
+            "reprintOf": {
+              "$kind": "card",
+              "set": "english/base-set",
+              "id": "4",
+              "differs": [
+                "finish",
+                "language",
+                "stamp"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "sets/english/celebrations": {
+    "id": "english/celebrations",
+    "cards": [
+      {
+        "$kind": "card",
+        "set": "english/celebrations",
+        "id": "4-charizard-8d3e89",
+        "name": "Charizard",
+        "englishName": "Charizard",
+        "number": {
+          "printed": "4/102",
+          "short": "4"
+        },
+        "rarity": "Classic Collection",
+        "cardType": "pokemon",
+        "language": "en",
+        "credit": "Mitsuhiro Arita",
+        "artists": [
+          {
+            "$kind": "artist",
+            "id": "mitsuhiro-arita",
+            "name": "Mitsuhiro Arita"
+          }
+        ],
+        "released": {
+          "date": "2021-10-08",
+          "sort": "2021-10-08.00 english/celebrations 00026"
+        },
+        "species": [
+          {
+            "$kind": "species",
+            "id": 6,
+            "name": "Charizard"
+          }
+        ],
+        "differsInSet": {
+          "finish": "holo",
+          "stamp": "25th_anniversary_stamp"
+        },
+        "picture": {
+          "front": {
+            "image": "82b075c48f4d7442a275b4e972e35855",
+            "of": {
+              "$kind": "variant",
+              "set": "english/celebrations",
+              "card": "4-charizard-8d3e89",
+              "id": "holo-25th-anniversary-stamp"
+            }
+          }
+        },
+        "variants": [
+          {
+            "id": "holo-25th-anniversary-stamp",
+            "name": "Standard",
+            "role": "standard",
+            "finish": "holo",
+            "stamp": "25th_anniversary_stamp",
+            "tell": {
+              "text": "The 25th anniversary logo on the card."
+            },
+            "picture": {
+              "front": {
+                "image": "82b075c48f4d7442a275b4e972e35855"
+              }
+            }
+          }
+        ],
+        "defaultVariant": "holo-25th-anniversary-stamp",
+        "painting": {
+          "$kind": "painting",
+          "id": "charizard-2dke"
+        },
+        "play": {
+          "$kind": "play",
+          "id": "charizard-5005"
+        }
+      },
+      {
+        "$kind": "card",
+        "set": "english/celebrations",
+        "id": "4-charizard",
+        "name": "Charizard",
+        "englishName": "Charizard",
+        "number": {
+          "printed": "4",
+          "short": "4"
+        },
+        "rarity": "Holo Rare",
+        "cardType": "pokemon",
+        "language": "en",
+        "credit": "Mitsuhiro Arita",
+        "artists": [
+          {
+            "$kind": "artist",
+            "id": "mitsuhiro-arita",
+            "name": "Mitsuhiro Arita"
+          }
+        ],
+        "released": {
+          "date": "2021-10-08",
+          "sort": "2021-10-08.00 english/celebrations 00050"
+        },
+        "species": [
+          {
+            "$kind": "species",
+            "id": 6,
+            "name": "Charizard"
+          }
+        ],
+        "differsInSet": {
+          "material": "metal"
+        },
+        "picture": {
+          "front": {
+            "image": "55f3148f9d2a0f6f75add6b3e03ed8c5",
+            "of": {
+              "$kind": "variant",
+              "set": "english/celebrations",
+              "card": "4-charizard",
+              "id": "metal"
+            }
+          }
+        },
+        "variants": [
+          {
+            "id": "metal",
+            "name": "Standard",
+            "role": "standard",
+            "material": "metal",
+            "tell": {
+              "text": "Made of metal, not card stock."
+            },
+            "picture": {
+              "front": {
+                "image": "55f3148f9d2a0f6f75add6b3e03ed8c5"
+              }
+            },
+            "distributions": [
+              {
+                "$kind": "distribution",
+                "id": "celebrations-ultra-premium-collection",
+                "name": "Celebrations Ultra-Premium Collection",
+                "category": "product_promotion"
+              }
+            ]
+          }
+        ],
+        "defaultVariant": "metal",
+        "painting": {
+          "$kind": "painting",
+          "id": "charizard-2dke"
+        },
+        "play": {
+          "$kind": "play",
+          "id": "charizard-5005"
+        }
+      }
+    ]
+  },
+  "marketplaces/english/celebrations": {
+    "set": "english/celebrations",
+    "cards": {
+      "4-charizard-8d3e89": {
+        "tcgplayer": [
+          250320
+        ],
+        "cardmarket": [
+          576772
+        ],
+        "variants": {
+          "holo-25th-anniversary-stamp": {
+            "tcgplayer": {
+              "product": 250320,
+              "subtype": "holofoil"
+            },
+            "cardmarket": {
+              "product": 576772
+            }
+          }
+        }
+      },
+      "4-charizard": {
+        "tcgplayer": [
+          252517
+        ],
+        "cardmarket": [
+          580162
+        ],
+        "variants": {
+          "metal": {
+            "cardmarket": {
+              "product": 580162
+            }
+          }
+        }
+      }
+    }
+  }
+}

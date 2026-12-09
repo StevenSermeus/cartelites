@@ -26,6 +26,16 @@ export function authRoutes(repo: ConvexAccountRepository) {
     c.header('Cache-Control', 'private, no-store');
     await next();
   });
+  app.get('/account', authMiddleware(repo), async (c) => {
+    let account: Awaited<ReturnType<typeof repo.byId>>;
+    try {
+      account = await repo.byId(c.get('ownerId'));
+    } catch {
+      return c.json({ error: 'AUTH_SERVICE_UNAVAILABLE' }, 503);
+    }
+    if (!account) return c.json({ error: 'INVALID_SESSION' }, 401);
+    return c.json({ email: account.email });
+  });
   app.get('/realtime', authMiddleware(repo), async c => {
     c.header('Cache-Control', 'no-store');
     return c.json({ url: env.CONVEX_URL, token: await issueRealtimeToken(c.get('accessToken')) });

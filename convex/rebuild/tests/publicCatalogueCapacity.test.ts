@@ -51,7 +51,7 @@ async function legacyCatalogue(ctx:any,args:CatalogueArgs){
  const gradingCompanies=[...new Set(rows.flatMap(row=>row.gradingCompany?[row.gradingCompany]:[]))].sort((a,b)=>a.localeCompare(b,'fr')),languages=[...new Set(rows.flatMap(row=>row.language?[row.language]:[]))].sort();
  const search=args.search.trim().toLocaleLowerCase();const filtered=rows.filter(item=>(!args.language||item.language===args.language)&&(!args.tcg||args.tcg==='all'||item.tcg===args.tcg)&&(!search||[item.name,item.description,item.series,item.identifier,item.gradingCompany,item.gradingGrade].join(' ').toLocaleLowerCase().includes(search))&&(args.minPrice===undefined||item.salePriceCents!>=args.minPrice)&&(args.maxPrice===undefined||item.salePriceCents!<=args.maxPrice)&&(args.gradingStatus!=='graded'||!!item.gradingCompany)&&(args.gradingStatus!=='ungraded'||!item.gradingCompany)&&(!args.gradingCompany||item.gradingCompany===args.gradingCompany)&&(!args.gradingGrade||(item.gradingGrade??'').toLocaleLowerCase().includes(args.gradingGrade.toLocaleLowerCase())));
  filtered.sort((a,b)=>(args.sort==='name'?a.name.localeCompare(b.name,'fr',{numeric:true}):args.sort==='price-asc'?a.salePriceCents!-b.salePriceCents!:args.sort==='price-desc'?b.salePriceCents!-a.salePriceCents!:Number(dates.get(b.id))-Number(dates.get(a.id)))||a.id.localeCompare(b.id));
- const offset=Number(args.paginationOpts.cursor??0),page=filtered.slice(offset,offset+args.paginationOpts.numItems);return {page,gradingCompanies,languages,series:seriesOptions(rows,args.tcg),totalCount:filtered.length,continueCursor:String(offset+page.length),isDone:offset+page.length>=filtered.length};
+ const offset=Number(args.paginationOpts.cursor??0),page=filtered.slice(offset,offset+args.paginationOpts.numItems);return {page,gradingCompanies,languages,series:seriesOptions(rows,args.tcg),priceRange:{min:0,max:rows.reduce((max,row)=>Math.max(max,row.salePriceCents??0),0)},totalCount:filtered.length,continueCursor:String(offset+page.length),isDone:offset+page.length>=filtered.length};
 }
 test('400-item catalogue reads first provenance only and page galleries, with exact global result parity',async context=>{
  const {t,tables}=await largeFixture();
@@ -93,4 +93,14 @@ test('anonymous catalogue page sizes and query inputs are bounded without trunca
  await assert.rejects(()=>t.query(query('operations:publicCatalogue'),{...base,minPrice:400,maxPrice:100}),/INVALID_PRICE/);
  for(const fields of [{search:'a'.repeat(201)},{language:'a'.repeat(21)},{gradingCompany:'a'.repeat(101)},{gradingGrade:'a'.repeat(101)},{tcg:'unknown'},{gradingStatus:'unknown'}])await assert.rejects(()=>t.query(query('operations:publicCatalogue'),{...base,...fields}),/INVALID_QUERY/);
  await assert.rejects(()=>t.query(query('operations:publicCatalogue'),{...base,sort:'unknown'}),/INVALID_SORT/);
+});
+
+test('budget bounds are independent of active filters and exclude hidden prices and stock',async()=>{
+ const {t,ids}=await largeFixture(4,1);
+ await t.run(async ctx=>{await ctx.db.patch(ids.items[3],{askingPriceCents:999999,priceVisible:false});await ctx.db.patch(ids.items[2],{askingPriceCents:888888,visible:false});});
+ const all=await t.query(query('operations:publicCatalogue'),base);
+ const filtered=await t.query(query('operations:publicCatalogue'),{...base,search:'no-match',maxPrice:10});
+ assert.deepEqual(all.priceRange,{min:0,max:101});
+ assert.deepEqual(filtered.priceRange,all.priceRange);
+ assert.equal(filtered.totalCount,0);
 });

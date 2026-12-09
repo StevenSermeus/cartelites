@@ -1,3 +1,4 @@
+import { matchesCatalogueGrade } from '../../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions } from '../../../packages/domain/src/seriesFilter';
 /** Public catalogue projection. Never hydrate acquisition lines, contacts, terms or evidence.
  * Exact global facets/totals still require the eligible stock set; galleries are loaded only
@@ -68,15 +69,16 @@ export async function publicCataloguePage(ctx:QueryCtx,args:CatalogueArgs){
  if(args.sort&&!['recent','name','price-asc','price-desc'].includes(args.sort))throw new Error('INVALID_SORT');
  for(const price of [args.minPrice,args.maxPrice])if(price!==undefined&&(!Number.isSafeInteger(price)||price<0))throw new Error('INVALID_PRICE');
  if(args.minPrice!==undefined&&args.maxPrice!==undefined&&args.minPrice>args.maxPrice)throw new Error('INVALID_PRICE');
- if(await catalogueImporting(ctx))return {page:[],totalCount:0,isDone:true,continueCursor:'0',gradingCompanies:[],languages:[],series:[]};
+ if(await catalogueImporting(ctx))return {page:[],totalCount:0,isDone:true,continueCursor:'0',gradingCompanies:[],languages:[],series:[],priceRange:{min:0,max:0}};
  const stock=await ctx.db.query('stockItems').withIndex('by_public',q=>q.eq('visible',true).eq('status','available')).collect(),reader=createPublicReader(ctx);
  const candidates=(await Promise.all(stock.map(item=>reader.candidate(item)))).filter(value=>value!==null);
  const series=seriesOptions(candidates.map(({row})=>row),args.tcg);
  const gradingCompanies=[...new Set(candidates.flatMap(({row})=>row.gradingCompany?[row.gradingCompany]:[]))].sort((a,b)=>a.localeCompare(b,'fr'));
  const languages=[...new Set(candidates.flatMap(({row})=>row.language?[row.language]:[]))].sort();
  const search=args.search.trim().toLocaleLowerCase();
- const filtered=candidates.filter(({row:item})=>(matchesSeries(item,args.series))&&(!args.language||item.language===args.language)&&(!args.tcg||args.tcg==='all'||itemTcg(item)===args.tcg)&&(!search||[item.name,item.description,item.series,item.identifier,item.gradingCompany,item.gradingGrade].join(' ').toLocaleLowerCase().includes(search))&&(args.minPrice===undefined||item.salePriceCents===undefined||item.salePriceCents>=args.minPrice)&&(args.maxPrice===undefined||item.salePriceCents===undefined||item.salePriceCents<=args.maxPrice)&&(args.gradingStatus!=='graded'||!!item.gradingCompany)&&(args.gradingStatus!=='ungraded'||!item.gradingCompany)&&(!args.gradingCompany||item.gradingCompany===args.gradingCompany)&&(!args.gradingGrade||(item.gradingGrade??'').toLocaleLowerCase().includes(args.gradingGrade.toLocaleLowerCase())));
+ const filtered=candidates.filter(({row:item})=>(matchesSeries(item,args.series))&&(!args.language||item.language===args.language)&&(!args.tcg||args.tcg==='all'||itemTcg(item)===args.tcg)&&(!search||[item.name,item.description,item.series,item.identifier,item.gradingCompany,item.gradingGrade].join(' ').toLocaleLowerCase().includes(search))&&(args.minPrice===undefined||item.salePriceCents===undefined||item.salePriceCents>=args.minPrice)&&(args.maxPrice===undefined||item.salePriceCents===undefined||item.salePriceCents<=args.maxPrice)&&(args.gradingStatus!=='graded'||!!item.gradingCompany)&&(args.gradingStatus!=='ungraded'||!item.gradingCompany)&&(!args.gradingCompany||item.gradingCompany===args.gradingCompany)&&matchesCatalogueGrade(item.gradingGrade,args.gradingGrade));
  filtered.sort((a,b)=>(args.sort==='name'?a.row.name.localeCompare(b.row.name,'fr',{numeric:true}):args.sort==='price-asc'?(a.row.salePriceCents??Number.MAX_SAFE_INTEGER)-(b.row.salePriceCents??Number.MAX_SAFE_INTEGER):args.sort==='price-desc'?(b.row.salePriceCents??-1)-(a.row.salePriceCents??-1):b.createdAt-a.createdAt)||a.row.id.localeCompare(b.row.id));
  const page=await Promise.all(filtered.slice(offset,offset+size).map(value=>reader.withPhotos(value)));
- return {page,gradingCompanies,languages,series,totalCount:filtered.length,continueCursor:String(offset+page.length),isDone:offset+page.length>=filtered.length};
+ const priceRange={min:0,max:candidates.reduce((max,{row})=>Math.max(max,row.salePriceCents??0),0)};
+ return {page,gradingCompanies,languages,series,priceRange,totalCount:filtered.length,continueCursor:String(offset+page.length),isDone:offset+page.length>=filtered.length};
 }

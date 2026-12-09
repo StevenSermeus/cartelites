@@ -3,6 +3,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 import { getApiBaseUrl, readSession } from '../auth/session';
 import { hasPurchaseContent, purchaseSnapshot, readPurchaseSnapshot, updateLocalPurchase, type LocalPurchaseDraft, type LocalPurchaseState } from './localPurchaseDrafts';
+import { persistDraftPhoto, rebaseDraftPhoto } from './purchaseDraftPhotos';
 import type { PurchaseDraft } from './apiRepository';
 
 // Serial writes prevent an older keystroke from replacing a newer save.
@@ -48,6 +49,9 @@ export function useLocalPurchaseDrafts(authenticated: boolean, freshRows: () => 
         const next = restored?.state ?? { activeId: draft.id, drafts: [draft] };
         if (!next.drafts.length) { next.drafts.push(draft); next.activeId = draft.id; }
         if (!next.drafts.some(d => d.id === next.activeId)) next.activeId = next.drafts[0].id;
+        for (const saved of next.drafts) for (const row of saved.rows) {
+          if (row.photo) row.photo = { ...row.photo, uri: rebaseDraftPhoto(row.photo.uri, directory) };
+        }
         revision.current = restored?.revision ?? 0;
         setState(next); setStorage(directory); setReady(true);
       } catch (reason) { if (current === generation.current) setError(reason instanceof Error ? reason.message : 'Lecture des brouillons impossible.'); }
@@ -61,18 +65,21 @@ export function useLocalPurchaseDrafts(authenticated: boolean, freshRows: () => 
     const version = ++revision.current;
     setSaving(true);
     writes = writes.catch(() => undefined).then(async () => {
-      // Camera and picker files may live in a temporary cache. Keep a durable copy.
+      let missingPhotos = 0;
       for (const draft of snapshot.drafts) for (const row of draft.rows) {
-        if (!row.photo || row.photo.uri.startsWith(storage)) continue;
-        const hash = await Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, row.photo.uri);
-        const destination = `${storage}photo-${hash}`;
-        if (!(await FileSystem.getInfoAsync(destination)).exists) await FileSystem.copyAsync({ from: row.photo.uri, to: destination });
-        row.photo = { ...row.photo, uri: destination };
+        if (!row.photo) continue;
+        const saved = await persistDraftPhoto(row.photo, storage, {
+          exists: async uri => (await FileSystem.getInfoAsync(uri)).exists,
+          hash: uri => Crypto.digestStringAsync(Crypto.CryptoDigestAlgorithm.SHA256, uri),
+          copy: (from, to) => FileSystem.copyAsync({ from, to }),
+        });
+        row.photo = saved.photo;
+        if (saved.missing) missingPhotos++;
       }
       // Alternating snapshots leave one valid copy if the process stops during writing.
       await FileSystem.writeAsStringAsync(`${storage}${version % 2}.json`, JSON.stringify({ version: 1, revision: version, state: snapshot }));
       if (current === generation.current && version === revision.current) {
-        setSaving(false); setError('');
+        setSaving(false); setError(missingPhotos ? `Brouillon sauvegardé. ${missingPhotos} photo(s) introuvable(s) : remplacez-les dans les cartes concernées.` : '');
         setState(previous => {
           let changed = false;
           const drafts = previous.drafts.map(draft => ({ ...draft, rows: draft.rows.map(row => {

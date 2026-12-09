@@ -1,3 +1,4 @@
+import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
 import { labelStatus, tracksLabel, type LabelSource } from '../../packages/domain/src/cardLabels';
 import { v } from 'convex/values';
@@ -70,7 +71,7 @@ const filterArgs = {
   from: v.optional(v.number()), to: v.optional(v.number()), paymentStatus: v.optional(v.string()),
   productType: v.optional(v.union(v.literal('all'), v.literal('card'), v.literal('sealed'), v.literal('other'))),
   tcg: v.optional(v.union(v.literal('all'), v.literal('pokemon'), v.literal('riftbound'), v.literal('other'))), series: v.optional(v.string()),
-  gradingStatus: v.optional(v.string()), gradingCompany: v.optional(v.string()), gradingText: v.optional(v.string()),
+  gradingStatus: v.optional(v.string()), gradingCompany: v.optional(v.string()), gradingGrade: v.optional(v.string()), gradingText: v.optional(v.string()),
   label: v.optional(v.union(v.literal('all'), v.literal('toPrint'), v.literal('toReprint'), v.literal('upToDate'), v.literal('sold'))),
 };
 export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
@@ -117,6 +118,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     if (args.productType && args.productType !== 'all' && (row.productType ?? 'card') !== args.productType) return false;
     if (args.gradingStatus === 'graded' && !row.gradingCompany || args.gradingStatus === 'ungraded' && !!row.gradingCompany) return false;
     if (args.gradingCompany && args.gradingCompany !== 'all' && row.gradingCompany !== args.gradingCompany) return false;
+    if (args.gradingGrade && !matchesCatalogueGrade(row.gradingGrade as string | undefined, args.gradingGrade)) return false;
     if (args.gradingText && !normalize([row.gradingGrade, row.gradingCertificate, row.gradingNotes].join(' ')).includes(normalize(args.gradingText))) return false;
     if (args.paymentStatus && args.paymentStatus !== 'all' && (row.paymentStatus ?? 'unknown') !== args.paymentStatus) return false;
     const status = args.status ?? (resource === 'conflicts' ? 'open' : 'all');
@@ -129,7 +131,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     const date = Number(row.occurredAt ?? row.purchaseOccurredAt ?? row.createdAt);
     if((args.from!==undefined||args.to!==undefined)&&!Number.isFinite(date))return false;
     if (args.from !== undefined && date < args.from || args.to !== undefined && date > args.to) return false;
-    const haystack = normalize([row._id, row.name, row.email, row.phone, row.address, row.reference, row.sellerName, row.itemName, row.series, row.identifier, row.gradingCertificate, row.purchaseReference].join(' '));
+    const haystack = normalize([row._id, row.name, row.email, row.phone, row.address, row.reference, row.sellerName, row.customerName, row.itemName, row.series, row.identifier, row.gradingCertificate, row.purchaseReference].join(' '));
     return words.every(word => haystack.includes(word));
   });
   return { items, nextCursor: raw.isDone ? null : JSON.stringify({ signature, value: raw.continueCursor }), isDone: raw.isDone };
@@ -224,3 +226,9 @@ export const stockSeries = query({ args: { tcg: v.optional(v.string()), includeU
   }
   return seriesOptions(rows, args.tcg);
 } });
+
+export const stockFilterOptions=query({args:{},handler:async(ctx)=>{
+ await authenticate(ctx);
+ const [items,companies]=await Promise.all([ctx.db.query('items').collect(),ctx.db.query('gradingCompanies').collect()]);
+ return {series:seriesOptions(items,'all'),companies:[...new Set([...items.map(i=>i.gradingCompany),...companies.map(c=>c.name)].filter((name):name is string=>!!name))].sort((a,b)=>a.localeCompare(b,'fr'))};
+}});

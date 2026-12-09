@@ -2,19 +2,20 @@ import QRCode from 'qrcode';
 import { formatLabelPrice, publicCardUrl, type LabelEntry } from './cardLabels';
 
 /**
- * Brother QL-600B / QL-800, DK-22205 continuous 62 mm white roll: one 62 × 20 mm page per strip,
- * two 31 × 20 mm stickers per strip. All values are millimetres at 100 % scale.
+ * Brother QL-700 / QL-600B / QL-800, DK-22205 continuous 62 mm white roll: one 62 × 23 mm page per strip,
+ * two 31 × 23 mm stickers per strip. All values are millimetres at 100 % scale.
  */
 export const labelPaper = {
   stripWidth: 62,
-  stripHeight: 20,
+  stripHeight: 23,
   stickerWidth: 31,
   dpi: 300,
   // Printable area of the 62 mm roll is about 58.9 mm; keep the outer edges clear.
-  edgeMargin: 1.5,
+  edgeMargin: 1.6,
   // Margin on each side of the 31 mm hand-cut line.
   splitMargin: 1,
-  verticalMargin: 1.5,
+  // QL-700 ptouch-ql declares 8.4 pt (2.96 mm) unprintable at top/bottom.
+  verticalMargin: 3.2,
   quietModules: 4,
   textGap: 0.4,
 } as const;
@@ -31,12 +32,13 @@ const limits = {
 /** Width in millimetres of `text` set in the label font at `size` mm. */
 export type MeasureText = (text: string, size: number, bold: boolean) => number;
 export type LabelLogo = { href: string; aspectRatio: number };
+export type LabelFormat = 'full' | 'priceCondition';
 export type TextBox = { text: string; x: number; baseline: number; size: number; width: number };
 export type StickerLayout = {
   entry: LabelEntry;
   url: string;
   x: number;
-  qr: { x: number; y: number; box: number; module: number; size: number; dark: boolean[] };
+  qr: { x: number; y: number; box: number; module: number; size: number; dark: boolean[] } | null;
   textArea: { x: number; y: number; width: number; height: number };
   price: TextBox;
   condition: TextBox;
@@ -58,12 +60,48 @@ function fit(text: string, max: number, width: number, bold: boolean, measure: M
   return { size, width: measure(text, size, bold) };
 }
 
-function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'right', measure: MeasureText, logo: LabelLogo | null): StickerLayout {
+function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'right', measure: MeasureText, logo: LabelLogo | null, format: LabelFormat): StickerLayout {
   const left = x + (side === 'left' ? labelPaper.edgeMargin : labelPaper.splitMargin);
   const right = x + labelPaper.stickerWidth - (side === 'left' ? labelPaper.splitMargin : labelPaper.edgeMargin);
   const top = labelPaper.verticalMargin, height = labelPaper.stripHeight - 2 * labelPaper.verticalMargin;
+  if (format === 'priceCondition') {
+    const textArea = { x: left, y: top, width: right - left, height };
+    const priceText = formatLabelPrice(entry.priceCents);
+    const price = fit(priceText, 6, textArea.width, true, measure);
+    const condition = fit(entry.condition, Math.min(4.5, price.size), textArea.width, false, measure);
+    const gap = 1.4, y = top + (height - price.size - gap - condition.size) / 2;
+    return { entry, url: '', x, qr: null, textArea,
+      price: { text: priceText, x: left + (textArea.width - price.width) / 2, baseline: y + price.size * 0.8, ...price },
+      condition: { text: entry.condition, x: left + (textArea.width - condition.width) / 2, baseline: y + price.size + gap + condition.size * 0.8, ...condition },
+    };
+  }
   const matrix = qrMatrix(url);
   const total = matrix.size + 2 * labelPaper.quietModules;
+  // Give the detailed logo the upper right area; share a footer for price and condition.
+  // Keep the QR on whole printer dots, including its four-module quiet zone.
+  if (logo && logo.aspectRatio > 0) {
+    const footerHeight = 3.2, gap = 0.6;
+    const upperHeight = height - footerHeight - gap;
+    const module = Math.floor(upperHeight / total / dot) * dot;
+    const box = module * total;
+    const logoX = left + box + labelPaper.textGap;
+    const logoWidth = Math.min(right - logoX, upperHeight * logo.aspectRatio);
+    const logoHeight = logoWidth / logo.aspectRatio;
+    const textArea = { x: left, y: top + upperHeight + gap, width: right - left, height: footerHeight };
+    const desiredCondition = fit(entry.condition, 3.2, textArea.width * 0.45, false, measure);
+    const priceText = formatLabelPrice(entry.priceCents);
+    const price = fit(priceText, footerHeight, textArea.width - desiredCondition.width - gap, true, measure);
+    const condition = fit(entry.condition, Math.min(3.2, price.size), textArea.width * 0.45, false, measure);
+    if (module >= 4 * dot && logoHeight >= 7 && price.size >= 2.6 && condition.size >= 1.8) {
+      const baseline = textArea.y + footerHeight * 0.8;
+      return { entry, url, x, textArea,
+        qr: { x: left, y: top + (upperHeight - box) / 2, box, module, size: matrix.size, dark: matrix.dark },
+        price: { text: priceText, x: left, baseline, ...price },
+        condition: { text: entry.condition, x: right - condition.width, baseline, ...condition },
+        logo: { href: logo.href, x: logoX + (right - logoX - logoWidth) / 2, y: top + (upperHeight - logoHeight) / 2, width: logoWidth, height: logoHeight },
+      };
+    }
+  }
   // Whole printer dots per module keep every module the same size on paper.
   const module = Math.floor(height / total / dot) * dot;
   if (module < 2 * dot) throw new Error('LABEL_QR_TOO_DENSE');
@@ -102,15 +140,15 @@ function sticker(entry: LabelEntry, url: string, x: number, side: 'left' | 'righ
 }
 
 /** Left half for the first copy of each pair, right half for the next; an odd last strip keeps its right half blank. */
-export function layoutStrips(entries: readonly LabelEntry[], siteOrigin: string, measure: MeasureText, logo: LabelLogo | null = null): StripLayout[] {
+export function layoutStrips(entries: readonly LabelEntry[], siteOrigin: string, measure: MeasureText, logo: LabelLogo | null = null, format: LabelFormat = 'full'): StripLayout[] {
   const strips: StripLayout[] = [];
   for (let index = 0; index < entries.length; index += 2) {
     const [first, second] = [entries[index], entries[index + 1]];
-    const leftSticker = sticker(first, publicCardUrl(siteOrigin, first.publicId), 0, 'left', measure, logo);
+    const leftSticker = sticker(first, publicCardUrl(siteOrigin, first.publicId), 0, 'left', measure, logo, format);
     strips.push({
       index: strips.length,
       stickers: second
-        ? [leftSticker, sticker(second, publicCardUrl(siteOrigin, second.publicId), labelPaper.stickerWidth, 'right', measure, logo)]
+        ? [leftSticker, sticker(second, publicCardUrl(siteOrigin, second.publicId), labelPaper.stickerWidth, 'right', measure, logo, format)]
         : [leftSticker],
     });
   }

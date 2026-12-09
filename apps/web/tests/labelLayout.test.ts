@@ -19,6 +19,7 @@ function decodeHalves(strip: StripLayout) {
   const pixels = new Uint8ClampedArray(width * height * 4).fill(255);
   for (const sticker of strip.stickers) {
     const { qr } = sticker, quiet = labelPaper.quietModules;
+    assert.ok(qr);
     for (let row = 0; row < qr.size; row++) for (let col = 0; col < qr.size; col++) {
       if (!qr.dark[row * qr.size + col]) continue;
       const x0 = Math.round((qr.x + (col + quiet) * qr.module) / dot), y0 = Math.round((qr.y + (row + quiet) * qr.module) / dot);
@@ -36,21 +37,23 @@ function decodeHalves(strip: StripLayout) {
 function assertInside(sticker: StickerLayout) {
   const left = sticker.x, right = sticker.x + labelPaper.stickerWidth;
   const { qr, price, condition, textArea } = sticker;
+  assert.ok(qr);
   assert.ok(qr.x >= left + 1 - 1e-9 && qr.y >= labelPaper.verticalMargin - 1e-9 && qr.y + qr.box <= labelPaper.stripHeight - labelPaper.verticalMargin + 1e-9);
   assert.ok(qr.module >= 2 * dot, 'module of at least two printer dots');
-  // The text area starts after the four-module quiet zone included in the QR box.
-  assert.ok(textArea.x >= qr.x + qr.box);
+  // Text stays outside the QR quiet zone, beside it or in the footer below it.
+  assert.ok(textArea.x >= qr.x + qr.box || textArea.y >= qr.y + qr.box);
   for (const text of [price, condition]) {
     assert.ok(text.x >= textArea.x && text.x + text.width <= textArea.x + textArea.width + 1e-9, `${text.text} fits its half`);
     assert.ok(text.x + text.width <= right - 1 + 1e-9);
     assert.ok(text.baseline - text.size * 0.8 >= textArea.y - 1e-9 && text.baseline + text.size * 0.2 <= textArea.y + textArea.height + 1e-9);
   }
-  assert.ok(price.baseline < condition.baseline, 'price above condition');
+  assert.ok(price.baseline < condition.baseline || (price.baseline === condition.baseline && price.x + price.width < condition.x), 'text lines do not overlap');
   assert.ok(price.size >= condition.size);
   if (sticker.logo) {
     const l = sticker.logo;
     assert.ok(l.x >= qr.x + qr.box && l.x + l.width <= textArea.x + textArea.width + 1e-9);
-    assert.ok(l.y >= condition.baseline + condition.size * 0.2 - 1e-9 && l.y + l.height <= textArea.y + textArea.height + 1e-9);
+    assert.ok(l.y >= condition.baseline + condition.size * 0.2 - 1e-9 || l.y + l.height <= textArea.y, 'logo does not overlap text');
+    assert.ok(l.y >= labelPaper.verticalMargin && l.y + l.height <= labelPaper.stripHeight - labelPaper.verticalMargin + 1e-9);
     assert.ok(Math.abs(l.width / l.height - logo.aspectRatio) < 1e-9, 'original proportions');
   }
 }
@@ -62,6 +65,8 @@ for (const variant of [{ name: 'without logo', logo: null }, { name: 'with logo'
     assert.deepEqual(strips.map(strip => strip.stickers.map(sticker => sticker.entry.itemId)), [['a', 'b'], ['c']]);
     assert.deepEqual(strips[0].stickers.map(sticker => sticker.x), [0, 31]);
     for (const strip of strips) for (const sticker of strip.stickers) assertInside(sticker);
+    for (const strip of strips) for (const sticker of strip.stickers)
+      assert.ok(sticker.qr && sticker.qr.module >= 4 * dot, 'standard card URLs retain at least four printer dots per QR module');
     assert.deepEqual(decodeHalves(strips[0]), [`${site}/c/abcd2345`, `${site}/c/wxyz6789`]);
     assert.deepEqual(decodeHalves(strips[1]), [`${site}/c/mnpq2345`, null]);
     assert.equal(strips[1].stickers[0].price.text, 'Sur demande');

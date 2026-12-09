@@ -1,3 +1,4 @@
+import {catalogueReference,productCatalogue,restoredCatalogueReference} from './catalogueReference';
 import {mutation} from './itemActivity';
 import {v} from 'convex/values';
 import {query,type QueryCtx} from './_generated/server';
@@ -19,7 +20,7 @@ async function state(ctx:QueryCtx,purchaseId:Id<'purchases'>){
 }
 export const detail=query({args:{purchaseId:v.id('purchases')},handler:async(ctx,args)=>{await actor(ctx);return state(ctx,args.purchaseId);}});
 const text=v.optional(v.string());
-const line=v.object({itemId:v.optional(v.id('stockItems')),operationId:v.string(),name:v.string(),tcg:text,language:text,condition:text,series:text,identifier:text,catalogueImageUrl:text,catalogueCardId:text,catalogueSetId:text,gradingCompany:text,gradingGrade:text,gradingCertificate:text,gradingNotes:text,marketValueCents:v.number(),discountPercent:v.number(),askingPriceCents:v.optional(v.number())});
+const line=v.object({itemId:v.optional(v.id('stockItems')),operationId:v.string(),name:v.string(),tcg:text,language:text,condition:text,series:text,identifier:text,catalogueImageUrl:text,catalogueCardId:text,catalogueSetId:text,catalogueReference:v.optional(catalogueReference),gradingCompany:text,gradingGrade:text,gradingCertificate:text,gradingNotes:text,marketValueCents:v.number(),discountPercent:v.number(),askingPriceCents:v.optional(v.number())});
 export const save=mutation({args:{operationId:v.string(),purchaseId:v.id('purchases'),expectedDigest:v.string(),items:v.array(line),removedIds:v.array(v.id('stockItems'))},handler:async(ctx,args)=>{
  const by=await actor(ctx,true),op=await operation(ctx,by,args.operationId,'purchase-correction',args);if(op.previous)return {itemIds:op.previous.results.map(r=>r.id)};
  const before=await state(ctx,args.purchaseId),purchase=before.purchase;
@@ -38,7 +39,8 @@ export const save=mutation({args:{operationId:v.string(),purchaseId:v.id('purcha
   // Metadata-only corrections must preserve recorded acquisition cents, including legacy rounding.
   if(sourceLine&&input.marketValueCents===(sourceLine.estimatedValueCents??sourceLine.costCents)&&input.discountPercent===(sourceLine.buybackRateBps===null?100:sourceLine.buybackRateBps/100))cost=sourceLine.costCents;
   const oldProduct=oldItem?await ctx.db.get(oldItem.productId):null;
-  const productValues={type:'card' as const,name:input.name.trim(),description:oldProduct?.description??'',publicAttributes:oldProduct?.publicAttributes,privateAttributes:oldProduct?.privateAttributes,variant:oldProduct?.variant,format:oldProduct?.format,packSize:oldProduct?.packSize,tcg:input.tcg,set:input.series,printedIdentifier:input.identifier,language:input.language,catalogue:input.catalogueImageUrl||input.catalogueCardId||input.catalogueSetId?{...oldProduct?.catalogue,imageUrl:input.catalogueImageUrl,provider:'tcgdex',cardId:input.catalogueCardId??oldProduct?.catalogue?.cardId,setId:input.catalogueSetId??oldProduct?.catalogue?.setId}:oldProduct?.catalogue};
+  input.catalogueReference ??= restoredCatalogueReference(oldProduct?.catalogue);
+  const productValues={type:'card' as const,name:input.name.trim(),description:oldProduct?.description??'',publicAttributes:oldProduct?.publicAttributes,privateAttributes:oldProduct?.privateAttributes,variant:oldProduct?.variant,format:oldProduct?.format,packSize:oldProduct?.packSize,tcg:input.tcg,set:input.series,printedIdentifier:input.identifier,language:input.language,catalogue:productCatalogue(input)??oldProduct?.catalogue};
   let itemId:Id<'stockItems'>;
   if(oldItem){
    // A shared catalogue description must not mutate other physical objects.

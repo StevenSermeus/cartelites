@@ -8,6 +8,7 @@ import { jwks } from './auth/tokens.js';
 import { ConvexAccountRepository } from './db/accountRepository.js';
 import { env } from './env.js';
 import { attachmentRoutes } from './routes/attachments.js';
+import { scannerPackRoutes } from './routes/scannerPacks.js';
 import { authRoutes } from './routes/auth.js';
 import { catalogueRoutes } from './routes/catalogue.js';
 import { publicCardRoutes } from './routes/publicCard.js';
@@ -35,6 +36,7 @@ app.route('/', publicCardRoutes());
 app.route('/api/v1/receipts', receiptRoutes(repo));
 app.route('/api/v1', marketPriceRoutes(repo));
 app.route('/api/v1', attachmentRoutes(repo));
+app.route('/api/v1', scannerPackRoutes(repo));
 app.route('/api/v1', operationRoutes(repo));
 app.doc('/openapi.json', {
   openapi: '3.0.0',

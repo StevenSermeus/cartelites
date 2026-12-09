@@ -1,0 +1,32 @@
+.stock-workspace .stock-item-card .stock-item-characteristics {
+  color: var(--foreground);
+  font-weight: 500;
+  line-height: 1.5;
+}
+.stock-workspace .stock-item-card .stock-item-reference {
+  color: var(--muted-foreground);
+  font-size: 11px;
+  margin: 8px 0 0;
+  overflow-wrap: anywhere;
+}
+@media (max-width: 600px) {
+  .stock-workspace > .page-heading {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 10px;
+    margin-bottom: 12px;
+  }
+  .stock-workspace > .page-heading > div { grid-column: 1 / -1; }
+  .stock-workspace > .page-heading p { display: none; }
+  .stock-workspace .stock-tools:not(:has(details[open])) {
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stock-workspace .stock-tools > .detail-panel { padding: 8px 10px; }
+  .stock-workspace .stock-tools > details > summary {
+    min-height: 44px;
+    align-content: center;
+    font-size: 13px;
+  }
+}

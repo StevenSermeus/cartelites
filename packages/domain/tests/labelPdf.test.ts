@@ -10,11 +10,26 @@ const entries: LabelEntry[] = [
   { itemId: 'c', publicId: 'mnpq2345', name: 'Dracaufeu', priceCents: 450, condition: 'Scellé' },
 ];
 
-test('label PDF has one 62 × 20 mm page per strip, with the logo and valid cross-references', () => {
+test('approved thermal layout keeps a large logo beside a four-dot QR and text below', () => {
+  const { strips } = createLabelPdf(entries.slice(0, 2), 'https://cartelites.be', labelLogo);
+  for (const sticker of strips[0].stickers) {
+    assert.ok(sticker.logo);
+    assert.ok(sticker.qr);
+    assert.ok(sticker.logo.width >= 14 && sticker.logo.height >= 9);
+    assert.ok(sticker.qr.module >= 4 * 25.4 / 300);
+    assert.ok(sticker.logo.x >= sticker.qr.x + sticker.qr.box);
+    assert.ok(sticker.textArea.y >= sticker.qr.y + sticker.qr.box);
+    assert.ok(sticker.textArea.y >= sticker.logo.y + sticker.logo.height);
+    assert.equal(sticker.price.baseline, sticker.condition.baseline);
+    assert.ok(sticker.price.x + sticker.price.width < sticker.condition.x);
+  }
+});
+
+test('label PDF has one 62 × 23 mm page per strip, with the logo and valid cross-references', () => {
   const { pdf, strips } = createLabelPdf(entries, 'https://cartelites.be', labelLogo);
   assert.deepEqual(strips.map(strip => strip.stickers.map(sticker => sticker.entry.itemId)), [['a', 'b'], ['c']]);
   assert.match(pdf, /\/Type \/Pages \/Kids \[\d+ 0 R \d+ 0 R\] \/Count 2/);
-  assert.equal(pdf.match(/\/MediaBox \[0 0 175\.748 56\.693\]/g)?.length, 2);
+  assert.equal(pdf.match(/\/MediaBox \[0 0 175\.748 65\.197\]/g)?.length, 2);
   assert.equal(pdf.match(/\/Logo Do/g)?.length, 3);
   assert.match(pdf, /\/BitsPerComponent 1/);
   assert.ok(/^[\x00-\x7f]*$/.test(pdf), 'pure ASCII, byte offsets equal string offsets');
@@ -38,4 +53,26 @@ test('without logo no image is referenced', () => {
   const { pdf } = createLabelPdf(entries.slice(0, 1), 'https://cartelites.be', null);
   assert.doesNotMatch(pdf, /\/Logo/);
   assert.match(pdf, /\/Count 1/);
+});
+
+
+test('price and condition only omits QR and logo and centers readable text inside each label', () => {
+  const simpleEntries = [...entries, { ...entries[0], priceCents: null, condition: 'Collect Aura 9.5' }];
+  const { pdf, strips } = createLabelPdf(simpleEntries, '', labelLogo, 'priceCondition');
+  assert.equal(strips.length, 2);
+  assert.doesNotMatch(pdf, /\/Logo|\/Subtype \/Image| re\n/);
+  for (const sticker of strips.flatMap(strip => strip.stickers)) {
+    assert.equal(sticker.qr, null);
+    assert.equal(sticker.logo, undefined);
+    assert.equal(sticker.url, '');
+    const area = sticker.textArea;
+    for (const text of [sticker.price, sticker.condition]) {
+      assert.ok(text.x >= area.x - 1e-9 && text.x + text.width <= area.x + area.width + 1e-9);
+      assert.ok(text.baseline - text.size * 0.8 >= area.y);
+      assert.ok(text.baseline + text.size * 0.2 <= area.y + area.height);
+      assert.ok(Math.abs(text.x + text.width / 2 - (area.x + area.width / 2)) < 1e-9);
+    }
+    assert.ok(sticker.price.baseline + sticker.price.size * 0.2 < sticker.condition.baseline - sticker.condition.size * 0.8);
+  }
+  assert.ok(strips[0].stickers[0].price.size >= 5);
 });

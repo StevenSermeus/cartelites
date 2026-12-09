@@ -1,3 +1,4 @@
+import {catalogueReference,productCatalogue} from './catalogueReference';
 import {mutation} from './itemActivity';
 import {v} from 'convex/values';
 import {query,type QueryCtx} from './_generated/server';
@@ -20,6 +21,8 @@ export const createConsignment=mutation({
       v.object({
         operationId: v.string(),
         name: v.string(),
+        catalogueReference: v.optional(catalogueReference),
+        catalogueImageUrl: v.optional(v.string()),
         productType: v.union(v.literal('card'), v.literal('sealed'), v.literal('other')),
         description: v.optional(v.string()),
         series: v.optional(v.string()),
@@ -58,7 +61,7 @@ export const createConsignment=mutation({
   await ctx.db.patch(consignmentId,{currentRevisionId:revisionId});const stockOperationId=await ctx.db.insert('stockOperations',{...metadata(by),kind:'acquisition',occurredAt:args.occurredAt,source:{table:'consignments',id:consignmentId}}),itemIds:Id<'stockItems'>[]=[];
   for(const input of args.items){
    if(!input.name.trim()||!input.operationId)throw new Error('INVALID_ITEM');integer(input.askingPriceCents,'PRICE');integer(input.commissionRateBps,'COMMISSION');if(input.commissionRateBps>10000)throw new Error('INVALID_COMMISSION');
-   const productId=await ctx.db.insert('products',{...metadata(by),type:input.productType,name:input.name.trim(),description:input.description??'',tcg:input.tcg,set:input.series,printedIdentifier:input.identifier,language:input.language});
+   const productId=await ctx.db.insert('products',{...metadata(by),type:input.productType,name:input.name.trim(),description:input.description??'',tcg:input.tcg,set:input.series,printedIdentifier:input.identifier,language:input.language,catalogue:productCatalogue(input)});
    const id=await ctx.db.insert('stockItems',{...metadata(by),productId,tracking:'individual',condition:input.condition,askingPriceCents:input.askingPriceCents,visible:false,status:'available',quantity:1,origin:'consignment'});
    await ctx.db.insert('consignmentTerms',{...metadata(by),revisionId,stockItemId:id,agreedPriceCents:input.askingPriceCents,commissionRateBps:input.commissionRateBps});
    const lotId=await ctx.db.insert('stockLots',{...metadata(by),stockItemId:id,source:{kind:'consignment',consignmentId,depositorId:args.sellerId},originalQuantity:1,remainingQuantity:1,originalCostCents:null,remainingCostCents:null,acquiredAt:args.occurredAt,taxRateBps:null,openingBalanceOnly:false});

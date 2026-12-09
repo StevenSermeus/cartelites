@@ -124,6 +124,6 @@ export function financialAttachmentTarget(result:unknown,photo:NonNullable<Attem
   return id;
 }
 
-export const financialPaths = new Set(['/purchases','/sales','/sales/bulk','/supplier-receipts','/stock/donate','/stock/open','/consignments','/consignments/payments','/sales/payment','/sales/cancel','/consignments/returns/prepare']);
+export const financialPaths = new Set(['/stock/visibility','/purchases','/sales','/sales/bulk','/supplier-receipts','/stock/donate','/stock/open','/consignments','/consignments/payments','/sales/payment','/sales/cancel','/consignments/returns/prepare']);
 export const isFinancialPath=(path:string)=>financialPaths.has(path)||/^\/purchases\/[^/]+\/edit$/.test(path);
 

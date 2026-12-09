@@ -1,5 +1,8 @@
 import { z } from 'zod';
 
+const optionalScannerValue = (value: z.ZodString) =>
+  z.preprocess(input => input === '' ? undefined : input, value.optional());
+
 const schema = z.object({
   DATA_MODEL: z.enum(['legacy', 'canonical']).default('legacy'),
   PORT: z.coerce.number().int().positive().default(3001),
@@ -9,6 +12,12 @@ const schema = z.object({
   R2_BUCKET: z.string().min(1),
   R2_ACCESS_KEY_ID: z.string().min(1),
   R2_SECRET_ACCESS_KEY: z.string().min(1),
+  // Scanner assets live in a separate bucket; existing private business files are unchanged.
+  SCANNER_R2_ENDPOINT: optionalScannerValue(z.string().url()),
+  SCANNER_R2_BUCKET: optionalScannerValue(z.string().min(1)),
+  SCANNER_R2_ACCESS_KEY_ID: optionalScannerValue(z.string().min(1)),
+  SCANNER_R2_SECRET_ACCESS_KEY: optionalScannerValue(z.string().min(1)),
+  SCANNER_PACK_PUBLIC_BASE_URL: optionalScannerValue(z.string().url()),
   ATTACHMENT_MAX_BYTES: z.coerce.number().int().positive().default(10485760),
   IMAGE_CACHE_MAX_BYTES: z.coerce.number().int().nonnegative().default(67108864),
   IMAGE_CACHE_TTL_SECONDS: z.coerce.number().int().positive().default(300),

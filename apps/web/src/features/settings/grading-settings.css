@@ -1,0 +1,54 @@
+.grading-settings-surface .grading-management {
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+.grading-management .acquisition-section-header {
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.grading-management .grading-company-hint {
+  color: var(--muted-foreground);
+  font-size: 13px;
+  line-height: 1.5;
+  margin: 8px 0 20px;
+}
+.grading-management .grading-create-form label {
+  min-width: 0;
+}
+.grading-management .grading-create-form input {
+  width: 100%;
+}
+@media (max-width: 600px) {
+  .feature-surface.grading-settings-surface {
+    padding: 16px;
+  }
+  .grading-settings-surface .grading-management {
+    padding: 0;
+  }
+  .grading-management .acquisition-section-header h2 {
+    font-size: 18px;
+  }
+  .grading-settings-surface .grading-management .grading-create-form {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 12px;
+  }
+  .grading-management .acquisition-empty {
+    padding: 16px 0;
+    border: 0;
+    background: transparent;
+  }
+}
+
+.grading-settings-surface .acquisition-settings.grading-management :is(input, button) {
+  min-height: 44px;
+  font-size: 15px;
+}
+.grading-management :is(label, .acquisition-empty p, .acquisition-section-header p) {
+  font-size: 14px;
+  line-height: 1.6;
+}
+.grading-management .grading-company-hint {
+  font-size: 14px;
+}

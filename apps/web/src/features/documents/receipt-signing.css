@@ -1,0 +1,210 @@
+.signing-page {
+  max-width: 1100px;
+  margin: auto;
+  display: grid;
+  gap: 28px;
+}
+.signing-header {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: start;
+  gap: 20px;
+}
+.signing-header h1 {
+  font-size: clamp(28px, 4vw, 36px);
+  font-weight: 650;
+  letter-spacing: -0.03em;
+  margin-top: 8px;
+}
+.signing-header a {
+  color: var(--primary);
+  display: inline-block;
+  padding-block: 8px;
+}
+.signing-eyebrow {
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.12em;
+  color: var(--muted-foreground);
+  margin-top: 16px;
+}
+.signing-provider {
+  padding: 10px 14px;
+  background: var(--secondary);
+  color: var(--muted-foreground);
+  border-radius: 12px;
+  font-size: 12px;
+}
+.signing-steps {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 12px;
+}
+.signing-steps li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 14px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  color: var(--muted-foreground);
+  font-size: 13px;
+}
+.signing-steps li > span {
+  width: 26px;
+  height: 26px;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  border-radius: 50%;
+  background: var(--secondary);
+}
+.signing-steps li[aria-current] {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--secondary);
+  font-weight: 600;
+}
+.signing-steps li[aria-current] > span {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.signing-welcome,
+.signing-workspace,
+.signing-complete,
+.signing-archives {
+  display: grid;
+  gap: 20px;
+  padding: 28px;
+  border-radius: 18px;
+  border: 1px solid var(--border);
+  background: var(--card);
+}
+.signing-page h2 {
+  font-size: 22px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+.signing-page p {
+  line-height: 1.65;
+}
+.signing-alert,
+.signing-delivery {
+  padding: 16px 20px;
+  border: 1px solid var(--border);
+  background: var(--secondary);
+  border-radius: 12px;
+  font-size: 14px;
+}
+.signing-page button {
+  min-height: 44px;
+  padding: 11px 18px;
+  border-radius: 10px;
+  background: var(--primary);
+  color: var(--primary-foreground);
+  font-weight: 600;
+  width: fit-content;
+  cursor: pointer;
+}
+.signing-page button.secondary {
+  background: var(--card);
+  color: var(--foreground);
+  border: 1px solid var(--border);
+}
+.signing-page button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.signing-page button:focus-visible {
+  outline: 3px solid var(--ring);
+  outline-offset: 3px;
+}
+.signing-actions,
+.signing-archive-actions {
+  display: flex;
+  gap: 12px;
+  flex-wrap: wrap;
+}
+.signing-document-summary {
+  display: flex;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding-bottom: 20px;
+  border-bottom: 1px solid var(--border);
+  font-size: 14px;
+}
+.signing-pdf {
+  width: 100%;
+  min-height: 500px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+}
+.signing-consent {
+  display: flex;
+  align-items: start;
+  gap: 12px;
+  padding: 12px 0;
+  line-height: 1.6;
+  cursor: pointer;
+}
+.signing-consent input {
+  width: 20px;
+  height: 20px;
+  flex-shrink: 0;
+  margin-top: 3px;
+  accent-color: var(--primary);
+}
+.signing-archive {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 20px;
+  justify-content: space-between;
+  padding: 20px 0;
+  border-top: 1px solid var(--border);
+}
+.signing-cancel {
+  margin-top: 12px;
+}
+@media (max-width: 640px) {
+  .signing-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 8px;
+  }
+  .signing-steps li {
+    padding: 10px;
+    font-size: 12px;
+  }
+  .signing-welcome,
+  .signing-workspace,
+  .signing-complete,
+  .signing-archives {
+    padding: 20px;
+  }
+  .signing-actions button {
+    width: 100%;
+  }
+  .signing-pdf {
+    min-height: 350px;
+  }
+}
+
+.signing-context { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 16px; }
+.signing-context dt { color: var(--muted-foreground); font-size: 13px; }
+.signing-context dd { margin: 4px 0 0; font-weight: 600; overflow-wrap: anywhere; }
+@media (max-width: 640px) {
+  .signing-page { gap: 16px; }
+  .signing-header { gap: 10px; }
+  .signing-header h1 { font-size: 26px; margin-top: 4px; }
+  .signing-eyebrow { margin-top: 8px; }
+  .signing-provider { padding: 8px 12px; }
+  .signing-welcome, .signing-workspace, .signing-complete, .signing-archives { padding: 16px; gap: 14px; }
+  .signing-alert, .signing-delivery { padding: 12px 14px; }
+  .signing-page h2 { font-size: 20px; }
+  .signing-context { grid-template-columns: minmax(0, 1fr) auto; gap: 10px; }
+  .signing-context > :first-child { grid-column: 1 / -1; }
+  .signing-welcome > button { width: 100%; }
+}
+
+.signing-primary-link { display: inline-flex; align-items: center; justify-content: center; min-height: 44px; padding: 11px 18px; border-radius: 10px; background: var(--primary); color: var(--primary-foreground); font-weight: 600; text-decoration: none; text-align: center; }
+.signing-primary-link:focus-visible { outline: 3px solid var(--ring); outline-offset: 3px; }

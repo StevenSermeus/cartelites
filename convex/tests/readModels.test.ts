@@ -108,3 +108,21 @@ test('stock product filters include legacy cards, exclude other types and bind p
   await assert.rejects(user.query(browse,{resource:'stock',size:2,productType:'sealed',cursor:first.nextCursor}), /INVALID_CURSOR/);
   await assert.rejects(user.query(browse,{resource:'stock',productType:'invalid'}));
 });
+
+
+test('sale search includes the displayed buyer name for active and cancelled sales', async () => {
+  const t = convexTest(schema, modules), user = await authenticated(t, 'staff');
+  const ids = await t.run(async ctx => {
+    const itemId = await ctx.db.insert('items', { origin: 'purchase', ownerId: 'staff', operationId: 'search-item', purchaseOccurredAt: 1, name: 'Carte témoin', vatRegime: 'margin', status: 'sold', createdAt: 1 });
+    const ids = [];
+    for (const status of ['active', 'cancelled'] as const) ids.push(await ctx.db.insert('sales', {
+      itemId, origin: 'purchase', ownerId: 'staff', operationId: `search-${status}`, operationDigest: '', occurredAt: 1,
+      salePriceCents: 1200, customerName: 'Élodie Client UI', status, createdAt: 1,
+    }));
+    return ids;
+  });
+  const found = await user.query(browse, { resource: 'sales', size: 20, search: 'elodie client ui' });
+  assert.deepEqual(new Set(found.items.map((row: {_id: string}) => row._id)), new Set(ids));
+  const missing = await user.query(browse, { resource: 'sales', size: 20, search: 'autre client' });
+  assert.equal(missing.items.length, 0);
+});

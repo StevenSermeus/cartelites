@@ -41,7 +41,7 @@ export const documents=query({args:{kind:documentKinds,cursor:v.optional(v.strin
   return {
    id:row._id,kind,documentKind:'kind' in row?row.kind:'ticket',reference:snapshot?.reference??row._id,version,
    createdAt:row.createdAt,signedAt:'signedAt' in row?row.signedAt:undefined,status:row.objectKey?'archived':('signedAt' in row&&row.signedAt?'signed':'prepared'),
-   filename:row.filename,targetId:'targetId' in row?row.targetId:undefined,emailStatus:'emailStatus' in row?row.emailStatus:emails[0]?.status,
+   saleIds:'saleIds' in row?row.saleIds:undefined,filename:row.filename,targetId:'targetId' in row?row.targetId:undefined,emailStatus:'emailStatus' in row?row.emailStatus:emails[0]?.status,
    emails,emailHistoryScope:'anchorId' in row?'recent':'latest',
    downloadPath:row.objectKey?(kind==='receipt'?`/receipts/${row._id}/pdf`:kind==='ticket'?`/sale-tickets/${row._id}/pdf`:`/consignments/documents/${row._id}/pdf`):undefined,
    emailPath:row.objectKey&&kind!=='consignment'?(kind==='receipt'?`/receipts/${row._id}/email`:`/sale-tickets/${row._id}/email`):undefined};

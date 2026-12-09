@@ -1,3 +1,4 @@
+import { loadDemoCatalogue } from './demo-catalogue';
 import { createHash } from 'node:crypto';
 
 const apiBase = new URL(process.env.DEMO_API_URL ?? 'http://127.0.0.1:3001');
@@ -41,6 +42,9 @@ type DemoItem = { _id: string; name: string; purchasePriceCents: number; askingP
 type DemoPurchase = { _id: string; reference: string; occurredAt: number; sellerId: string; status: 'pending' | 'active' | 'cancelled'; items: DemoItem[] };
 type DemoSale = { itemId: string };
 
+// Resolve every catalogue record before creating any demo data.
+const demoCards = await loadDemoCatalogue();
+
 const auth = await call<{ accessToken: string }>('/auth/login', undefined, {
   method: 'POST',
   headers: { 'X-Client-Platform': 'ios' },
@@ -78,14 +82,7 @@ for (let index = 0; index < clientCount; index++) {
 
 const existingByReference = new Map(purchases.map((purchase) => [purchase.reference, purchase]));
 const soldItemIds = new Set(sales.map((sale) => sale.itemId));
-const cardNames = ['Pikachu ex', 'Mew ex', 'Dracaufeu ex', 'Gardevoir ex', 'Ectoplasma', 'Évoli', 'Lugia V', 'Rayquaza VMAX', 'Noctali ex', 'Tortank ex', 'Miraidon ex', 'Mentali V'];
-const series = ['151', 'Écarlate et Violet', 'Couronne Stellaire', 'Destinées de Paldea', 'Épée et Bouclier', 'Origine Perdue'];
 const graders = ['PSA', 'CollectAura', 'PCA', 'CCC'] as const;
-const imageUrls = [
-  'https://images.pokemontcg.io/base1/58.png',
-  'https://images.pokemontcg.io/base1/4.png',
-  'https://images.pokemontcg.io/swsh3/25.png',
-];
 const anchor = Date.now();
 let createdPurchases = 0;
 let activatedPurchases = 0;
@@ -106,17 +103,13 @@ for (let index = 0; index < purchaseCount; index++) {
       const gradingCompany = graded ? graders[globalCard % graders.length] : undefined;
       return {
         operationId: stableUuid(`item-${globalCard + 1}`),
-        name: `${cardNames[globalCard % cardNames.length]} · Démo ${String(globalCard + 1).padStart(4, '0')}`,
-        series: series[globalCard % series.length],
-        identifier: `${(globalCard % 200) + 1}/${globalCard % 3 === 0 ? 165 : 198}`,
-        language: (['fr', 'en', 'ja'] as const)[globalCard % 3],
+        ...demoCards[globalCard % demoCards.length]!,
         condition: (['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'] as const)[globalCard % 7],
         marketValueCents,
         discountPercent,
         purchasePriceCents: Math.round((marketValueCents * discountPercent) / 100),
         askingPriceCents: marketValueCents,
         vatRegime: 'margin',
-        catalogueImageUrl: imageUrls[globalCard % imageUrls.length],
         ...(gradingCompany ? {
           gradingCompany,
           gradingGrade: gradingCompany === 'PCA' && globalCard % 8 === 0 ? '10+ Collector' : globalCard % 3 === 0 ? '9.5' : '10',

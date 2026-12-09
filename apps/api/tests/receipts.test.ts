@@ -1,3 +1,4 @@
+import { SignatureSubmission } from '../../../packages/domain/src/signatureSubmission';
 import assert from 'node:assert/strict';
 import { generateKeyPairSync } from 'node:crypto';
 import test from 'node:test';
@@ -179,4 +180,76 @@ test('reset uses Brevo and preserves the generic response for unknown accounts a
   } finally {
     env.BREVO_API_KEY = old;
   }
+});
+
+test('client recovers a committed signature after storage failure without signing or emailing again', async (t) => {
+  let row: any = {
+    _id: 'doc',
+    kind: 'purchase',
+    snapshot,
+    identity: receiptIdentity,
+    emailStatus: 'pending',
+  };
+  let offline = true;
+  let stored: Buffer | undefined;
+  let signCalls = 0;
+  t.mock.method(ConvexHttpClient.prototype, 'action', async (_ref, args: any) => {
+    switch (args.operation) {
+      case 'receiptSign':
+        signCalls++;
+        row = {
+          ...row,
+          signedAt: 1000,
+          companySignature: args.payload.company,
+          clientSignature: args.payload.client,
+        };
+        return row;
+      case 'receiptList':
+        return row.signedAt ? [{ id: row._id, signedAt: row.signedAt }] : [];
+      case 'receiptGet':
+        return row;
+      case 'receiptArchive':
+        row = { ...row, ...args.payload };
+        return;
+      default:
+        assert.fail(`Unexpected operation (including email): ${args.operation}`);
+    }
+  });
+  t.mock.method(globalThis, 'fetch', async (input: any, init: any) => {
+    assert.ok(
+      String(input).startsWith('https://storage.example.test'),
+      'never call Brevo during recovery',
+    );
+    if (offline) return new Response(null, { status: 503 });
+    if (init.method === 'PUT') {
+      stored = Buffer.from(init.body);
+      return new Response(null, { status: 200 });
+    }
+    return new Response(stored!);
+  });
+  const app = receiptRoutes(repo);
+  async function call(path: string, body?: unknown) {
+    const response = await app.request(path, request(body));
+    const result = await response.json();
+    if (!response.ok) throw Object.assign(new Error(result.error), { code: result.error });
+    return result;
+  }
+  const submission = new SignatureSubmission();
+  const list = () => call('/?kind=purchase&targetId=target');
+  const archive = (id: string) => call(`/${id}/pdf`);
+  await assert.rejects(
+    submission.submit(
+      'doc',
+      JSON.stringify({ company: signature, client: signature, accepted: true }),
+      (attempt) => call(`/${attempt.id}/sign`, JSON.parse(attempt.body)),
+      list,
+      archive,
+    ),
+  );
+  assert.equal(submission.signed, true);
+  assert.ok(submission.attempt);
+  offline = false;
+  assert.equal((await submission.reconcile(list, archive))?.id, 'doc');
+  assert.equal(signCalls, 1);
+  assert.ok(stored);
 });

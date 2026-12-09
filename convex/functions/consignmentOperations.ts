@@ -1,3 +1,4 @@
+import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
 import {mutation} from './itemActivity';
 import {shopDay} from './shopCalendar';
 import { v } from 'convex/values';
@@ -40,6 +41,8 @@ export const createConsignment = mutation({
       v.object({
         operationId: v.string(),
         name: v.string(),
+        catalogueReference:v.optional(catalogueReference),
+        catalogueImageUrl: v.optional(v.string()),
         productType: v.union(v.literal('card'), v.literal('sealed'), v.literal('other')),
         description: v.optional(v.string()),
         series: v.optional(v.string()),
@@ -102,6 +105,7 @@ export const createConsignment = mutation({
     if (new Set(args.items.map((i) => i.operationId)).size !== args.items.length)
       throw new Error('INVALID_ITEM');
     for (const item of args.items) {
+      productCatalogue(item);
       if (!item.operationId || !item.name.trim()) throw new Error('INVALID_ITEM');
       validateTerms(item.askingPriceCents, item.commissionRateBps);
     }

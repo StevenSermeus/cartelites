@@ -1,3 +1,4 @@
+import { matchesCatalogueGrade } from '../../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../../packages/domain/src/seriesFilter';
 import {v} from 'convex/values';
 import {query,type QueryCtx} from './_generated/server';
@@ -21,7 +22,7 @@ async function enrich(ctx:QueryCtx,resource:Resource,record:unknown):Promise<Row
  if(resource==='conflicts'){const c=record as Doc<'saleConflicts'>,item=await ctx.db.get(c.stockItemId),product=item?await ctx.db.get(item.productId):null;return {...c,itemId:c.stockItemId,itemName:product?.name??''};}
  return record as Row;
 }
-const text=v.optional(v.string()),filterArgs={resource:v.string(),size:v.optional(v.number()),cursor:text,search:text,status:text,origin:text,visibility:text,sellerId:text,purchaseId:text,consignmentId:text,itemId:text,from:v.optional(v.number()),to:v.optional(v.number()),paymentStatus:text,productType:text,tcg:v.optional(v.union(v.literal('all'),v.literal('pokemon'),v.literal('riftbound'),v.literal('other'))),series:text,gradingStatus:text,gradingCompany:text,gradingText:text};
+const text=v.optional(v.string()),filterArgs={resource:v.string(),size:v.optional(v.number()),cursor:text,search:text,status:text,origin:text,visibility:text,sellerId:text,purchaseId:text,consignmentId:text,itemId:text,from:v.optional(v.number()),to:v.optional(v.number()),paymentStatus:text,productType:text,tcg:v.optional(v.union(v.literal('all'),v.literal('pokemon'),v.literal('riftbound'),v.literal('other'))),series:text,gradingStatus:text,gradingCompany:text,gradingGrade:text,gradingText:text};
 export const browse=query({args:filterArgs,handler:async(ctx,args)=>{
  await actor(ctx);const resource=resourceOf(args.resource),size=args.size??25;if(!Number.isInteger(size)||size<1||size>50||(args.search?.length??0)>200||(args.series?.length??0)>300||(args.from!==undefined&&args.to!==undefined&&args.from>args.to))throw new Error('INVALID_PAGINATION');
  if((args.cursor?.length??0)>10000)throw new Error('INVALID_CURSOR');
@@ -65,13 +66,14 @@ export const browse=query({args:filterArgs,handler:async(ctx,args)=>{
   if(args.productType&&args.productType!=='all'&&row.productType!==args.productType)return false;
   if(args.gradingStatus==='graded'&&!row.gradingCompany||args.gradingStatus==='ungraded'&&!!row.gradingCompany)return false;
   if(args.gradingCompany&&args.gradingCompany!=='all'&&row.gradingCompany!==args.gradingCompany)return false;
+  if(args.gradingGrade&&!matchesCatalogueGrade(String(row.gradingGrade??''),args.gradingGrade))return false;
   if(args.gradingText&&!normalize([row.gradingGrade,row.gradingCertificate,row.gradingNotes].join(' ')).includes(normalize(args.gradingText)))return false;
   if(args.paymentStatus&&args.paymentStatus!=='all'&&(row.paymentStatus??'unknown')!==args.paymentStatus)return false;
   const status=args.status??(resource==='conflicts'?'open':'all');if(status!=='all'){
    if(resource==='balances'){const value=Number(row.balanceCents);if(status==='due'&&value<=0||status==='settled'&&value!==0||status==='regularization'&&value>=0)return false;}else if(row.status!==status)return false;
   }
   const date=Number(row.occurredAt??row.purchaseOccurredAt??row.createdAt);if((args.from!==undefined||args.to!==undefined)&&!Number.isFinite(date))return false;if(args.from!==undefined&&date<args.from||args.to!==undefined&&date>args.to)return false;
-  const haystack=normalize([row._id,row.name,row.email,row.phone,row.address,row.reference,row.sellerName,row.itemName,row.series,row.identifier,row.gradingCertificate,row.purchaseReference,resource==='sales'&&Array.isArray(row.lines)?row.lines.map((line:any)=>[line.description,line.productSnapshot?.set,line.productSnapshot?.identifier,line.productSnapshot?.gradingCertificate].join(' ')).join(' '):''].join(' '));return words.every(word=>haystack.includes(word));
+  const haystack=normalize([row._id,row.name,row.email,row.phone,row.address,row.reference,row.sellerName,row.customerName,row.itemName,row.series,row.identifier,row.gradingCertificate,row.purchaseReference,resource==='sales'&&Array.isArray(row.lines)?row.lines.map((line:any)=>[line.description,line.productSnapshot?.set,line.productSnapshot?.identifier,line.productSnapshot?.gradingCertificate].join(' ')).join(' '):''].join(' '));return words.every(word=>haystack.includes(word));
  });return {items,nextCursor:raw.isDone?null:JSON.stringify({signature,value:raw.continueCursor}),isDone:raw.isDone};
 }});
 export const record=query({args:{resource:v.string(),id:v.string()},handler:async(ctx,args)=>{await actor(ctx);const resource=resourceOf(args.resource),id=ctx.db.normalizeId(tables[resource],args.id);if(!id)return null;const value=await ctx.db.get(id);return value?enrich(ctx,resource,value):null;}});
@@ -152,4 +154,10 @@ export const stockSeries=query({args:{tcg:v.optional(v.string()),includeUnavaila
   if(product)rows.push({tcg:product.tcg,productType:product.type,series:product.set});
  }
  return seriesOptions(rows,args.tcg);
+}});
+
+export const stockFilterOptions=query({args:{},handler:async(ctx)=>{
+ await actor(ctx);
+ const [products,companies]=await Promise.all([ctx.db.query('products').collect(),ctx.db.query('gradingCompanies').collect()]);
+ return {series:seriesOptions(products.map(p=>({tcg:p.tcg,productType:p.type,series:p.set})),'all'),companies:[...new Set(companies.map(c=>c.name))].sort((a,b)=>a.localeCompare(b,'fr'))};
 }});

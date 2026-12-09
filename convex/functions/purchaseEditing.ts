@@ -1,3 +1,4 @@
+import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
 import {mutation} from './itemActivity';
 import { v } from 'convex/values';
 import { query} from './_generated/server';
@@ -46,6 +47,9 @@ const line = v.object({
   series: v.optional(v.string()),
   identifier: v.optional(v.string()),
   catalogueImageUrl: v.optional(v.string()),
+  catalogueReference:v.optional(catalogueReference),
+  catalogueCardId:v.optional(v.string()),
+  catalogueSetId:v.optional(v.string()),
   gradingCompany: productFields.gradingCompany,
   gradingGrade: v.optional(v.string()),
   gradingCertificate: v.optional(v.string()),
@@ -134,6 +138,8 @@ export const save = mutation({
     const itemIds: Id<'items'>[] = [];
     for (const { itemId, operationId, ...item } of args.items) {
       const original = itemId ? before.find(row=>row._id===itemId) : undefined;
+      item.catalogueReference ??= original?.catalogueReference;
+      productCatalogue(item);
       const sameValuation = original && (original.marketValueCents ?? original.purchasePriceCents) === item.marketValueCents && (original.discountPercent ?? 100) === item.discountPercent;
       const values = {
         ...item,

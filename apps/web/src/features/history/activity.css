@@ -1,0 +1,113 @@
+.activity-history-links {
+  gap: 8px;
+}
+.activity-filter-panel summary {
+  cursor: pointer;
+  min-height: 44px;
+  padding-block: 12px;
+  font-size: 13px;
+  font-weight: 600;
+}
+.activity-filter-panel .filter-bar {
+  margin: 0 0 8px;
+  align-items: end;
+}
+.activity-page .activity-status {
+  display: inline-flex;
+  padding: 3px 8px;
+  border-radius: 6px;
+  background: var(--muted);
+  font-size: 12px;
+}
+.activity-page .activity-status[data-status="cancelled"] {
+  color: var(--destructive);
+  background: color-mix(in srgb, var(--destructive) 8%, transparent);
+}
+.activity-page .activity-status[data-status="pending"] {
+  color: var(--primary);
+  background: var(--secondary);
+}
+.activity-page .activity-status[data-status="active"],
+.activity-page .activity-status[data-status="received"] {
+  color: var(--success);
+  background: color-mix(in srgb, var(--success) 10%, transparent);
+}
+@media (max-width: 600px) {
+  .activity-history-links {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+    margin-block: 12px;
+  }
+  .activity-history-links a {
+    padding-inline: 8px;
+    font-size: 12px;
+  }
+  .activity-filter-panel .filter-bar {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .activity-filter-panel .filter-bar label:first-child {
+    grid-column: 1 / -1;
+  }
+  .activity-filter-panel .filter-bar label {
+    min-width: 0;
+  }
+  .activity-filter-panel select,
+  .activity-filter-panel input {
+    width: 100%;
+    min-width: 0;
+  }
+  .activity-page .page-heading {
+    margin-bottom: 12px;
+  }
+}
+
+@media (max-width: 600px) {
+  .activity-page .record-row {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) auto;
+    align-items: start;
+    gap: 4px 12px;
+  }
+  .activity-page .record-row > span:first-child {
+    display: contents;
+  }
+  .activity-page .record-row > span:first-child > strong {
+    grid-column: 1;
+    grid-row: 1;
+  }
+  .activity-page .record-row > span:first-child > small {
+    grid-column: 1 / -1;
+    margin-top: 0;
+  }
+  .activity-page .record-row > span:last-child {
+    grid-column: 2;
+    grid-row: 1;
+    text-align: right;
+  }
+}
+
+.activity-retained-note {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 10px;
+  background: var(--card);
+}
+.activity-retained-note > div {
+  min-width: 0;
+  display: grid;
+  gap: 2px;
+  font-size: 12px;
+  line-height: 1.4;
+}
+.activity-retained-note strong {
+  font-weight: 600;
+}
+.activity-retained-note span {
+  color: var(--muted-foreground);
+}

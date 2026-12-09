@@ -101,7 +101,7 @@ test('concurrent retry cannot send a second request',async()=>{
 });
 
 test('correction, cancellation and return preparation replay the original identity without triggering signature',async()=>{
-  const paths=['/sales/payment','/sales/cancel','/consignments/returns/prepare','/purchases/purchase-1/edit'];
+  const paths=['/stock/visibility','/sales/payment','/sales/cancel','/consignments/returns/prepare','/purchases/purchase-1/edit'];
   for(const path of paths){
     assert.equal(isFinancialPath(path),true);
     const vault=new SubmittedAttempts(),owner=scope();

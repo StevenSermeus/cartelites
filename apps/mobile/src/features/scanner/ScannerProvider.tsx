@@ -1,0 +1,39 @@
+import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { useNavigation } from '@react-navigation/native';
+import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import * as Crypto from 'expo-crypto';
+import { createScannerSessions } from '../../data/scannerSession';
+import type { ScanSelection } from './scanSelection';
+import type { RootStack } from '../../navigation/types';
+const Context = createContext<ReturnType<typeof createScannerSessions> | null>(null);
+export function ScannerProvider({ children }: { children: ReactNode }) {
+  const sessions = useRef(createScannerSessions()).current;
+  return <Context.Provider value={sessions}>{children}</Context.Provider>;
+}
+export function useScannerSessions() {
+  const value = useContext(Context);
+  if (!value) throw new Error('ScannerProvider missing');
+  return value;
+}
+export function usePhotoScanner(
+  destination: 'purchase' | 'deposit',
+  draftId: string,
+  accept: (photo: ScanSelection) => boolean,
+) {
+  const sessions = useScannerSessions(),
+    navigation = useNavigation<NativeStackNavigationProp<RootStack>>();
+  const instance = useId(),
+    owner = `${instance}:${draftId}`;
+  const live = useRef({ draftId, accept });
+  live.current = { draftId, accept };
+  useEffect(() => () => sessions.cancelOwner(owner), [sessions, owner]);
+  return () => {
+    const id = Crypto.randomUUID();
+    sessions.begin(
+      id,
+      owner,
+      (photo) => live.current.draftId === draftId && live.current.accept(photo),
+    );
+    navigation.navigate('CardScanner', { sessionId: id, destination });
+  };
+}

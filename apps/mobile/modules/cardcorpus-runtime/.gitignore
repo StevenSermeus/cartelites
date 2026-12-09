@@ -1,0 +1,6 @@
+android/build/
+ios/Pods/
+vendor/
+vendor.previous/
+.ort-ios-*/
+__pycache__/
