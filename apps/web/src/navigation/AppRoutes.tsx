@@ -34,6 +34,7 @@ export function AppRoutes() {
   return (
     <Routes>
       <Route path="/" element={<EntryRoute />} />
+      <Route path="/login" element={<Navigate to="/connexion" replace />} />
       <Route element={<RequireSession />}>
         <Route element={<WorkspaceLayout />}>
           <Route path="/admin" element={<Navigate to={pages.home.path} replace />} />
