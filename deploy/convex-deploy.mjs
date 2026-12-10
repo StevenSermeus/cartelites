@@ -34,7 +34,9 @@ try {
   const file = join(directory, 'deployment.env');
   writeFileSync(file, Object.entries(values).map(([name, value]) => `${name}=${JSON.stringify(value)}`).join('\n'), { mode: 0o600 });
   convex(['env', 'set', '--force', '--from-file', file]);
-  convex(['deploy', '--typecheck', 'enable']);
+  // Coolify is noninteractive. Index removals are reviewed in Git; removing an
+  // index preserves its documents. This permits the approved catalogue reduction.
+  convex(['deploy', '--typecheck', 'enable', '--skip-large-indexes-check']);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

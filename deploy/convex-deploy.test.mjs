@@ -43,7 +43,7 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
       assert.equal(jwks.keys[0].d, undefined);
       assert.equal(values.JWT_PRIVATE_KEY_PEM, undefined);
       assert.equal(existsSync(calls[0].file), false);
-      if (calls.length > 1) assert.deepEqual(calls[1].args, ['exec', 'convex', 'deploy', '--typecheck', 'enable']);
+      if (calls.length > 1) assert.deepEqual(calls[1].args, ['exec', 'convex', 'deploy', '--typecheck', 'enable', '--skip-large-indexes-check']);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
