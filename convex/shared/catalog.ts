@@ -72,7 +72,7 @@ async function write(ctx: any, generation: string, sourceId: string, record: Cat
   if (record.kind === 'card') {
     const previous = await ctx.db
       .query('catalogSearchTerms')
-      .withIndex('by_card', (q: any) => q.eq('generation', generation).eq('cardId', record.id))
+      .withIndex('by_generation_key', (q: any) => q.eq('generation', generation).eq('cardId', record.id))
       .take(401);
     if (previous.length > 400) throw Error('CATALOG_SEARCH_INDEX_CORRUPT');
     for (const term of previous) await ctx.db.delete(term._id);
@@ -274,6 +274,102 @@ export const nativeBeginDefinition = {
     return { importId: result.importId, status: 'native_loading' };
   },
 };
+// These internal operations preserve the recovery API already deployed in production.
+// Calling recovery does not publish; publication remains an explicit separate operation.
+async function searchRecoveryImport(ctx: any, importId: string, expectedVersion: string) {
+  const imp = await run(ctx, importId);
+  if (imp.version !== expectedVersion) throw Error('CATALOG_VERSION_CONFLICT');
+  if (!imp.nativeTables || imp.baseGeneration) throw Error('CATALOG_SEARCH_RECOVERY_BOOTSTRAP_ONLY');
+  if (imp.status !== 'native_loading' || imp.nativeAudited || imp.validated)
+    throw Error('CATALOG_SEARCH_RECOVERY_INVALID_STATE');
+  const source = await ctx.db.query('catalogSources').withIndex('by_source_id', (q: any) => q.eq('id', imp.sourceId)).unique();
+  if (!source) throw Error('CATALOG_SOURCE_NOT_FOUND');
+  if (source.publishedGeneration) throw Error('CATALOG_SEARCH_RECOVERY_ALREADY_PUBLISHED');
+  return imp;
+}
+export const beginNativeSearchRecoveryDefinition = {
+  args: { importId: v.string(), expectedVersion: v.string(), nativeJobId: v.string(), uploadStopped: v.literal(true) },
+  handler: async (ctx: any, { importId, expectedVersion, nativeJobId }: any) => {
+    const imp = await searchRecoveryImport(ctx, importId, expectedVersion);
+    if (!/^[a-zA-Z0-9_-]{1,128}$/.test(nativeJobId)) throw Error('CATALOG_SEARCH_RECOVERY_INVALID_JOB');
+    if (imp.nativeSearchRecovery) {
+      if (imp.nativeSearchRecovery.nativeJobId !== nativeJobId) throw Error('CATALOG_SEARCH_RECOVERY_JOB_CONFLICT');
+      return imp.nativeSearchRecovery;
+    }
+    const now = Date.now();
+    const state = { nativeJobId, cursor: null, done: false, processedCards: 0, expectedTerms: 0,
+      inserted: 0, existing: 0, removedDuplicates: 0, startedAt: now, updatedAt: now };
+    await ctx.db.patch(importId, { nativeSearchRecovery: state });
+    return state;
+  },
+};
+export const recoverNativeSearchDefinition = {
+  args: { importId: v.string(), expectedVersion: v.string() },
+  handler: async (ctx: any, { importId, expectedVersion }: any) => {
+    const imp = await searchRecoveryImport(ctx, importId, expectedVersion);
+    if (!imp.nativeSearchRecovery) throw Error('CATALOG_SEARCH_RECOVERY_NOT_STARTED');
+    const state = { ...imp.nativeSearchRecovery, removedDuplicates: imp.nativeSearchRecovery.removedDuplicates ?? 0 };
+    if (state.done) return state;
+    const page = await ctx.db.query('catalogCards').withIndex('by_generation_id', (q: any) => q.eq('generation', importId)).paginate({ numItems: 3, cursor: state.cursor });
+    for (const card of page.page) {
+      if (card.id === state.lastCardId) throw Error('CATALOG_SEARCH_RECOVERY_DUPLICATE_CARD');
+      validRecord(exposed(card), imp);
+      if (card.kind !== 'card') throw Error('CATALOG_SEARCH_RECOVERY_INVALID_CARD');
+      const expected = new Set(terms(card));
+      const existing = await ctx.db.query('catalogSearchTerms').withIndex('by_generation_key', (q: any) => q.eq('generation', importId).eq('cardId', card.id)).take(801);
+      if (existing.length > 800) throw Error('CATALOG_SEARCH_RECOVERY_TOO_MANY_TERMS');
+      const seen = new Set<string>();
+      for (const hit of existing) {
+        if (hit.language !== card.language || hit.setId !== card.setId || !expected.has(hit.term))
+          throw Error('CATALOG_SEARCH_RECOVERY_CONFLICT');
+        if (seen.has(hit.term)) { await ctx.db.delete(hit._id); state.removedDuplicates++; }
+        else seen.add(hit.term);
+      }
+      for (const term of expected) if (!seen.has(term)) {
+        await ctx.db.insert('catalogSearchTerms', { generation: importId, cardId: card.id, term, language: card.language, setId: card.setId });
+        state.inserted++;
+      }
+      state.existing += seen.size;
+      state.expectedTerms += expected.size;
+      state.processedCards++;
+      state.lastCardId = card.id;
+    }
+    const cards = imp.nativeTables.find((t: any) => t.table === 'catalogCards')?.count;
+    const postings = imp.nativeTables.find((t: any) => t.table === 'catalogSearchTerms')?.count;
+    if (state.processedCards > cards || state.expectedTerms > postings || page.isDone && (state.processedCards !== cards || state.expectedTerms !== postings))
+      throw Error('CATALOG_SEARCH_RECOVERY_MANIFEST_MISMATCH');
+    state.cursor = page.continueCursor;
+    state.done = page.isDone;
+    state.updatedAt = Date.now();
+    await ctx.db.patch(importId, { nativeSearchRecovery: state });
+    return state;
+  },
+};
+export const publishNativePreviewDefinition = {
+  args: { importId: v.string(), expectedVersion: v.string(), completedTables: v.array(v.object({ table: v.string(), count: v.number(), digest: v.string() })) },
+  handler: async (ctx: any, { importId, expectedVersion, completedTables }: any) => {
+    const imp = await run(ctx, importId);
+    if (!imp.nativeTables || imp.baseGeneration) throw Error('CATALOG_NATIVE_PREVIEW_BOOTSTRAP_ONLY');
+    if (imp.nativeSearchRecovery && !imp.nativeSearchRecovery.done) throw Error('CATALOG_SEARCH_RECOVERY_PENDING');
+    if (expectedVersion !== imp.version) throw Error('CATALOG_VERSION_CONFLICT');
+    if (completedTables.length !== imp.nativeTables.length || completedTables.some((t: any, index: number) => {
+      const expected = imp.nativeTables[index];
+      return t.table !== expected.table || t.count !== expected.count || t.digest !== expected.digest;
+    })) throw Error('CATALOG_NATIVE_UPLOADS_NOT_CONFIRMED');
+    if (!['native_loading', 'native_auditing', 'validating', 'ready', 'published'].includes(imp.status) && !(imp.status === 'staging' && imp.nativeAudited))
+      throw Error('CATALOG_NATIVE_PREVIEW_INVALID_STATE');
+    const source = await ctx.db.query('catalogSources').withIndex('by_source_id', (q: any) => q.eq('id', imp.sourceId)).unique();
+    if (!source) throw Error('CATALOG_SOURCE_NOT_FOUND');
+    if (source.publishedGeneration && source.publishedGeneration !== importId) throw Error('CATALOG_PUBLICATION_CONFLICT');
+    if (imp.status === 'published') return { version: imp.version, published: source.publishedGeneration === importId, provisional: false };
+    if (source.publishedGeneration === importId && source.publishedVersion !== 'preview:' + imp.version)
+      throw Error('CATALOG_PUBLICATION_CONFLICT');
+    await ctx.db.patch(source._id, { publishedGeneration: importId, publishedVersion: 'preview:' + imp.version,
+      languages: [...new Set([...source.languages, ...imp.languages])], attribution: imp.attribution, updatedAt: Date.now() });
+    return { version: 'preview:' + imp.version, published: true, provisional: true };
+  },
+};
+
 export const nativeAuditDefinition = {
   args: { importId: v.string() },
   handler: async (ctx: any, { importId }: any) => {
@@ -688,17 +784,16 @@ function allLanguageCursor(args:any,source:any){
   }
   return {scope,last};
 }
-/** Merge bounded per-language index slices; never build another global posting index. */
+/** Merge bounded per-language index slices. Set-filtered searches use collectorPage. */
 async function allLanguagePage(ctx:any,args:any,source:any,tokens:string[],size:number){
   const languages=[...new Set<string>(source.languages)];
   if(languages.length>100)throw Error('CATALOG_LANGUAGE_LIMIT');
   const {scope,last}=allLanguageCursor(args,source);
   const term=tokens[0];
   const pages=await Promise.all(languages.map(language=>{
-    const index=term?(args.setId?'by_set_term':'by_term'):(args.setId?'by_set':'by_language');
+    const index=term?'by_term':'by_language';
     return ctx.db.query(term?'catalogSearchTerms':'catalogCards').withIndex(index,(q:any)=>{
       let x=q.eq('generation',source.publishedGeneration).eq('language',language);
-      if(args.setId)x=x.eq('setId',args.setId);
       if(term)x=x.eq('term',term);
       return last===undefined?x:x.gt(term?'cardId':'id',last);
     }).take(size+1);
@@ -779,10 +874,9 @@ export const searchDefinition = {
       page=await allLanguagePage(ctx,args,source,tokens,pagination.numItems);
     } else if (tokens.length) {
       const term = tokens[0];
-      const index=args.setId?'by_set_term':'by_term';
+      const index='by_term';
       page = await ctx.db.query('catalogSearchTerms').withIndex(index, (q:any)=>{
         let x=q.eq('generation',generation).eq('language',args.language);
-        if(args.setId)x=x.eq('setId',args.setId);
         return x.eq('term',term);
       }).paginate(pagination);
       const records=[];
@@ -792,10 +886,9 @@ export const searchDefinition = {
       }
       page.page=records;
     } else {
-      const index=args.setId?'by_set':'by_language';
+      const index='by_language';
       page=await ctx.db.query('catalogCards').withIndex(index,(q:any)=>{
         let x=q.eq('generation',generation).eq('language',args.language);
-        if(args.setId)x=x.eq('setId',args.setId);
         return x;
       }).paginate(pagination);
     }

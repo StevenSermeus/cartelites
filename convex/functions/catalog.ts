@@ -3,6 +3,9 @@ import {
   beginDefinition,
   nativeBeginDefinition,
   nativeAuditDefinition,
+  beginNativeSearchRecoveryDefinition,
+  recoverNativeSearchDefinition,
+  publishNativePreviewDefinition,
   carryForwardDefinition,
   batchDefinition,
   batchesDefinition,
@@ -16,6 +19,9 @@ import {
   gamesDefinition,
   resolveDefinition,
 } from '../shared/catalog';
+export const beginNativeSearchRecovery = internalMutation(beginNativeSearchRecoveryDefinition);
+export const recoverNativeSearch = internalMutation(recoverNativeSearchDefinition);
+export const publishNativePreview = internalMutation(publishNativePreviewDefinition);
 export const nativeBegin = internalMutation(nativeBeginDefinition);
 export const nativeAudit = internalMutation(nativeAuditDefinition);
 export const begin = internalMutation(beginDefinition);

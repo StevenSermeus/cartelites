@@ -73,6 +73,7 @@ export const catalogRecordFields = {
   printingCount: v.optional(v.number()),
 };
 export const catalogRecord = v.object(catalogRecordFields);
+// Only common lookup/import indexes belong here; reader indexes are table-specific.
 function entity() {
   return defineTable({
     ...catalogRecordFields,
@@ -81,23 +82,16 @@ function entity() {
     digest: v.string(),
   })
     .index('by_generation_id', ['generation', 'id'])
-    .index('by_generation', ['generation'])
-    .index('by_language', ['generation', 'language', 'id'])
-    .index('by_series', ['generation', 'language', 'seriesId', 'id'])
-    .index('by_set', ['generation', 'language', 'setId', 'id'])
-    .index('by_card', ['generation', 'cardId', 'id'])
-    .index('by_external', ['generation', 'provider', 'externalId', 'language'])
-    .index('by_printing', ['generation', 'printingId', 'id'])
-    .index('by_target', ['generation', 'targetId', 'provider']);
+    .index('by_generation', ['generation']);
 }
 export const catalogTables = {
   catalogGames: entity(),
-  catalogSeries: entity(),
-  catalogSets: entity(),
-  catalogCards: entity(),
-  catalogPrintings: entity(),
-  catalogAssets: entity(),
-  catalogExternalRefs: entity(),
+  catalogSeries: entity().index('by_language', ['generation', 'language', 'id']),
+  catalogSets: entity().index('by_language', ['generation', 'language', 'id']).index('by_series', ['generation', 'language', 'seriesId', 'id']),
+  catalogCards: entity().index('by_language', ['generation', 'language', 'id']).index('by_set', ['generation', 'language', 'setId', 'id']),
+  catalogPrintings: entity().index('by_card', ['generation', 'cardId', 'id']),
+  catalogAssets: entity().index('by_printing', ['generation', 'printingId', 'id']),
+  catalogExternalRefs: entity().index('by_external', ['generation', 'provider', 'externalId', 'language']).index('by_target', ['generation', 'targetId', 'provider']),
   catalogRelations: entity(),
   catalogSpecies: entity(),
   catalogSources: defineTable({
@@ -113,6 +107,20 @@ export const catalogTables = {
     .index('by_game', ['gameId']),
   catalogImports: defineTable({
     nativeTables: v.optional(v.array(v.object({ table: v.string(), count: v.number(), digest: v.string() }))),
+    // Preserve resumable recovery state already present in production imports.
+    nativeSearchRecovery: v.optional(v.object({
+      nativeJobId: v.string(),
+      cursor: v.union(v.string(), v.null()),
+      done: v.boolean(),
+      processedCards: v.number(),
+      expectedTerms: v.number(),
+      inserted: v.number(),
+      existing: v.number(),
+      removedDuplicates: v.optional(v.number()),
+      startedAt: v.number(),
+      updatedAt: v.number(),
+      lastCardId: text,
+    })),
     nativePhase: v.optional(v.number()),
     nativeCount: v.optional(v.number()),
     nativeDigest: text,
@@ -161,7 +169,5 @@ export const catalogTables = {
     setId: v.string(),
   })
     .index('by_generation_key', ['generation', 'cardId', 'term', 'language', 'setId'])
-    .index('by_term', ['generation', 'language', 'term', 'cardId'])
-    .index('by_card', ['generation', 'cardId'])
-    .index('by_set_term', ['generation', 'language', 'setId', 'term', 'cardId']),
+    .index('by_term', ['generation', 'language', 'term', 'cardId']),
 };

@@ -73,4 +73,42 @@ for(const [label,schema,path]of [['legacy',legacySchema,'../functions'],['canoni
   await assert.rejects(validate(t,next.importId),/DANGLING_REFERENCE/);
   assert.equal((await t.query(q('status'),{importId})).currentlyPublished,false);
  });
+ test(`${label} stopped native recovery resumes, deduplicates, fills missing terms and preserves publication`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  const missing=f.data.catalogSearchTerms.pop();
+  f.data.catalogSearchTerms.push({...f.data.catalogSearchTerms[0]});
+  await insert(t,importId,f.data);
+  const args={importId,expectedVersion:f.args.version};
+  await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  await assert.rejects(t.mutation(m('publishNativePreview'),{...args,completedTables:f.args.tables}),/RECOVERY_PENDING/);
+  await t.mutation(m('recoverNativeSearch'),args);
+  // Older saved recovery states may predate the optional duplicate counter.
+  await t.run(async(ctx:any)=>{const imp=await ctx.db.get(importId);const state={...imp.nativeSearchRecovery};delete state.removedDuplicates;await ctx.db.patch(importId,{nativeSearchRecovery:state});});
+  const resumed=await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  assert.equal(resumed.processedCards,3);
+  await assert.rejects(t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'other-job',uploadStopped:true}),/JOB_CONFLICT/);
+  let state:any;
+  for(let i=0;i<30;i++){state=await t.mutation(m('recoverNativeSearch'),args);if(state.done)break;}
+  assert.equal(state.done,true);assert.equal(state.processedCards,70);assert.equal(state.inserted,1);
+  assert.deepEqual(await t.mutation(m('recoverNativeSearch'),args),state);
+  assert.equal((await t.query(q('status'),{importId})).currentlyPublished,false);
+  const postings=await t.run((ctx:any)=>ctx.db.query('catalogSearchTerms').collect());
+  assert.equal(postings.length,f.args.tables.at(-1)!.count);
+  assert.equal(postings.filter((x:any)=>x.cardId===missing.cardId&&x.term===missing.term).length,1);
+  await audit(t,importId);await validate(t,importId);await t.mutation(m('publish'),{importId});
+  await assert.rejects(t.mutation(m('recoverNativeSearch'),args),/INVALID_STATE/);
+ });
+ test(`${label} recovery conflicts roll back and cannot affect a published source`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await insert(t,importId,f.data);
+  const args={importId,expectedVersion:f.args.version};
+  await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  await assert.rejects(t.mutation(m('recoverNativeSearch'),{...args,expectedVersion:'wrong'}),/VERSION_CONFLICT/);
+  await t.run((ctx:any)=>ctx.db.insert('catalogSearchTerms',{...f.data.catalogSearchTerms[0],generation:importId,term:'unexpected'}));
+  await assert.rejects(t.mutation(m('recoverNativeSearch'),args),/RECOVERY_CONFLICT/);
+  assert.equal((await t.query(q('status'),{importId})).nativeSearchRecovery.processedCards,0);
+  await t.run(async(ctx:any)=>{const source=await ctx.db.query('catalogSources').first();await ctx.db.patch(source._id,{publishedGeneration:'existing-generation'});});
+  await assert.rejects(t.mutation(m('recoverNativeSearch'),args),/ALREADY_PUBLISHED/);
+ });
+
 }

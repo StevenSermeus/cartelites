@@ -6,7 +6,7 @@ import {
   manualCatalogLinkPayload,
   manualCatalogUnlinkPayload,
   mappingLanguages,
-} from '../src/features/stock/manualCatalogLink';
+} from '../src/features/stock/manualCatalogLinkPayload';
 import type { CatalogPage, CatalogRecord } from '../../../packages/domain/src/localCatalog';
 const item = {
   _id: 'stock',

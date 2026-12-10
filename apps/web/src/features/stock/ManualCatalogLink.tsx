@@ -22,7 +22,7 @@ import {
   manualCatalogLinkPayload,
   manualCatalogUnlinkPayload,
   type ManualCatalogItem,
-} from './manualCatalogLink';
+} from './manualCatalogLinkPayload';
 
 type Selection = { card: CatalogRecord; version: string };
 export function ManualCatalogLink({
