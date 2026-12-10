@@ -38,6 +38,8 @@ import { scannerPackUpdateUrl } from '../features/scanner/packSource';
 import { PackInstallProgress } from '../features/scanner/PackInstallProgress';
 import { publicPackDelivery } from '../features/scanner/publicPackDelivery';
 import { confirmedSelection } from '../features/scanner/scanSelection';
+import { resolveScanSelection } from '../features/scanner/catalogLookup';
+import { catalog } from '../data/catalogClient';
 import { applyExecutionPreference } from '../features/scanner/executionPreferences';
 import { ScanResultCard } from '../features/scanner/ScanResultCard';
 import { ScannerExecutionSettings } from '../features/scanner/ScannerExecutionSettings';
@@ -64,6 +66,8 @@ export function CardScannerPage({
   const [previousPack, setPreviousPack] = useState<InstalledPack | null>(null);
   const [pendingRelease, setPendingRelease] = useState<string | null>(null);
   const [manifestUri, setManifestUri] = useState(process.env.EXPO_PUBLIC_SCANNER_PACK_URL ?? '');
+  const [resolvingCatalog, setResolvingCatalog] = useState(false);
+  const catalogConfirmation = useRef<object | null>(null);
   const [settingsOpen, setSettingsOpen] = useState(false);
   const [packSettings, setPackSettings] = useState(false);
   const [checkingUpdates, setCheckingUpdates] = useState(false);
@@ -346,13 +350,17 @@ export function CardScannerPage({
       }
     }
   }
-  function confirmCard(
+  async function confirmCard(
     card: CatalogueCard,
     detected: string | undefined,
     finish?: string,
     confirmedLanguage?: string,
   ) {
     if (!photo || !sessionId || locked.current) return;
+    const request = generation.current;
+    const confirmation = {};
+    catalogConfirmation.current = confirmation;
+    let accepted = false;
     try {
       const selection = confirmedSelection(
         photo,
@@ -363,41 +371,58 @@ export function CardScannerPage({
         confirmedLanguage,
       );
       locked.current = true;
-      if (!sessions.confirm(sessionId, selection))
+      setBusy(true);
+      setResolvingCatalog(true);
+      setError('');
+      const canonical = await resolveScanSelection(selection, catalog);
+      if (!alive.current || request !== generation.current) return;
+      if (!sessions.confirm(sessionId, canonical))
         throw new Error(
           'Le brouillon d’origine n’est plus disponible. Revenez au dossier et ouvrez à nouveau le scanner.',
         );
+      accepted = true;
       navigation.goBack();
     } catch (e) {
-      locked.current = false;
-      setError(e instanceof Error ? e.message : 'Confirmation impossible.');
+      if (alive.current && request === generation.current)
+        setError(e instanceof Error ? e.message : 'Confirmation impossible.');
+    } finally {
+      if (!accepted && catalogConfirmation.current === confirmation) {
+        catalogConfirmation.current = null;
+        locked.current = false;
+        if (alive.current) {
+          setBusy(false);
+          setResolvingCatalog(false);
+        }
+      }
     }
   }
-  const statusLabel = packAction
-    ? 'Préparation du pack…'
-    : scanStage === 'capture'
-      ? 'Capture de la photo…'
-      : scanStage === 'analysis'
-        ? 'Reconnaissance en cours…'
-        : error
-          ? error
-          : result?.cards.length
-            ? 'Analyse terminée · vérifiez la carte'
-            : photo
-              ? 'Photo prête · relancez l’analyse si nécessaire'
-              : !permission?.granted
-                ? 'Caméra non autorisée'
-                : !cameraReady
-                  ? 'Préparation de la caméra…'
-                  : !pack
-                    ? 'Installez le pack pour la reconnaissance'
-                    : settingsOpen
-                      ? 'Réglages ouverts · capture automatique en pause'
-                      : !autoCapture || !hasLiveCardDetection
-                        ? 'Capture manuelle · cadrez la carte'
-                        : steady
-                          ? 'Carte cadrée · restez immobile'
-                          : 'Recherche d’une carte · capture automatique';
+  const statusLabel = resolvingCatalog
+    ? 'Vérification du catalogue…'
+    : packAction
+      ? 'Préparation du pack…'
+      : scanStage === 'capture'
+        ? 'Capture de la photo…'
+        : scanStage === 'analysis'
+          ? 'Reconnaissance en cours…'
+          : error
+            ? error
+            : result?.cards.length
+              ? 'Analyse terminée · vérifiez la carte'
+              : photo
+                ? 'Photo prête · relancez l’analyse si nécessaire'
+                : !permission?.granted
+                  ? 'Caméra non autorisée'
+                  : !cameraReady
+                    ? 'Préparation de la caméra…'
+                    : !pack
+                      ? 'Installez le pack pour la reconnaissance'
+                      : settingsOpen
+                        ? 'Réglages ouverts · capture automatique en pause'
+                        : !autoCapture || !hasLiveCardDetection
+                          ? 'Capture manuelle · cadrez la carte'
+                          : steady
+                            ? 'Carte cadrée · restez immobile'
+                            : 'Recherche d’une carte · capture automatique';
   const StatusIcon = error
     ? AlertCircle
     : result?.cards.length

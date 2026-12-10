@@ -1,6 +1,7 @@
-import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
-import {mutation} from './itemActivity';
-import {shopDay} from './shopCalendar';
+import { assertCatalogLink } from '../shared/catalogLinks';
+import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
+import { mutation } from './itemActivity';
+import { shopDay } from './shopCalendar';
 import { v } from 'convex/values';
 import { snapshotPayment } from './consignmentDocuments';
 import type { Id } from './_generated/dataModel';
@@ -41,14 +42,34 @@ export const createConsignment = mutation({
       v.object({
         operationId: v.string(),
         name: v.string(),
-        catalogueReference:v.optional(catalogueReference),
+        catalogueReference: v.optional(catalogueReference),
         catalogueImageUrl: v.optional(v.string()),
         productType: v.union(v.literal('card'), v.literal('sealed'), v.literal('other')),
         description: v.optional(v.string()),
         series: v.optional(v.string()),
         identifier: v.optional(v.string()),
         tcg: v.optional(v.union(v.literal('pokemon'), v.literal('riftbound'), v.literal('other'))),
-        language: v.optional(v.union(v.literal('fr'), v.literal('en'), v.literal('ja'), v.literal('zh'))),
+        language: v.optional(
+          v.union(
+            v.literal('fr'),
+            v.literal('en'),
+            v.literal('ja'),
+            v.literal('zh'),
+            v.literal('zh-Hans'),
+            v.literal('zh-Hant'),
+            v.literal('ko'),
+            v.literal('th'),
+            v.literal('id'),
+            v.literal('de'),
+            v.literal('it'),
+            v.literal('es'),
+            v.literal('pt'),
+            v.literal('es-419'),
+            v.literal('nl'),
+            v.literal('ru'),
+            v.literal('pl'),
+          ),
+        ),
         condition: v.optional(
           v.union(
             v.literal('M'),
@@ -60,9 +81,7 @@ export const createConsignment = mutation({
             v.literal('PO'),
           ),
         ),
-        gradingCompany: v.optional(
-          v.string(),
-        ),
+        gradingCompany: v.optional(v.string()),
         gradingGrade: v.optional(v.string()),
         gradingCertificate: v.optional(v.string()),
         gradingNotes: v.optional(v.string()),
@@ -106,15 +125,23 @@ export const createConsignment = mutation({
       throw new Error('INVALID_ITEM');
     for (const item of args.items) {
       productCatalogue(item);
+      await assertCatalogLink(ctx, item);
       if (!item.operationId || !item.name.trim()) throw new Error('INVALID_ITEM');
       validateTerms(item.askingPriceCents, item.commissionRateBps);
     }
-    if (args.flowVersion === 2 && (!args.contractTerms?.version.trim() || !args.contractTerms.text.trim() || args.contractTerms.text.length > 10000))
+    if (
+      args.flowVersion === 2 &&
+      (!args.contractTerms?.version.trim() ||
+        !args.contractTerms.text.trim() ||
+        args.contractTerms.text.length > 10000)
+    )
       throw new Error('CONTRACT_TERMS_REQUIRED');
     const { items, ...header } = args;
     const consignmentId = await ctx.db.insert('consignments', {
       ...header,
-      ...(args.flowVersion === 2 ? { contractRevision: 1, contractStatus: 'awaiting_signature' as const } : {}),
+      ...(args.flowVersion === 2
+        ? { contractRevision: 1, contractStatus: 'awaiting_signature' as const }
+        : {}),
       ownerId,
       operationDigest: JSON.stringify(args),
       createdAt: Date.now(),
@@ -277,8 +304,7 @@ export const recordConsignmentPayment = mutation({
           sale.status === 'active' &&
           sale.paymentStatus !== 'pending' &&
           sale.sellerId === args.sellerId &&
-          shopDay(sale.payment?.receivedAt ?? sale.occurredAt) <=
-            paymentDay,
+          shopDay(sale.payment?.receivedAt ?? sale.occurredAt) <= paymentDay,
       )
       .reduce((sum, sale) => sum + BigInt(sale.depositorAmountCents ?? 0), 0n);
     const paidAtDate = payments
@@ -320,8 +346,7 @@ export const returnConsignmentItem = mutation({
     if (
       !args.operationId ||
       !validDate(args.occurredAt) ||
-      shopDay(args.occurredAt) <
-        shopDay(item.purchaseOccurredAt)
+      shopDay(args.occurredAt) < shopDay(item.purchaseOccurredAt)
     )
       throw new Error('INVALID_RETURN_DATE');
     await ctx.db.patch(item._id, { status: 'returned', returnedAt: args.occurredAt });
@@ -373,11 +398,13 @@ export const updateConsignmentTerms = mutation({
       createdAt: Date.now(),
     });
     const dossier = await ctx.db.get(item.consignmentId);
-    if (dossier?.flowVersion === 2) await ctx.db.patch(dossier._id, {
-      contractRevision: (dossier.contractRevision ?? 1) + 1, contractStatus: 'awaiting_signature',
-    });
+    if (dossier?.flowVersion === 2)
+      await ctx.db.patch(dossier._id, {
+        contractRevision: (dossier.contractRevision ?? 1) + 1,
+        contractStatus: 'awaiting_signature',
+      });
     await ctx.db.patch(item._id, {
-      revision:(item.revision??0)+1,
+      revision: (item.revision ?? 0) + 1,
       askingPriceCents: args.askingPriceCents,
       agreedPriceCents: args.askingPriceCents,
       commissionRateBps: args.commissionRateBps,

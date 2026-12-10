@@ -72,7 +72,7 @@ test('legacy backend persists scanner provider/script through purchase creation 
     /correspond pas/,
   );
 });
-test('legacy backend persists consignment and rejects unsupported scanner languages', async () => {
+test('legacy backend persists consignment and rejects mismatched scanner languages', async () => {
   const t = convexTest(schema, modules),
     user = await authenticated(t, 'scanner');
   const sellerId = await user.mutation(api.operations.createSeller, {
@@ -100,7 +100,10 @@ test('legacy backend persists consignment and rejects unsupported scanner langua
     (await t.run((ctx) => ctx.db.get(created.itemIds[0])))?.catalogueReference?.printedLanguage,
     'zh-Hans',
   );
-  assert.equal((await t.run((ctx) => ctx.db.get(created.itemIds[0])))?.catalogueImageUrl, item.catalogueImageUrl);
+  assert.equal(
+    (await t.run((ctx) => ctx.db.get(created.itemIds[0])))?.catalogueImageUrl,
+    item.catalogueImageUrl,
+  );
   await assert.rejects(
     () =>
       user.mutation(api.operations.createConsignment, {
@@ -110,6 +113,6 @@ test('legacy backend persists consignment and rejects unsupported scanner langua
         reference: 'D',
         items: [{ ...item, catalogueReference: { ...reference, printedLanguage: 'ko' } }],
       }),
-    /non prise en charge/,
+    /correspond pas/,
   );
 });

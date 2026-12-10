@@ -1,5 +1,5 @@
 import { CatalogueReferenceSchema } from './catalogueReference.js';
-import {registerHistoryRoutes} from './history.js';
+import { registerHistoryRoutes } from './history.js';
 import { registerInventoryRoutes } from './inventory.js';
 import { registerLabelRoutes } from './labels.js';
 import { registerSaleTicketRoutes } from './saleTickets.js';
@@ -38,8 +38,29 @@ const purchase = z.object({
         serialNumber: z.string().optional(),
         catalogueImageUrl: z.string().url().optional(),
         catalogueReference: CatalogueReferenceSchema.optional(),
-        catalogueCardId:z.string().max(100).optional(),catalogueSetId:z.string().max(100).optional(),
-        language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
+        catalogueCardId: z.string().max(100).optional(),
+        catalogueSetId: z.string().max(100).optional(),
+        language: z
+          .enum([
+            'fr',
+            'en',
+            'ja',
+            'zh',
+            'zh-Hans',
+            'zh-Hant',
+            'ko',
+            'th',
+            'id',
+            'de',
+            'it',
+            'es',
+            'pt',
+            'es-419',
+            'nl',
+            'ru',
+            'pl',
+          ])
+          .optional(),
         condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
         gradingCompany: z.string().trim().min(1).max(100).optional(),
         gradingGrade: z.string().trim().min(1).max(32).optional(),
@@ -76,7 +97,13 @@ const bulkSale = z.object({
   payment: salePayment.optional(),
   operationId: z.string().uuid(),
   items: z
-    .array(z.object({ itemId: z.string().min(1), salePriceCents: z.number().int().nonnegative(), quantity: z.number().int().min(1).max(100000).optional() }))
+    .array(
+      z.object({
+        itemId: z.string().min(1),
+        salePriceCents: z.number().int().nonnegative(),
+        quantity: z.number().int().min(1).max(100000).optional(),
+      }),
+    )
     .min(1),
   occurredAt: z.number().int(),
 });
@@ -102,40 +129,87 @@ const saleConflictQuery = makeFunctionReference<'query'>('operations:getSaleConf
 const resolveSaleConflictMutation = makeFunctionReference<'mutation'>(
   'operations:resolveSaleConflict',
 );
-import {registerExportRoutes} from './exports.js';
+import { registerExportRoutes } from './exports.js';
 export function operationRoutes(repo: ConvexAccountRepository) {
   const app = new OpenAPIHono<{ Variables: Variables }>();
   app.use('*', authMiddleware(repo));
   registerExportRoutes(app);
   registerHistoryRoutes(app);
   registerPaginatedReads(app);
-  app.get('/grading-companies', async c => {
-    const client = new ConvexHttpClient(env.CONVEX_URL); client.setAuth(c.get('accessToken'));
+  app.get('/grading-companies', async (c) => {
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
     return c.json(await client.query(makeFunctionReference<'query'>('gradingCompanies:list'), {}));
   });
-  const gradingCompanyInput = z.object({name:z.string().trim().min(1).max(100), abbreviation:z.string().max(30).optional(), website:z.string().url().optional(), archived:z.boolean().optional(), expectedRevision:z.number().int().positive().optional()}).strict();
-  app.post('/grading-companies', async c => {
+  const gradingCompanyInput = z
+    .object({
+      name: z.string().trim().min(1).max(100),
+      abbreviation: z.string().max(30).optional(),
+      website: z.string().url().optional(),
+      archived: z.boolean().optional(),
+      expectedRevision: z.number().int().positive().optional(),
+    })
+    .strict();
+  app.post('/grading-companies', async (c) => {
     const input = gradingCompanyInput.safeParse(await c.req.json());
-    if (!input.success) return c.json({error:'INVALID_GRADING_COMPANY'},400);
-    const client = new ConvexHttpClient(env.CONVEX_URL); client.setAuth(c.get('accessToken'));
-    return c.json({id:await client.mutation(makeFunctionReference<'mutation'>('gradingCompanies:save'), input.data)});
+    if (!input.success) return c.json({ error: 'INVALID_GRADING_COMPANY' }, 400);
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json({
+      id: await client.mutation(
+        makeFunctionReference<'mutation'>('gradingCompanies:save'),
+        input.data,
+      ),
+    });
   });
-  app.patch('/grading-companies/:id', async c => {
+  app.patch('/grading-companies/:id', async (c) => {
     const input = gradingCompanyInput.safeParse(await c.req.json());
-    if (!input.success) return c.json({error:'INVALID_GRADING_COMPANY'},400);
-    const client = new ConvexHttpClient(env.CONVEX_URL); client.setAuth(c.get('accessToken'));
-    return c.json({id:await client.mutation(makeFunctionReference<'mutation'>('gradingCompanies:save'), {...input.data,id:c.req.param('id')})});
+    if (!input.success) return c.json({ error: 'INVALID_GRADING_COMPANY' }, 400);
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json({
+      id: await client.mutation(makeFunctionReference<'mutation'>('gradingCompanies:save'), {
+        ...input.data,
+        id: c.req.param('id'),
+      }),
+    });
   });
-  app.get('/purchases/:purchaseId/edit', async c => {
-    const client = new ConvexHttpClient(env.CONVEX_URL); client.setAuth(c.get('accessToken'));
-    return c.json(await client.query(makeFunctionReference<'query'>('purchaseEditing:detail'), { purchaseId: c.req.param('purchaseId') }));
+  app.get('/purchases/:purchaseId/edit', async (c) => {
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(
+      await client.query(makeFunctionReference<'query'>('purchaseEditing:detail'), {
+        purchaseId: c.req.param('purchaseId'),
+      }),
+    );
   });
-  app.post('/purchases/:purchaseId/edit', async c => {
-    const schema = z.object({ operationId: z.string().uuid(), expectedDigest: z.string().max(2000000), removedIds: z.array(z.string()).max(500), items: z.array(purchase.shape.items.element.omit({ purchasePriceCents: true, vatRegime: true, serialNumber: true }).extend({ itemId: z.string().optional(), marketValueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), discountPercent: z.number().min(0).max(100) })).max(500) });
+  app.post('/purchases/:purchaseId/edit', async (c) => {
+    const schema = z.object({
+      operationId: z.string().uuid(),
+      expectedDigest: z.string().max(2000000),
+      removedIds: z.array(z.string()).max(500),
+      items: z
+        .array(
+          purchase.shape.items.element
+            .omit({ purchasePriceCents: true, vatRegime: true, serialNumber: true })
+            .extend({
+              itemId: z.string().optional(),
+              marketValueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
+              discountPercent: z.number().min(0).max(100),
+            }),
+        )
+        .max(500),
+    });
     const input = schema.safeParse(await c.req.json());
     if (!input.success) return c.json({ error: 'INVALID_PURCHASE' }, 400);
-    const client = new ConvexHttpClient(env.CONVEX_URL); client.setAuth(c.get('accessToken'));
-    return c.json(await client.mutation(makeFunctionReference<'mutation'>('purchaseEditing:save'), { ...input.data, purchaseId: c.req.param('purchaseId') }));
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(
+      await client.mutation(makeFunctionReference<'mutation'>('purchaseEditing:save'), {
+        ...input.data,
+        purchaseId: c.req.param('purchaseId'),
+      }),
+    );
   });
 
   registerInventoryRoutes(app);
@@ -143,11 +217,35 @@ export function operationRoutes(repo: ConvexAccountRepository) {
   registerSaleTicketRoutes(app);
   registerConsignmentRoutes(app);
   app.onError((error, c) => {
-    if (/\b(INVALID_CURSOR|INVALID_PAGINATION|INVALID_FILTER|INVALID_RESOURCE)\b/.test(error.message)) return c.json({ error: 'INVALID_QUERY' }, 400);
+    if (
+      /\b(INVALID_CURSOR|INVALID_PAGINATION|INVALID_FILTER|INVALID_RESOURCE)\b/.test(error.message)
+    )
+      return c.json({ error: 'INVALID_QUERY' }, 400);
     const codes = [
-      'UNAUTHENTICATED', 'INVALID_SESSION', 'ACCOUNT_DISABLED', 'READ_ONLY_TOKEN',
-      'CONSIGNMENT_SIGNATURE_REQUIRED', 'CONTRACT_SIGNATURE_REQUIRED', 'CONTRACT_TERMS_REQUIRED', 'RETURN_SIGNATURE_REQUIRED', 'CONSIGNMENT_TERMS_UNKNOWN', 'PURCHASE_NOT_ACTIVE', 'PAYMENT_TOTAL_MISMATCH', 'PAYMENT_BEFORE_SALE', 'PENDING_STOCK_CHANGED', 'ITEM_UNAVAILABLE_AT_DATE', 'STOCK_LEDGER_MISMATCH', 'LOT_OVERFLOW', 'ALLOCATION_LEDGER_MISMATCH', 'OWNERSHIP_MISMATCH', 'MIXED_TAX_LOTS_REQUIRE_SEPARATE_ITEM',
-      'REVISION_CONFLICT', 'GRADING_COMPANY_EXISTS', 'GRADING_COMPANY_NOT_FOUND', 'INVALID_GRADING_COMPANY', 'INVALID_GRADING_WEBSITE',
+      'UNAUTHENTICATED',
+      'INVALID_SESSION',
+      'ACCOUNT_DISABLED',
+      'READ_ONLY_TOKEN',
+      'CONSIGNMENT_SIGNATURE_REQUIRED',
+      'CONTRACT_SIGNATURE_REQUIRED',
+      'CONTRACT_TERMS_REQUIRED',
+      'RETURN_SIGNATURE_REQUIRED',
+      'CONSIGNMENT_TERMS_UNKNOWN',
+      'PURCHASE_NOT_ACTIVE',
+      'PAYMENT_TOTAL_MISMATCH',
+      'PAYMENT_BEFORE_SALE',
+      'PENDING_STOCK_CHANGED',
+      'ITEM_UNAVAILABLE_AT_DATE',
+      'STOCK_LEDGER_MISMATCH',
+      'LOT_OVERFLOW',
+      'ALLOCATION_LEDGER_MISMATCH',
+      'OWNERSHIP_MISMATCH',
+      'MIXED_TAX_LOTS_REQUIRE_SEPARATE_ITEM',
+      'REVISION_CONFLICT',
+      'GRADING_COMPANY_EXISTS',
+      'GRADING_COMPANY_NOT_FOUND',
+      'INVALID_GRADING_COMPANY',
+      'INVALID_GRADING_WEBSITE',
       'SELLER_NOT_FOUND',
       'ITEM_NOT_FOUND',
       'CONSIGNMENT_NOT_FOUND',
@@ -184,12 +282,31 @@ export function operationRoutes(repo: ConvexAccountRepository) {
       'INVALID_SALE_PAYMENT_DATE',
       'SALE_NOT_FOUND',
       'SALE_CANCELLED',
-      'PURCHASE_CHANGED', 'PURCHASE_NOT_EDITABLE', 'PURCHASE_ITEM_LOCKED', 'PURCHASE_TOO_LARGE', 'INVALID_PURCHASE', 'INVALID_STOCK_SELECTION', 'INVALID_INVENTORY', 'PRODUCT_MISMATCH', 'OPENING_ALREADY_USED', 'GIFT_NOT_FOUND', 'OPENING_NOT_FOUND', 'TICKET_NOT_FOUND', 'INVALID_TICKET', 'TICKET_STALE', 'INVALID_ATTACHMENT',
-      'LABEL_JOB_NOT_FOUND', 'LABEL_JOB_CLOSED', 'INVALID_LABEL_SELECTION', 'INVALID_OPERATION_KEY', 'PUBLIC_ID_UNAVAILABLE',
+      'PURCHASE_CHANGED',
+      'PURCHASE_NOT_EDITABLE',
+      'PURCHASE_ITEM_LOCKED',
+      'PURCHASE_TOO_LARGE',
+      'INVALID_PURCHASE',
+      'INVALID_STOCK_SELECTION',
+      'INVALID_INVENTORY',
+      'PRODUCT_MISMATCH',
+      'OPENING_ALREADY_USED',
+      'GIFT_NOT_FOUND',
+      'OPENING_NOT_FOUND',
+      'TICKET_NOT_FOUND',
+      'INVALID_TICKET',
+      'TICKET_STALE',
+      'INVALID_ATTACHMENT',
+      'LABEL_JOB_NOT_FOUND',
+      'LABEL_JOB_CLOSED',
+      'INVALID_LABEL_SELECTION',
+      'INVALID_OPERATION_KEY',
+      'PUBLIC_ID_UNAVAILABLE',
     ];
     const code = codes.find((value) => new RegExp(`\\b${value}\\b`).test(error.message));
     if (code === 'READ_ONLY_TOKEN') return c.json({ error: code }, 403);
-    if (code === 'UNAUTHENTICATED' || code === 'INVALID_SESSION' || code === 'ACCOUNT_DISABLED') return c.json({ error: code }, 401);
+    if (code === 'UNAUTHENTICATED' || code === 'INVALID_SESSION' || code === 'ACCOUNT_DISABLED')
+      return c.json({ error: code }, 401);
     if (code?.endsWith('_NOT_FOUND')) return c.json({ error: code }, 404);
     if (code) return c.json({ error: code }, 409);
     console.error('Operation failed', error);

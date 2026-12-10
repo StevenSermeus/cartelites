@@ -1,3 +1,8 @@
+import {
+  manualCatalogLanguages,
+  catalogLanguageName,
+} from '../../../../../packages/domain/src/localCatalog';
+import type { BusinessLanguage } from '../../../../../packages/domain/src/scannerLanguages';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { GradeField } from '../../components/forms/GradeField';
 import { catalogueImageSources } from '../../../../../packages/domain/src/catalogueImages';
@@ -88,7 +93,7 @@ type Props = {
   search: (d: PurchaseDraft, page?: number) => Promise<void>;
   select: (d: PurchaseDraft, c: PurchaseDraft['cardResults'][number]) => Promise<void>;
   changeTcg: (d: PurchaseDraft, t: Tcg, reset?: boolean) => void;
-  changeLanguage: (d: PurchaseDraft, l: 'fr' | 'en' | 'ja' | 'zh') => Promise<void>;
+  changeLanguage: (d: PurchaseDraft, l: BusinessLanguage) => Promise<void>;
   photo: (key: string, file: import('../../data/apiRepository').AttachmentFile | null) => void;
 };
 export function PurchaseEditor({
@@ -240,29 +245,29 @@ export function PurchaseEditor({
                   <Text style={{ color: colors.text }}>Retirer la photo</Text>
                 </Pressable>
               )}
-              {draft.tcg !== 'riftbound' && (
+              {
                 <View style={s.wrap}>
-                  {(['fr', 'en', 'ja', 'zh'] as const).map((language) => (
-                    <Button
-                      key={language}
-                      title={
-                        { fr: 'Français', en: 'Anglais', ja: 'Japonais', zh: 'Chinois' }[language]
-                      }
-                      selected={draft.language === language}
-                      onPress={() =>
-                        patch(draft.key, {
-                          language,
-                          cardResults: [],
-                          searchPage: undefined,
-                          searchHasMore: false,
-                          searchMessage: '',
-                          searching: false,
-                        })
-                      }
-                    />
-                  ))}
+                  {manualCatalogLanguages
+                    .filter((language) => !draft.catalogueReference || language === draft.language)
+                    .map((language) => (
+                      <Button
+                        key={language}
+                        title={catalogLanguageName(language)}
+                        selected={draft.language === language}
+                        onPress={() =>
+                          patch(draft.key, {
+                            language,
+                            cardResults: [],
+                            searchPage: undefined,
+                            searchHasMore: false,
+                            searchMessage: '',
+                            searching: false,
+                          })
+                        }
+                      />
+                    ))}
                 </View>
-              )}
+              }
               <Field
                 label="Nom, numéro ou promo"
                 value={draft.cardSearch}
@@ -474,27 +479,22 @@ export function PurchaseEditor({
                   {inputRow('Numéro', item.identifier, (value) =>
                     patch(item.key, { identifier: value }),
                   )}
-                  {selectRow(
-                    'Langue',
-                    { fr: 'Français', en: 'Anglais', ja: 'Japonais', zh: 'Chinois' }[item.language],
-                    () =>
-                      choose(
-                        'Langue',
-                        (['fr', 'en', 'ja', 'zh'] as const)
-                          .filter(
-                            (l) =>
-                              (item.tcg !== 'riftbound' || l !== 'ja') &&
-                              (!item.catalogueCardId || item.availableLanguages?.includes(l)),
-                          )
-                          .map((l) => ({
-                            label: { fr: 'Français', en: 'Anglais', ja: 'Japonais', zh: 'Chinois' }[
-                              l
-                            ],
-                            apply: () => {
-                              void changeLanguage(item, l);
-                            },
-                          })),
-                      ),
+                  {selectRow('Langue', catalogLanguageName(item.language), () =>
+                    choose(
+                      'Langue',
+                      manualCatalogLanguages
+                        .filter(
+                          (l) =>
+                            (!item.catalogueReference || l === item.language) &&
+                            (!item.catalogueCardId || item.availableLanguages?.includes(l)),
+                        )
+                        .map((l) => ({
+                          label: catalogLanguageName(l),
+                          apply: () => {
+                            void changeLanguage(item, l);
+                          },
+                        })),
+                    ),
                   )}
                   {selectRow(
                     'État',

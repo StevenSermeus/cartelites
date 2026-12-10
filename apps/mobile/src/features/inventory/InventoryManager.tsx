@@ -1,3 +1,7 @@
+import {
+  manualCatalogLanguages,
+  catalogLanguageName,
+} from '../../../../../packages/domain/src/localCatalog';
 import { AttachmentTile } from '../shared/AttachmentTile';
 import { completeGiftExport, giftPageQuery } from '../../data/giftExport';
 import { creationBackTarget } from '../../navigation/creationBack';
@@ -993,11 +997,11 @@ export function InventoryManager({
                             <Field label="Série" value={series} onChangeText={setSeries} />
                             <Copy>Langue</Copy>
                             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                              {(['fr', 'en', 'ja', 'zh'] as const).map((l) => (
+                              {manualCatalogLanguages.map((l) => (
                                 <InventoryButton
                                   key={l}
                                   secondary={language !== l}
-                                  label={l === 'zh' ? 'Chinois' : l.toUpperCase()}
+                                  label={catalogLanguageName(l)}
                                   onPress={() => setLanguage(l)}
                                 />
                               ))}
@@ -1271,8 +1275,13 @@ export function InventoryManager({
                       .filter((p) => p.contentType.startsWith('image/'))
                       .map((p) => (
                         <View key={p._id}>
-                          <AttachmentTile file={p} disabled={busy}
-                            onPress={() => void run(() => openAttachment(p._id, p.filename, p.contentType))} />
+                          <AttachmentTile
+                            file={p}
+                            disabled={busy}
+                            onPress={() =>
+                              void run(() => openAttachment(p._id, p.filename, p.contentType))
+                            }
+                          />
                           {activeItem?.coverPhotoId === p._id && <Copy>Couverture</Copy>}
                           <InventoryButton
                             secondary
@@ -1344,7 +1353,9 @@ export function InventoryManager({
                   <Field label="Note (facultative)" value={note} onChangeText={setNote} multiline />
                   <AttachmentPreview current={giftAttachment} onUse={setGiftAttachment} allowPdf />
                   <Copy>Cette sortie de stock ne crée ni vente ni encaissement.</Copy>
-                  <Copy>{quantity || '0'} × {item.name}</Copy>
+                  <Copy>
+                    {quantity || '0'} × {item.name}
+                  </Copy>
                   <InventoryButton
                     disabled={busy}
                     label={savedGift ? 'Réessayer le justificatif' : 'Confirmer le don'}
@@ -1539,7 +1550,9 @@ export function InventoryManager({
               )}
               {mode === 'gifts' && (
                 <>
-                  <Copy>Pour créer un don, ouvrez un article dans Stock, puis « Donner / Offrir ».</Copy>
+                  <Copy>
+                    Pour créer un don, ouvrez un article dans Stock, puis « Donner / Offrir ».
+                  </Copy>
                   <Panel>
                     <DateField label="Du" value={from} onChange={setFrom} />
                     <DateField label="Au" value={to} onChange={setTo} />

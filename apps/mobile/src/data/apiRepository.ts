@@ -1,17 +1,35 @@
+import type { BusinessLanguage } from '../../../../packages/domain/src/scannerLanguages';
 import type { CatalogueReference } from '@tcg-marge/domain';
-import {shareScopedFile} from './scopedShare';
+import { shareScopedFile } from './scopedShare';
 import { optimizeAttachment } from './optimizeAttachment';
 import { attachmentForm } from './attachmentForm';
 import { createPurchaseReceiptPdf } from '../../../../packages/domain/src/purchaseReceipt';
-import { createConsignmentReceiptPdf, type SignatoryProfile, type ConsignmentReceiptIdentity, type ReceiptLogo } from '../../../../packages/domain/src/consignmentReceipt';
+import {
+  createConsignmentReceiptPdf,
+  type SignatoryProfile,
+  type ConsignmentReceiptIdentity,
+  type ReceiptLogo,
+} from '../../../../packages/domain/src/consignmentReceipt';
 import * as Crypto from 'expo-crypto';
 import * as FileSystem from 'expo-file-system/legacy';
 import { File } from 'expo-file-system';
 import * as Sharing from 'expo-sharing';
-import { captureAccountScope, clearSession, getApiBaseUrl, readSession, instanceFetch } from '../auth/session';
-import {isFinancialPath,financialAttachmentTarget,type AttemptScope,type AttemptContext,type SubmittedAttempt} from './submittedAttempt';
-import {submittedAttempts} from './purchaseAttemptStorage';
-import {scopedJson} from './scopedResponse';
+import {
+  captureAccountScope,
+  clearSession,
+  getApiBaseUrl,
+  readSession,
+  instanceFetch,
+} from '../auth/session';
+import {
+  isFinancialPath,
+  financialAttachmentTarget,
+  type AttemptScope,
+  type AttemptContext,
+  type SubmittedAttempt,
+} from './submittedAttempt';
+import { submittedAttempts } from './purchaseAttemptStorage';
+import { scopedJson } from './scopedResponse';
 
 export type GradingCompany = string;
 
@@ -23,9 +41,24 @@ export type Seller = {
   address?: string;
 };
 export type Item = {
-  publicId?: string; labelPrintedAt?: number; labelPriceCents?: number | null; labelCondition?: string;
-  productRevision?: number; revision?: number; variant?: string; privateNotes?: string; publicAttributes?: Record<string,string>; privateAttributes?: Record<string,string>; catalogueReference?: CatalogueReference; catalogueCardId?: string; catalogueSetId?: string;
-  quantity?: number; format?: 'display' | 'booster' | 'box' | 'other'; packSize?: number; taxRateBps?: number; coverPhotoId?: string;
+  publicId?: string;
+  labelPrintedAt?: number;
+  labelPriceCents?: number | null;
+  labelCondition?: string;
+  productRevision?: number;
+  revision?: number;
+  variant?: string;
+  privateNotes?: string;
+  publicAttributes?: Record<string, string>;
+  privateAttributes?: Record<string, string>;
+  catalogueReference?: CatalogueReference;
+  catalogueCardId?: string;
+  catalogueSetId?: string;
+  quantity?: number;
+  format?: 'display' | 'booster' | 'box' | 'other';
+  packSize?: number;
+  taxRateBps?: number;
+  coverPhotoId?: string;
   hiddenFromCatalogue?: boolean;
   priceVisible?: boolean;
   origin?: 'purchase' | 'consignment' | 'supplier';
@@ -59,7 +92,7 @@ export type Item = {
   askingPriceCents?: number;
   vatRegime: 'margin' | 'other';
   status: string;
-  language?: 'fr' | 'en' | 'ja' | 'zh';
+  language?: BusinessLanguage;
   condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   gradingCompany?: GradingCompany;
   gradingGrade?: string;
@@ -68,7 +101,12 @@ export type Item = {
   catalogueImageUrl?: string;
   photos?: Attachment[];
 };
-export type SalePayment = { cashCents: number; transferCents: number; receivedAt: number; reference?: string };
+export type SalePayment = {
+  cashCents: number;
+  transferCents: number;
+  receivedAt: number;
+  reference?: string;
+};
 export type SaleSettlement = { paymentStatus: 'pending' | 'received'; payment?: SalePayment };
 export type Sale = {
   paymentStatus?: 'pending' | 'received';
@@ -96,7 +134,7 @@ export type PurchaseItem = {
   discountPercent?: number;
   purchasePriceCents: number | null;
   askingPriceCents?: number;
-  language?: 'fr' | 'en' | 'ja' | 'zh';
+  language?: BusinessLanguage;
   condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   gradingCompany?: GradingCompany;
   gradingGrade?: string;
@@ -129,7 +167,7 @@ export type PurchaseDraft = {
   askingPrice: string;
   askingPriceTouched: boolean;
   photo: AttachmentFile | null;
-  language: 'fr' | 'en' | 'ja' | 'zh';
+  language: BusinessLanguage;
   condition: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   gradingCompany?: GradingCompany;
   gradingGrade?: string;
@@ -148,12 +186,13 @@ export type PurchaseDraft = {
     image?: string;
     setName?: string;
     setId?: string;
-    language: 'fr' | 'en' | 'ja' | 'zh';
-    availableLanguages?: ('fr' | 'en' | 'ja' | 'zh')[];
+    language: BusinessLanguage;
+    availableLanguages?: BusinessLanguage[];
   }[];
-  catalogueReference?: CatalogueReference; catalogueCardId?: string;
+  catalogueReference?: CatalogueReference;
+  catalogueCardId?: string;
   catalogueSetId?: string;
-  availableLanguages?: ('fr' | 'en' | 'ja' | 'zh')[];
+  availableLanguages?: BusinessLanguage[];
   searching?: boolean;
 };
 
@@ -171,37 +210,52 @@ export async function request<T = unknown>(
   method: 'POST' | 'PATCH' = 'POST',
   context: AttemptContext = {},
 ): Promise<T> {
-  const scope=await captureAccountScope();
-  if(body!==undefined && method==='POST' && isFinancialPath(path)) {
-    const attempt=await submittedAttempts.preparePersisted(scope,path,body,context);
-    return submittedAttempts.execute<T>(scope,attempt,(p,b,s)=>requestTransport<T>(p,JSON.parse(b),'POST',s));
+  const scope = await captureAccountScope();
+  if (body !== undefined && method === 'POST' && isFinancialPath(path)) {
+    const attempt = await submittedAttempts.preparePersisted(scope, path, body, context);
+    return submittedAttempts.execute<T>(scope, attempt, (p, b, s) =>
+      requestTransport<T>(p, JSON.parse(b), 'POST', s),
+    );
   }
-  return requestTransport<T>(path,body,method,scope);
+  return requestTransport<T>(path, body, method, scope);
 }
 export async function recoverFinancialAttempt(attempt: SubmittedAttempt) {
-  const scope=await captureAccountScope();
-  const result=await submittedAttempts.execute<unknown>(scope,attempt,(p,b,s)=>requestTransport(p,JSON.parse(b),'POST',s));
-  await uploadFinancialFiles(attempt,scope);
+  const scope = await captureAccountScope();
+  const result = await submittedAttempts.execute<unknown>(scope, attempt, (p, b, s) =>
+    requestTransport(p, JSON.parse(b), 'POST', s),
+  );
+  await uploadFinancialFiles(attempt, scope);
   scope.assertActive();
   return result;
 }
-export async function finishFinancialAttempt(path: string, scope: AttemptScope) { await submittedAttempts.releasePersisted(scope,path); }
+export async function finishFinancialAttempt(path: string, scope: AttemptScope) {
+  await submittedAttempts.releasePersisted(scope, path);
+}
 export async function uploadFinancialFiles(attempt: SubmittedAttempt, scope: AttemptScope) {
   scope.assertActive();
-  if(attempt.owner!==scope.owner || attempt.state!=='confirmed')throw new Error('RECOVERY_ACCOUNT_MISMATCH');
-  for(const photo of attempt.context.files??[]) {
-    if(photo.uploaded)continue;
+  if (attempt.owner !== scope.owner || attempt.state !== 'confirmed')
+    throw new Error('RECOVERY_ACCOUNT_MISMATCH');
+  for (const photo of attempt.context.files ?? []) {
+    if (photo.uploaded) continue;
     scope.assertActive();
-    const id=financialAttachmentTarget(attempt.result,photo);
-    await uploadAttachment(photo.target,id,photo.file,photo.operationId,scope);
-    photo.uploaded=true;await submittedAttempts.persist(attempt);submittedAttempts.changed();scope.assertActive();
+    const id = financialAttachmentTarget(attempt.result, photo);
+    await uploadAttachment(photo.target, id, photo.file, photo.operationId, scope);
+    photo.uploaded = true;
+    await submittedAttempts.persist(attempt);
+    submittedAttempts.changed();
+    scope.assertActive();
   }
 }
-export async function uploadCurrentFinancialFiles(path:string,scope:AttemptScope) {
-  const attempt=submittedAttempts.list(scope.owner).find(row=>row.path===path);
-  if(attempt)await uploadFinancialFiles(attempt,scope);
+export async function uploadCurrentFinancialFiles(path: string, scope: AttemptScope) {
+  const attempt = submittedAttempts.list(scope.owner).find((row) => row.path === path);
+  if (attempt) await uploadFinancialFiles(attempt, scope);
 }
-async function requestTransport<T = unknown>(path:string,body:unknown,method:'POST'|'PATCH',scope:AttemptScope):Promise<T> {
+async function requestTransport<T = unknown>(
+  path: string,
+  body: unknown,
+  method: 'POST' | 'PATCH',
+  scope: AttemptScope,
+): Promise<T> {
   scope.assertActive();
   const baseUrl = getApiBaseUrl();
   const token = await readSession();
@@ -210,16 +264,20 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
   if (!token) throw new Error('Votre session a expiré. Reconnectez-vous.');
   let response: Response;
   try {
-    response = await instanceFetch(path, {
-      redirect: 'error',
-      method: body === undefined ? 'GET' : method,
-      headers: {
-        'X-Expected-Account-ID':scope.accountId,
-        Authorization: `Bearer ${token}`,
-        ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+    response = await instanceFetch(
+      path,
+      {
+        redirect: 'error',
+        method: body === undefined ? 'GET' : method,
+        headers: {
+          'X-Expected-Account-ID': scope.accountId,
+          Authorization: `Bearer ${token}`,
+          ...(body === undefined ? {} : { 'Content-Type': 'application/json' }),
+        },
+        ...(body === undefined ? {} : { body: JSON.stringify(body) }),
       },
-      ...(body === undefined ? {} : { body: JSON.stringify(body) }),
-    }, true);
+      true,
+    );
   } catch {
     scope.assertActive();
     throw new Error('Connexion au serveur impossible. Vérifiez votre accès Internet.');
@@ -229,14 +287,21 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
     const payload = await scopedJson<{
       error?: string;
       conflictId?: string;
-    }>(response,scope,{});
-    if (response.status === 401 && ['INVALID_SESSION', 'UNAUTHENTICATED'].includes(payload.error ?? '')) {
+    }>(response, scope, {});
+    if (
+      response.status === 401 &&
+      ['INVALID_SESSION', 'UNAUTHENTICATED'].includes(payload.error ?? '')
+    ) {
       await clearSession();
       sessionExpiredHandler?.();
-      throw Object.assign(new Error('Votre session a expiré. Reconnectez-vous.'), {code:payload.error,status:response.status});
+      throw Object.assign(new Error('Votre session a expiré. Reconnectez-vous.'), {
+        code: payload.error,
+        status: response.status,
+      });
     }
     const messages: Record<string, string> = {
-      PRICE_BELOW_AGREEMENT: 'Le prix est inférieur à l’accord du déposant. Modifiez l’accord dans Dépôts avec son autorisation.',
+      PRICE_BELOW_AGREEMENT:
+        'Le prix est inférieur à l’accord du déposant. Modifiez l’accord dans Dépôts avec son autorisation.',
       INVALID_COMMISSION: 'La commission doit être comprise entre 0 et 100 %.',
       INVALID_CONSIGNMENT: 'Vérifiez les informations du dépôt.',
       INVALID_PAYMENT: 'Vérifiez le montant et la date du versement.',
@@ -250,9 +315,12 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
       AUTHORIZATION_REQUIRED: 'Indiquez l’autorisation du déposant.',
       INVALID_SALE_DATE: 'La date de vente est invalide.',
       INVALID_SALE_BATCH: 'Vérifiez les articles du panier.',
-      IDEMPOTENCY_KEY_REUSED: 'Cette opération a déjà été enregistrée avec des informations différentes. Actualisez la liste.',
-      SALE_BELOW_AGREED_PRICE: 'Le prix est inférieur à l’accord du déposant. Modifiez l’accord dans Dépôts avec son autorisation.',
-      CONSIGNMENT_TERMS_REQUIRED: 'Modifiez le prix convenu depuis Dépôts avec l’autorisation du déposant.',
+      IDEMPOTENCY_KEY_REUSED:
+        'Cette opération a déjà été enregistrée avec des informations différentes. Actualisez la liste.',
+      SALE_BELOW_AGREED_PRICE:
+        'Le prix est inférieur à l’accord du déposant. Modifiez l’accord dans Dépôts avec son autorisation.',
+      CONSIGNMENT_TERMS_REQUIRED:
+        'Modifiez le prix convenu depuis Dépôts avec l’autorisation du déposant.',
       INSUFFICIENT_BALANCE: 'Le versement dépasse le solde restant à reverser.',
       PAYMENT_EXCEEDS_BALANCE: 'Le versement dépasse le solde restant à reverser.',
       SALE_BEFORE_CONSIGNMENT: 'La vente ne peut pas précéder le dépôt.',
@@ -266,12 +334,14 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
       OPENING_ALREADY_USED: 'Des boosters de cette ouverture sont déjà sortis du stock.',
       TICKET_STALE: 'Cette version précède une modification de la vente. Régénérez le ticket.',
       EMAIL_RESULT_UNKNOWN: 'Résultat de l’envoi incertain. Vérifiez avant tout nouvel envoi.',
-      ARCHIVE_UNAVAILABLE: 'Archivage du document indisponible. Réessayez sans modifier les informations ni les signatures.',
+      ARCHIVE_UNAVAILABLE:
+        'Archivage du document indisponible. Réessayez sans modifier les informations ni les signatures.',
       INVALID_STOCK_SELECTION: 'Sélectionnez entre 1 et 500 articles distincts.',
       ITEM_NOT_AVAILABLE: 'Une des cartes n’est plus disponible dans le stock.',
       PURCHASE_NOT_FOUND: 'Rachat introuvable.',
       LABEL_NOT_FOUND: 'Carte introuvable.',
-      LABEL_JOB_NOT_FOUND: 'Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis le stock.',
+      LABEL_JOB_NOT_FOUND:
+        'Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis le stock.',
       LABEL_JOB_CLOSED: 'Ce lot d’étiquettes est déjà clos. Relancez l’impression depuis le stock.',
       INVALID_LABEL_SELECTION: 'Sélection d’étiquettes invalide. Actualisez le stock.',
     };
@@ -280,24 +350,36 @@ async function requestTransport<T = unknown>(path:string,body:unknown,method:'PO
         payload.error ||
         `Le serveur a refusé l’opération (${response.status}).`,
     );
-    Object.assign(error, { code:payload.error,status: response.status, conflictId: payload.conflictId });
+    Object.assign(error, {
+      code: payload.error,
+      status: response.status,
+      conflictId: payload.conflictId,
+    });
     throw error;
   }
-  return response.status === 204 ? (undefined as T) : scopedJson<T>(response,scope);
+  return response.status === 204 ? (undefined as T) : scopedJson<T>(response, scope);
 }
 
 export const listSellers = () => request<Seller[]>('/sellers');
 export type ReadPage<T> = { items: T[]; nextCursor: string | null; isDone: boolean };
-export function readPage<T>(path: string, params: Record<string, string | number | undefined> = {}) {
+export function readPage<T>(
+  path: string,
+  params: Record<string, string | number | undefined> = {},
+) {
   const query = new URLSearchParams({ size: '25' });
-  for (const [key, value] of Object.entries(params)) if (value !== undefined && value !== '') query.set(key, String(value));
+  for (const [key, value] of Object.entries(params))
+    if (value !== undefined && value !== '') query.set(key, String(value));
   return request<ReadPage<T>>(`${path}?${query}`);
 }
-export const readRecord = <T,>(path: string, id: string) => request<T>(`${path}/${encodeURIComponent(id)}`);
+export const readRecord = <T>(path: string, id: string) =>
+  request<T>(`${path}/${encodeURIComponent(id)}`);
 export const listStock = () => request<Item[]>('/stock');
 export const listSales = () => request<Sale[]>('/sales');
 export const listPurchases = () => request<Purchase[]>('/purchases');
-export const listPurchasePage = (params: string) => request<{rows:Purchase[];page:number;totalPages:number;totalCount:number}>(`/purchases/page?${params}`);
+export const listPurchasePage = (params: string) =>
+  request<{ rows: Purchase[]; page: number; totalPages: number; totalCount: number }>(
+    `/purchases/page?${params}`,
+  );
 export const listPurchaseAttachments = (purchaseId: string) =>
   request<Attachment[]>(`/purchases/${encodeURIComponent(purchaseId)}/attachments`);
 
@@ -319,14 +401,15 @@ export function createPurchase(
     marketValue: number;
     discountPercent: number;
     askingPrice: number;
-    language?: 'fr' | 'en' | 'ja' | 'zh';
+    language?: BusinessLanguage;
     condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
     gradingCompany?: GradingCompany;
     gradingGrade?: string;
     gradingCertificate?: string;
     gradingNotes?: string;
     catalogueImageUrl?: string;
-    catalogueReference?: CatalogueReference; catalogueCardId?: string;
+    catalogueReference?: CatalogueReference;
+    catalogueCardId?: string;
     catalogueSetId?: string;
   }[],
   date: number,
@@ -334,35 +417,40 @@ export function createPurchase(
   notes: { buyerNote?: string; sellerNote?: string } = {},
   context: AttemptContext = {},
 ) {
-  return request<{ purchaseId: string; itemIds: string[] }>('/purchases', {
-    ...notes,
-    operationId: Crypto.randomUUID(),
-    sellerId,
-    occurredAt: date,
-    reference,
-    items: entries.map((entry) => ({
+  return request<{ purchaseId: string; itemIds: string[] }>(
+    '/purchases',
+    {
+      ...notes,
       operationId: Crypto.randomUUID(),
-      name: entry.name,
-      tcg: entry.tcg ?? 'pokemon',
-      series: entry.series || undefined,
-      identifier: entry.identifier || undefined,
-      marketValueCents: Math.round(entry.marketValue * 100),
-      discountPercent: entry.discountPercent,
-      purchasePriceCents: Math.round(entry.marketValue * entry.discountPercent),
-      askingPriceCents: Math.round(entry.askingPrice * 100),
-      language: entry.language ?? 'fr',
-      condition: entry.condition ?? 'NM',
-      gradingCompany: entry.gradingCompany,
-      gradingGrade: entry.gradingGrade?.trim() || undefined,
-      gradingCertificate: entry.gradingCertificate?.trim() || undefined,
-      gradingNotes: entry.gradingNotes?.trim() || undefined,
-      catalogueImageUrl: entry.catalogueImageUrl,
-      catalogueReference: entry.catalogueReference,
-      catalogueCardId: entry.catalogueReference ? undefined : entry.catalogueCardId,
-      catalogueSetId: entry.catalogueSetId,
-      vatRegime: 'margin',
-    })),
-  }, 'POST', context);
+      sellerId,
+      occurredAt: date,
+      reference,
+      items: entries.map((entry) => ({
+        operationId: Crypto.randomUUID(),
+        name: entry.name,
+        tcg: entry.tcg ?? 'pokemon',
+        series: entry.series || undefined,
+        identifier: entry.identifier || undefined,
+        marketValueCents: Math.round(entry.marketValue * 100),
+        discountPercent: entry.discountPercent,
+        purchasePriceCents: Math.round(entry.marketValue * entry.discountPercent),
+        askingPriceCents: Math.round(entry.askingPrice * 100),
+        language: entry.language ?? 'fr',
+        condition: entry.condition ?? 'NM',
+        gradingCompany: entry.gradingCompany,
+        gradingGrade: entry.gradingGrade?.trim() || undefined,
+        gradingCertificate: entry.gradingCertificate?.trim() || undefined,
+        gradingNotes: entry.gradingNotes?.trim() || undefined,
+        catalogueImageUrl: entry.catalogueImageUrl,
+        catalogueReference: entry.catalogueReference,
+        catalogueCardId: entry.catalogueReference ? undefined : entry.catalogueCardId,
+        catalogueSetId: entry.catalogueSetId,
+        vatRegime: 'margin',
+      })),
+    },
+    'POST',
+    context,
+  );
 }
 
 export function updatePurchaseDate(purchaseId: string, occurredAt: number) {
@@ -390,7 +478,11 @@ export function createSale(item: Item, price: number, date: number, settlement?:
   });
 }
 
-export function updateStockVisibility(input: { operationId: string; itemIds: string[]; hidden: boolean }) {
+export function updateStockVisibility(input: {
+  operationId: string;
+  itemIds: string[];
+  hidden: boolean;
+}) {
   return request<{ updatedCount: number }>('/stock/visibility', input);
 }
 
@@ -398,8 +490,13 @@ export function updateAskingPrice(itemId: string, askingPriceCents: number) {
   return request('/stock/asking-price', { itemId, askingPriceCents });
 }
 
-export function createSales(items: { itemId: string; salePriceCents: number; quantity?: number }[], date: number, settlement?: SaleSettlement, operationId = Crypto.randomUUID()) {
-  return request<{ids:string[]}>('/sales/bulk', {
+export function createSales(
+  items: { itemId: string; salePriceCents: number; quantity?: number }[],
+  date: number,
+  settlement?: SaleSettlement,
+  operationId = Crypto.randomUUID(),
+) {
+  return request<{ ids: string[] }>('/sales/bulk', {
     operationId,
     ...settlement,
     items,
@@ -415,8 +512,15 @@ export function cancelSale(saleId: string) {
   return request('/sales/cancel', { operationId: Crypto.randomUUID(), saleId });
 }
 
-export async function uploadAttachment(field: 'purchaseId' | 'itemId' | 'supplierReceiptId' | 'giftId', id: string, file: AttachmentFile, operationId?: string, scope?:AttemptScope) {
-  scope??=await captureAccountScope();scope.assertActive();
+export async function uploadAttachment(
+  field: 'purchaseId' | 'itemId' | 'supplierReceiptId' | 'giftId',
+  id: string,
+  file: AttachmentFile,
+  operationId?: string,
+  scope?: AttemptScope,
+) {
+  scope ??= await captureAccountScope();
+  scope.assertActive();
   const baseUrl = getApiBaseUrl();
   const token = await readSession();
   scope.assertActive();
@@ -424,19 +528,28 @@ export async function uploadAttachment(field: 'purchaseId' | 'itemId' | 'supplie
   file = await optimizeAttachment(file);
   scope.assertActive();
   const nativeFile = new File(file.uri);
-  const form = attachmentForm(field, id, {
-    name: file.name,
-    mimeType: file.mimeType,
-    bytes: () => nativeFile.bytes(),
-  }, operationId);
-  const response = await instanceFetch('/attachments', {
-    method: 'POST',
-    headers: { Authorization: `Bearer ${token}`, 'X-Expected-Account-ID':scope.accountId },
-    body: form,
-  }, true);
+  const form = attachmentForm(
+    field,
+    id,
+    {
+      name: file.name,
+      mimeType: file.mimeType,
+      bytes: () => nativeFile.bytes(),
+    },
+    operationId,
+  );
+  const response = await instanceFetch(
+    '/attachments',
+    {
+      method: 'POST',
+      headers: { Authorization: `Bearer ${token}`, 'X-Expected-Account-ID': scope.accountId },
+      body: form,
+    },
+    true,
+  );
   scope.assertActive();
   if (!response.ok) throw new Error(`La photo n’a pas été téléversée (${response.status}).`);
-  return scopedJson(response,scope);
+  return scopedJson(response, scope);
 }
 
 export const uploadPurchaseAttachment = (purchaseId: string, file: AttachmentFile) =>
@@ -445,29 +558,41 @@ export const uploadItemAttachment = (itemId: string, file: AttachmentFile) =>
   uploadAttachment('itemId', itemId, file);
 
 export async function openAttachment(attachmentId: string, filename: string, contentType: string) {
-  const scope=await captureAccountScope();
+  const scope = await captureAccountScope();
   const baseUrl = getApiBaseUrl();
   const token = await readSession();
   scope.assertActive();
   if (!baseUrl || !token) throw new Error('Reconnectez-vous avant d’ouvrir la photo.');
-  const extension = filename.split('.').pop()?.replace(/[^a-zA-Z0-9]/g, '') || 'file';
+  const extension =
+    filename
+      .split('.')
+      .pop()
+      ?.replace(/[^a-zA-Z0-9]/g, '') || 'file';
   const localUri = `${FileSystem.cacheDirectory}attachment-${Crypto.randomUUID()}.${extension}`;
-  const response = await instanceFetch(`/attachments/${encodeURIComponent(attachmentId)}/download`, {headers:{'X-Expected-Account-ID':scope.accountId}}, true);
+  const response = await instanceFetch(
+    `/attachments/${encodeURIComponent(attachmentId)}/download`,
+    { headers: { 'X-Expected-Account-ID': scope.accountId } },
+    true,
+  );
   scope.assertActive();
   if (!response.ok) throw new Error(`Téléchargement refusé (${response.status}).`);
-  const bytes=await response.arrayBuffer();scope.assertActive();
-  const available=await Sharing.isAvailableAsync();scope.assertActive();
-  if(!available)throw new Error('Aucune app ne peut ouvrir ce fichier.');
+  const bytes = await response.arrayBuffer();
+  scope.assertActive();
+  const available = await Sharing.isAvailableAsync();
+  scope.assertActive();
+  if (!available) throw new Error('Aucune app ne peut ouvrir ce fichier.');
   try {
     new File(localUri).write(new Uint8Array(bytes));
     scope.assertActive();
     await Sharing.shareAsync(localUri, { mimeType: contentType, dialogTitle: filename });
     scope.assertActive();
-  } finally {await FileSystem.deleteAsync(localUri,{idempotent:true}).catch(()=>undefined);}
+  } finally {
+    await FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => undefined);
+  }
 }
 
 export async function purchaseReceiptPdf(input: import('./purchaseReceipt').ReceiptInput) {
-  const scope=await captureAccountScope();
+  const scope = await captureAccountScope();
   const [signatory, identity] = await Promise.all([
     request<SignatoryProfile>('/auth/profile'),
     request<ConsignmentReceiptIdentity & { logo: ReceiptLogo }>('/receipt-identity'),
@@ -476,37 +601,67 @@ export async function purchaseReceiptPdf(input: import('./purchaseReceipt').Rece
   return btoa(createPurchaseReceiptPdf({ ...input, signatory }, identity.logo, identity));
 }
 
-export async function sharePurchaseReceipt(input: import('./purchaseReceipt').ReceiptInput, base64?: string) {
-  const scope=await captureAccountScope();
-  const pdf = base64 ?? await purchaseReceiptPdf(input);
+export async function sharePurchaseReceipt(
+  input: import('./purchaseReceipt').ReceiptInput,
+  base64?: string,
+) {
+  const scope = await captureAccountScope();
+  const pdf = base64 ?? (await purchaseReceiptPdf(input));
   scope.assertActive();
-  return shareReceiptPdf(input.reference,pdf,scope);
+  return shareReceiptPdf(input.reference, pdf, scope);
 }
-export async function shareReceiptPdf(reference:string,pdf:string,scope?:AttemptScope) {
+export async function shareReceiptPdf(reference: string, pdf: string, scope?: AttemptScope) {
   const filename = `rachat-${reference.replace(/[^a-z0-9-]/gi, '-')}.pdf`;
-  return sharePdfFile(filename,pdf,scope);
+  return sharePdfFile(filename, pdf, scope);
 }
-export async function sharePdfFile(inputFilename:string,pdf:string,scope?:Awaited<ReturnType<typeof captureAccountScope>>) {
-  scope??=await captureAccountScope();scope.assertActive();
-  const filename=inputFilename.replace(/[^a-z0-9._-]/gi,'-')||'document.pdf';
-  await shareScopedFile(scope,`${FileSystem.cacheDirectory}share-${Crypto.randomUUID()}/`,filename,pdf,{
-    available:Sharing.isAvailableAsync,
-    create:directory=>FileSystem.makeDirectoryAsync(directory,{intermediates:true}),
-    write:(uri,content)=>FileSystem.writeAsStringAsync(uri,content,{encoding:FileSystem.EncodingType.Base64}),
-    share:uri=>Sharing.shareAsync(uri,{mimeType:'application/pdf',UTI:'com.adobe.pdf'}),
-    remove:directory=>FileSystem.deleteAsync(directory,{idempotent:true}),
-  });
-}
-export async function shareCsvFile(inputFilename:string,csv:string,scope:Awaited<ReturnType<typeof captureAccountScope>>) {
+export async function sharePdfFile(
+  inputFilename: string,
+  pdf: string,
+  scope?: Awaited<ReturnType<typeof captureAccountScope>>,
+) {
+  scope ??= await captureAccountScope();
   scope.assertActive();
-  const filename=inputFilename.replace(/[^a-z0-9._-]/gi,'-')||'export.csv';
-  await shareScopedFile(scope,`${FileSystem.cacheDirectory}share-${Crypto.randomUUID()}/`,filename,csv,{
-    available:Sharing.isAvailableAsync,
-    create:directory=>FileSystem.makeDirectoryAsync(directory,{intermediates:true}),
-    write:(uri,content)=>FileSystem.writeAsStringAsync(uri,content),
-    share:uri=>Sharing.shareAsync(uri,{mimeType:'text/csv',UTI:'public.comma-separated-values-text'}),
-    remove:directory=>FileSystem.deleteAsync(directory,{idempotent:true}),
-  });
+  const filename = inputFilename.replace(/[^a-z0-9._-]/gi, '-') || 'document.pdf';
+  await shareScopedFile(
+    scope,
+    `${FileSystem.cacheDirectory}share-${Crypto.randomUUID()}/`,
+    filename,
+    pdf,
+    {
+      available: Sharing.isAvailableAsync,
+      create: (directory) => FileSystem.makeDirectoryAsync(directory, { intermediates: true }),
+      write: (uri, content) =>
+        FileSystem.writeAsStringAsync(uri, content, { encoding: FileSystem.EncodingType.Base64 }),
+      share: (uri) =>
+        Sharing.shareAsync(uri, { mimeType: 'application/pdf', UTI: 'com.adobe.pdf' }),
+      remove: (directory) => FileSystem.deleteAsync(directory, { idempotent: true }),
+    },
+  );
+}
+export async function shareCsvFile(
+  inputFilename: string,
+  csv: string,
+  scope: Awaited<ReturnType<typeof captureAccountScope>>,
+) {
+  scope.assertActive();
+  const filename = inputFilename.replace(/[^a-z0-9._-]/gi, '-') || 'export.csv';
+  await shareScopedFile(
+    scope,
+    `${FileSystem.cacheDirectory}share-${Crypto.randomUUID()}/`,
+    filename,
+    csv,
+    {
+      available: Sharing.isAvailableAsync,
+      create: (directory) => FileSystem.makeDirectoryAsync(directory, { intermediates: true }),
+      write: (uri, content) => FileSystem.writeAsStringAsync(uri, content),
+      share: (uri) =>
+        Sharing.shareAsync(uri, {
+          mimeType: 'text/csv',
+          UTI: 'public.comma-separated-values-text',
+        }),
+      remove: (directory) => FileSystem.deleteAsync(directory, { idempotent: true }),
+    },
+  );
 }
 
 export type Consignment = {
@@ -519,7 +674,7 @@ export type Consignment = {
   flowVersion?: number;
   contractStatus?: 'awaiting_signature' | 'signed';
   contractRevision?: number;
-  contractTerms?: {version:string;text:string};
+  contractTerms?: { version: string; text: string };
   dueAt?: number;
   items: Item[];
 };
@@ -548,7 +703,7 @@ export type ConsignmentEntry = {
   description?: string;
   series?: string;
   identifier?: string;
-  language?: 'fr' | 'en' | 'ja' | 'zh';
+  language?: BusinessLanguage;
   tcg?: 'pokemon' | 'riftbound' | 'other';
   condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   gradingCompany?: GradingCompany;
@@ -559,21 +714,25 @@ export type ConsignmentEntry = {
   commissionRateBps: number;
 };
 export const listConsignments = () => request<Consignment[]>('/consignments');
-export const listConsignmentBalances = () => request<{
-  balances: ConsignmentBalance[];
-  payments: ConsignmentPayment[];
-}>('/consignments/balances');
-export const createConsignment = (input: {
-  operationId: string;
-  sellerId: string;
-  occurredAt: number;
-  reference: string;
-  notes?: string;
-  flowVersion?: 2;
-  contractTerms?: {version:string;text:string};
-  dueAt?: number;
-  items: ConsignmentEntry[];
-}, context:AttemptContext = {}) => request<{ consignmentId: string; itemIds: string[] }>('/consignments', input,'POST',context);
+export const listConsignmentBalances = () =>
+  request<{
+    balances: ConsignmentBalance[];
+    payments: ConsignmentPayment[];
+  }>('/consignments/balances');
+export const createConsignment = (
+  input: {
+    operationId: string;
+    sellerId: string;
+    occurredAt: number;
+    reference: string;
+    notes?: string;
+    flowVersion?: 2;
+    contractTerms?: { version: string; text: string };
+    dueAt?: number;
+    items: ConsignmentEntry[];
+  },
+  context: AttemptContext = {},
+) => request<{ consignmentId: string; itemIds: string[] }>('/consignments', input, 'POST', context);
 export const recordConsignmentPayment = (input: {
   operationId: string;
   sellerId: string;
@@ -582,9 +741,12 @@ export const recordConsignmentPayment = (input: {
   method: string;
   reference?: string;
 }) => request<{ id: string }>('/consignments/payments', input);
-export const returnConsignmentItem = (itemId: string) => request<{ id: string }>('/consignments/return', {
-  operationId: Crypto.randomUUID(), itemId, occurredAt: Date.now(),
-});
+export const returnConsignmentItem = (itemId: string) =>
+  request<{ id: string }>('/consignments/return', {
+    operationId: Crypto.randomUUID(),
+    itemId,
+    occurredAt: Date.now(),
+  });
 export const updateConsignmentTerms = (input: {
   operationId: string;
   itemId: string;
@@ -594,20 +756,31 @@ export const updateConsignmentTerms = (input: {
 }) => request<{ id: string }>('/consignments/terms', input);
 
 export async function shareConsignmentReceipt(deposit: Consignment, client: Seller | undefined) {
-  const scope=await captureAccountScope();
-  const [signatory, identity] = await Promise.all([request<SignatoryProfile>('/auth/profile'), request<ConsignmentReceiptIdentity & { logo: ReceiptLogo }>('/receipt-identity')]);
+  const scope = await captureAccountScope();
+  const [signatory, identity] = await Promise.all([
+    request<SignatoryProfile>('/auth/profile'),
+    request<ConsignmentReceiptIdentity & { logo: ReceiptLogo }>('/receipt-identity'),
+  ]);
   scope.assertActive();
-  const pdf = createConsignmentReceiptPdf({ ...deposit, client: client ?? { name: deposit.sellerName }, signatory }, identity.logo, identity);
+  const pdf = createConsignmentReceiptPdf(
+    { ...deposit, client: client ?? { name: deposit.sellerName }, signatory },
+    identity.logo,
+    identity,
+  );
   const filename = `depot-${deposit.reference.replace(/[^a-z0-9-]/gi, '-')}.pdf`;
   const directory = `${FileSystem.cacheDirectory}share-${Crypto.randomUUID()}/`;
   const uri = `${directory}${filename}`;
-  const available=await Sharing.isAvailableAsync();scope.assertActive();
-  if(!available)throw new Error('Le partage de PDF est indisponible.');
+  const available = await Sharing.isAvailableAsync();
+  scope.assertActive();
+  if (!available) throw new Error('Le partage de PDF est indisponible.');
   try {
-    await FileSystem.makeDirectoryAsync(directory,{intermediates:true});scope.assertActive();
+    await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    scope.assertActive();
     await FileSystem.writeAsStringAsync(uri, pdf, { encoding: FileSystem.EncodingType.UTF8 });
     scope.assertActive();
     await Sharing.shareAsync(uri, { mimeType: 'application/pdf', dialogTitle: 'Bon de dépôt' });
     scope.assertActive();
-  } finally {await FileSystem.deleteAsync(directory,{idempotent:true}).catch(()=>undefined);}
+  } finally {
+    await FileSystem.deleteAsync(directory, { idempotent: true }).catch(() => undefined);
+  }
 }

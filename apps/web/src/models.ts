@@ -1,5 +1,11 @@
+import type { BusinessLanguage, CatalogueReference } from '../../../packages/domain/src/index';
 import { type SalePayment } from './salePayment';
 export type Item = {
+  revision?: number;
+  productRevision?: number;
+  catalogueReference?: CatalogueReference;
+  catalogueCardId?: string;
+  catalogueSetId?: string;
   quantity?: number;
   publicId?: string;
   labelPrintedAt?: number;
@@ -19,7 +25,7 @@ export type Item = {
   identifier?: string;
   serialNumber?: string;
   catalogueImageUrl?: string;
-  language?: 'fr' | 'en' | 'ja' | 'zh';
+  language?: BusinessLanguage;
   condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   gradingCompany?: string;
   gradingGrade?: string;

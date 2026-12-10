@@ -20,7 +20,27 @@ const product = z.object({
   packSize: qty.optional(),
   series: z.string().max(300).optional(),
   identifier: z.string().max(100).optional(),
-  language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
+  language: z
+    .enum([
+      'fr',
+      'en',
+      'ja',
+      'zh',
+      'zh-Hans',
+      'zh-Hant',
+      'ko',
+      'th',
+      'id',
+      'de',
+      'it',
+      'es',
+      'pt',
+      'es-419',
+      'nl',
+      'ru',
+      'pl',
+    ])
+    .optional(),
   condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
   gradingCompany: z.string().trim().min(1).max(100).optional(),
   gradingGrade: z.string().max(32).optional(),
@@ -29,7 +49,7 @@ const product = z.object({
   taxRateBps: z.number().int().min(0).max(10000),
 });
 const operation = { operationId: z.string().uuid() };
-export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables }>) {
+export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables }>, catalogLinkMutation?: (token: string, args: any) => Promise<unknown>) {
   app.get('/inventory/evidence', async (c) => {
     const client = new ConvexHttpClient(env.CONVEX_URL);
     client.setAuth(c.get('accessToken'));
@@ -40,13 +60,54 @@ export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables 
       }),
     );
   });
+  app.post('/stock/catalog-link', async (c) => {
+    const input = z.object({
+      itemId: z.string().min(1).max(200),
+      expectedRevision: z.number().int().nonnegative(),
+      expectedProductRevision: z.number().int().nonnegative().optional(),
+      action: z.enum(['link', 'unlink']),
+      gameId: z.enum(['pokemon', 'riftbound']).optional(),
+      cardId: z.string().min(1).max(700).optional(),
+      printingId: z.string().min(1).max(700).optional(),
+      catalogueVersion: z.string().min(1).max(1500).optional(),
+      language: z.string().min(1).max(40).optional(),
+    }).strict().refine(value => value.action === 'unlink'
+      ? !value.gameId && !value.cardId && !value.printingId && !value.catalogueVersion && !value.language
+      : Boolean(value.gameId && value.cardId && value.catalogueVersion && value.language)).safeParse(await c.req.json().catch(() => null));
+    if (!input.success) return c.json({error: 'INVALID_CATALOGUE_LINK'}, 400);
+    try {
+      const client = new ConvexHttpClient(env.CONVEX_URL);
+      client.setAuth(c.get('accessToken'));
+      const result = catalogLinkMutation
+        ? await catalogLinkMutation(c.get('accessToken'), input.data)
+        : await client.mutation(makeFunctionReference<'mutation'>('catalogLinks:manualLink'), input.data);
+      return c.json({result});
+    } catch (error) {
+      const message = error instanceof Error ? error.message : '';
+      const code = message.match(/\b(CATALOG_INVALID_QUERY|CATALOG_VERSION_NOT_PUBLISHED|CATALOG_LINK_MISMATCH|CATALOG_PRINTING_MISMATCH|REVISION_CONFLICT|ITEM_UNAVAILABLE|ITEM_NOT_FOUND|PRODUCT_NOT_FOUND)\b/)?.[1];
+      if (code) return c.json({error: code}, code === 'CATALOG_INVALID_QUERY' ? 400 : 409);
+      throw error;
+    }
+  });
   const mutations: [string, string, z.ZodTypeAny][] = [
     [
       '/stock/product',
       'updateProduct',
       z
         .object({
-          expectedProductRevision:z.number().int().nonnegative().optional(),expectedRevision:z.number().int().nonnegative().optional(),variant:z.string().max(100).optional(),serialNumber:z.string().max(100).optional(),privateNotes:z.string().max(3000).optional(),publicAttributes:z.record(z.string().trim().min(1).max(60),z.string().max(500)).refine(v=>Object.keys(v).length<=20).optional(),privateAttributes:z.record(z.string().trim().min(1).max(60),z.string().max(500)).refine(v=>Object.keys(v).length<=20).optional(),
+          expectedProductRevision: z.number().int().nonnegative().optional(),
+          expectedRevision: z.number().int().nonnegative().optional(),
+          variant: z.string().max(100).optional(),
+          serialNumber: z.string().max(100).optional(),
+          privateNotes: z.string().max(3000).optional(),
+          publicAttributes: z
+            .record(z.string().trim().min(1).max(60), z.string().max(500))
+            .refine((v) => Object.keys(v).length <= 20)
+            .optional(),
+          privateAttributes: z
+            .record(z.string().trim().min(1).max(60), z.string().max(500))
+            .refine((v) => Object.keys(v).length <= 20)
+            .optional(),
           tcg: product.shape.tcg,
           itemId: z.string(),
           name: z.string().trim().min(1).max(300),
@@ -129,11 +190,23 @@ export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables 
       );
       return c.json({ result }, 201);
     });
-  app.get('/stock/:id/activity',async c=>{
-    const input=z.object({size:z.coerce.number().int().min(1).max(50).default(25),cursor:z.string().max(10000).optional()}).safeParse(c.req.query());
-    if(!input.success)return c.json({error:'INVALID_ACTIVITY_QUERY'},400);
-    const client=new ConvexHttpClient(env.CONVEX_URL);client.setAuth(c.get('accessToken'));
-    return c.json(await client.query(makeFunctionReference<'query'>('inventory:activity'),{itemId:c.req.param('id'),size:input.data.size,cursor:input.data.cursor??null}));
+  app.get('/stock/:id/activity', async (c) => {
+    const input = z
+      .object({
+        size: z.coerce.number().int().min(1).max(50).default(25),
+        cursor: z.string().max(10000).optional(),
+      })
+      .safeParse(c.req.query());
+    if (!input.success) return c.json({ error: 'INVALID_ACTIVITY_QUERY' }, 400);
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(
+      await client.query(makeFunctionReference<'query'>('inventory:activity'), {
+        itemId: c.req.param('id'),
+        size: input.data.size,
+        cursor: input.data.cursor ?? null,
+      }),
+    );
   });
   app.get('/stock/:id/lots', async (c) => {
     const client = new ConvexHttpClient(env.CONVEX_URL);
@@ -144,25 +217,62 @@ export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables 
       }),
     );
   });
-  for(const [path,fn] of [['/inventory/products','products'],['/stock-openings','openings']] as const) app.get(path,async c=>{
-    const client=new ConvexHttpClient(env.CONVEX_URL);client.setAuth(c.get('accessToken'));
-    return c.json(await client.query(makeFunctionReference<'query'>(`workspaceReads:${fn}`),{paginationOpts:{numItems:25,cursor:c.req.query('cursor')||null}}));
+  for (const [path, fn] of [
+    ['/inventory/products', 'products'],
+    ['/stock-openings', 'openings'],
+  ] as const)
+    app.get(path, async (c) => {
+      const client = new ConvexHttpClient(env.CONVEX_URL);
+      client.setAuth(c.get('accessToken'));
+      return c.json(
+        await client.query(makeFunctionReference<'query'>(`workspaceReads:${fn}`), {
+          paginationOpts: { numItems: 25, cursor: c.req.query('cursor') || null },
+        }),
+      );
+    });
+  app.get('/stock/:id/open-preview', async (c) => {
+    const parsed = z
+      .object({
+        quantity: z.coerce.number().int().min(1).max(100000),
+        packSize: z.coerce.number().int().min(1).max(1000),
+        occurredAt: z.coerce.number().int().nonnegative().optional(),
+      })
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: 'INVALID_INVENTORY' }, 400);
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(
+      await client.query(makeFunctionReference<'query'>('workspaceReads:openPreview'), {
+        itemId: c.req.param('id'),
+        ...parsed.data,
+      }),
+    );
   });
-  app.get('/stock/:id/open-preview',async c=>{
-    const parsed=z.object({quantity:z.coerce.number().int().min(1).max(100000),packSize:z.coerce.number().int().min(1).max(1000),occurredAt:z.coerce.number().int().nonnegative().optional()}).safeParse(c.req.query());
-    if(!parsed.success)return c.json({error:'INVALID_INVENTORY'},400);
-    const client=new ConvexHttpClient(env.CONVEX_URL);client.setAuth(c.get('accessToken'));
-    return c.json(await client.query(makeFunctionReference<'query'>('workspaceReads:openPreview'),{itemId:c.req.param('id'),...parsed.data}));
-  });
-  app.get('/documents',async c=>{
-    const parsed=z.object({kind:z.enum(['all','receipt','consignment','ticket']).default('all'),cursor:z.string().max(10000).optional(),search:z.string().max(200).optional(),status:z.enum(['all','archived','signed','prepared']).optional(),from:z.coerce.number().int().nonnegative().optional(),to:z.coerce.number().int().nonnegative().optional()}).safeParse(c.req.query());
-    if(!parsed.success)return c.json({error:'INVALID_QUERY'},400);
-    const client=new ConvexHttpClient(env.CONVEX_URL);client.setAuth(c.get('accessToken'));
-    return c.json(await skipEmptyDocumentPages(
-      cursor => client.query(makeFunctionReference<'query'>('workspaceReads:documents'), { ...parsed.data, cursor }) as Promise<DocumentPage>,
-      parsed.data.cursor,
-      c.req.raw.signal,
-    ));
+  app.get('/documents', async (c) => {
+    const parsed = z
+      .object({
+        kind: z.enum(['all', 'receipt', 'consignment', 'ticket']).default('all'),
+        cursor: z.string().max(10000).optional(),
+        search: z.string().max(200).optional(),
+        status: z.enum(['all', 'archived', 'signed', 'prepared']).optional(),
+        from: z.coerce.number().int().nonnegative().optional(),
+        to: z.coerce.number().int().nonnegative().optional(),
+      })
+      .safeParse(c.req.query());
+    if (!parsed.success) return c.json({ error: 'INVALID_QUERY' }, 400);
+    const client = new ConvexHttpClient(env.CONVEX_URL);
+    client.setAuth(c.get('accessToken'));
+    return c.json(
+      await skipEmptyDocumentPages(
+        (cursor) =>
+          client.query(makeFunctionReference<'query'>('workspaceReads:documents'), {
+            ...parsed.data,
+            cursor,
+          }) as Promise<DocumentPage>,
+        parsed.data.cursor,
+        c.req.raw.signal,
+      ),
+    );
   });
   app.get('/supplier-receipts', async (c) => {
     const client = new ConvexHttpClient(env.CONVEX_URL);

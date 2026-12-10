@@ -21,7 +21,7 @@ export function PublicLayout() {
     window.scrollTo(0, 0);
   }, [location.pathname]);
   return (
-    <div className={`public-shell${authPage ? ' public-auth-shell' : ''}`}>
+    <div className={`public-shell${authPage ? ' public-auth-shell' : ''}${['/sets', '/collections'].includes(location.pathname) ? ' catalog-public-shell' : ''}`}>
       <a className="skip-link" href="#public-main">
         Aller au contenu
       </a>
@@ -35,7 +35,8 @@ export function PublicLayout() {
         ) : (
           <>
             <nav aria-label="Site public">
-              <NavLink to="/convention">Catalogue</NavLink>
+              <NavLink to="/convention">Boutique</NavLink>
+              <NavLink to="/sets">Extensions</NavLink>
               <NavLink to="/rachat">Faire estimer</NavLink>
               <NavLink to="/depot-vente">Déposer des cartes</NavLink>
               <NavLink to="/boutique">La boutique</NavLink>

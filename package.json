@@ -14,7 +14,9 @@
     "dev:convex": "pnpm --filter @tcg-marge/backend dev",
     "test": "node --import ./apps/api/node_modules/tsx/dist/loader.mjs --test packages/domain/tests/*.test.ts packages/realtime/tests/*.test.ts apps/api/tests/*.test.ts convex/tests/*.test.ts convex/rebuild/tests/*.test.ts apps/mobile/tests/*.test.ts apps/web/tests/*.test.ts",
     "build": "pnpm --filter @tcg-marge/api build && pnpm --filter @tcg-marge/web build",
-    "data:reimport": "node --import ./apps/api/node_modules/tsx/dist/loader.mjs apps/api/scripts/migration/import-convex.ts"
+    "data:reimport": "node --import ./apps/api/node_modules/tsx/dist/loader.mjs apps/api/scripts/migration/import-convex.ts",
+    "catalog:init": "node --max-old-space-size=8192 --import ./apps/api/node_modules/tsx/dist/loader.mjs apps/api/scripts/catalog/init.ts",
+    "catalog:init:native": "node --max-old-space-size=8192 --import ./apps/api/node_modules/tsx/dist/loader.mjs apps/api/scripts/catalog/init.ts --native"
   },
   "devDependencies": {
     "@biomejs/biome": "2.6.8",

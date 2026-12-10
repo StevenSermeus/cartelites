@@ -7,11 +7,19 @@ const empty = (): PurchaseDraft[] => [];
 type CardsUi = {
   query: string;
   tcg: 'pokemon' | 'riftbound' | 'other';
-  language: 'fr' | 'en' | 'ja' | 'zh';
+  language: string;
   page: number;
+  cursors: (string | undefined)[];
   editing: string;
 };
-const emptyCardsUi: CardsUi = { query: '', tcg: 'pokemon', language: 'fr', page: 1, editing: '' };
+const emptyCardsUi: CardsUi = {
+  query: '',
+  tcg: 'pokemon',
+  language: 'fr',
+  page: 1,
+  cursors: [undefined],
+  editing: '',
+};
 type Value = ReturnType<typeof useLocalPurchaseDrafts> & {
   cardsUi: CardsUi;
   updateCardsUi: (update: Partial<CardsUi> | ((previous: CardsUi) => Partial<CardsUi>)) => void;

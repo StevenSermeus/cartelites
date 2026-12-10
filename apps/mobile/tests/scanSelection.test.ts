@@ -21,7 +21,7 @@ const card = (language: string): CatalogueCard => ({
     catalogueVersion: '2026',
   },
 });
-test('both Chinese scripts retain distinct identity while mapping to legacy zh', () => {
+test('both Chinese scripts retain distinct identity in new stock language', () => {
   for (const language of ['zh-Hans', 'zh-Hant']) {
     const selected = confirmedSelection(
       photo,
@@ -29,12 +29,12 @@ test('both Chinese scripts retain distinct identity while mapping to legacy zh',
       language,
       defaultRecognitionLanguages,
     );
-    assert.equal(selected.recognition?.language, 'zh');
+    assert.equal(selected.recognition?.language, language);
     assert.equal(selected.recognition?.card.reference.printedLanguage, language);
   }
 });
 test('confirmation rejects unsupported, unknown, disabled and conflicting language evidence', () => {
-  assert.throws(() => confirmedSelection(photo, card('ko'), 'ko', ['ko']), /non prise en charge/);
+  assert.equal(confirmedSelection(photo, card('ko'), 'ko', ['ko']).recognition.language, 'ko');
   assert.throws(() => confirmedSelection(photo, card('fr'), undefined, ['fr']), /non déterminée/);
   assert.throws(() => confirmedSelection(photo, card('fr'), 'fr', ['en']), /désactivée/);
   assert.throws(() => confirmedSelection(photo, card('en'), 'fr', ['fr', 'en']), /correspond pas/);
@@ -106,8 +106,8 @@ test('unknown language requires explicit confirmation matching the selected refe
     () => confirmedSelection(photo, card('fr'), 'en', ['en', 'fr'], undefined, 'fr'),
     /correspond pas/,
   );
-  assert.throws(
-    () => confirmedSelection(photo, card('ko'), undefined, ['ko'], undefined, 'ko'),
-    /non prise en charge/,
+  assert.equal(
+    confirmedSelection(photo, card('ko'), undefined, ['ko'], undefined, 'ko').recognition.language,
+    'ko',
   );
 });

@@ -1,3 +1,4 @@
+import { CardCatalogPage } from '../features/card-catalog/CardCatalogPage';
 import { DepositsPage } from '../pages/DepositsPage';
 import { CataloguePage } from '../pages/CataloguePage';
 import BuybackPage, { ShopPage } from '../features/public/BuybackPage';
@@ -64,6 +65,8 @@ export function AppRoutes() {
       </Route>
       <Route element={<PublicLayout />}>
         <Route path="/boutique" element={<ShopPage />} />
+        <Route path="/collections" element={<CardCatalogPage />} />
+        <Route path="/sets" element={<CardCatalogPage />} />
         <Route path="/convention" element={<CataloguePage />} />
         <Route path="/convention/:id" element={<CataloguePage />} />
         <Route path="/rachat" element={<BuybackPage />} />

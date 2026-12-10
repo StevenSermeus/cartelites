@@ -1,0 +1,9 @@
+{
+  "manifest_version": 3,
+  "name": "Cartelite visited offers",
+  "version": "1.0.0",
+  "description": "Capture offers visible on the Cardmarket product page you are visiting.",
+  "permissions": ["activeTab", "scripting", "storage"],
+  "optional_host_permissions": ["https://*/*", "http://localhost/*", "http://127.0.0.1/*"],
+  "action": { "default_popup": "popup.html" }
+}

@@ -1,13 +1,21 @@
+import { CatalogBrowse } from '../shared/CatalogBrowse';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { usePhotoScanner } from '../scanner/ScannerProvider';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
-import { catalogueImageSources } from '../../../../../packages/domain/src/catalogueImages';
+import {
+  catalogImage,
+  catalogSelection,
+  catalogImageLabel,
+  catalogMessage,
+  catalogLanguageName,
+  type CatalogGame,
+} from '../../../../../packages/domain/src/localCatalog';
+import type { CatalogueReference } from '../../../../../packages/domain/src/cardCatalogue';
+import { catalog } from '../../data/catalogClient';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
 import { ScrollView, Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { Button } from 'heroui-native/button';
-import { searchTcgdex } from '../../../../../packages/domain/src/tcgdexSearch';
-import { searchRiftbound } from '../../../../../packages/domain/src/riftbound';
 import type { PurchaseDraft } from '../../data/apiRepository';
 import { emptyDraft } from '../../data/newPurchaseDraft';
 import { usePurchaseDraft } from './PurchaseDraftProvider';
@@ -26,13 +34,36 @@ type Result = {
   series: string;
   image?: string;
   setId?: string;
+  reference?: CatalogueReference;
+  imageLabel?: string;
+  language?: string;
 };
 export function PurchaseCards() {
   const drafts = usePurchaseDraft(),
     open = useOpenPage(),
     colors = usePalette(),
     [retry, setRetry] = useState(0);
-  const { query, tcg, language, page, editing } = drafts.cardsUi;
+  const { query, tcg, language, page, editing, cursors } = drafts.cardsUi;
+  const [browsing, setBrowsing] = useState(false);
+  const [games, setGames] = useState<CatalogGame[]>([]);
+  const setCursors = (
+    next: (string | undefined)[] | ((previous: (string | undefined)[]) => (string | undefined)[]),
+  ) =>
+    drafts.updateCardsUi((previous) => ({
+      cursors: typeof next === 'function' ? next(previous.cursors) : next,
+    }));
+  useEffect(() => {
+    let active = true;
+    void catalog
+      .games()
+      .then((data) => {
+        if (active) setGames(data.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const openScanner = usePhotoScanner('purchase', drafts.active.id, (selection) => {
     const { recognition } = selection;
     if (!drafts.ready) return false;
@@ -79,6 +110,7 @@ export function PurchaseCards() {
       rows: Result[];
       more: boolean;
       error?: string;
+      message?: string;
       busy: boolean;
     }>({ key: '', rows: [], more: false, busy: false });
   useEffect(() => {
@@ -91,39 +123,34 @@ export function PurchaseCards() {
     const timer = setTimeout(() => {
       void (async () => {
         try {
-          if (tcg === 'pokemon') {
-            const result = await searchTcgdex({ query, language, page });
-            if (active)
-              setState({
-                key,
-                rows: result.cards.map((card) => ({
-                  id: card.id,
-                  name: card.name,
-                  number: card.printedNumber,
-                  series: card.setName,
-                  setId: card.setId,
-                  image: catalogueImageSources(card.image)[0],
-                })),
-                more: result.hasMore,
-                busy: false,
-              });
-          } else {
-            const result = (await searchRiftbound(query)).filter(
-              (card) => card.language === language,
-            );
-            if (active)
-              setState({
-                key,
-                rows: result.slice((page - 1) * 24, page * 24).map((card) => ({
-                  id: card.id,
-                  name: card.name,
-                  number: card.localId,
-                  series: card.setName ?? '',
-                  image: card.image,
-                })),
-                more: result.length > page * 24,
-                busy: false,
-              });
+          const result = await catalog.search({
+            gameId: tcg,
+            query,
+            language,
+            cursor: cursors[page - 1],
+            size: 24,
+          });
+          if (active) {
+            setState({
+              key,
+              rows: result.items.map((card) => ({
+                id: card.id,
+                name: card.name,
+                number: card.number ?? '',
+                series: card.setName ?? '',
+                setId: card.setId,
+                image: catalogImage(card),
+                imageLabel: catalogImageLabel(card),
+                ...catalogSelection(card, result.version),
+              })),
+              more: !!result.nextCursor,
+              busy: false,
+              message: catalogMessage(result.status),
+            });
+            setCursors((previous) => [
+              ...previous.slice(0, page),
+              ...(result.nextCursor ? [result.nextCursor] : []),
+            ]);
           }
         } catch (reason) {
           if (active)
@@ -149,12 +176,11 @@ export function PurchaseCards() {
       key: Crypto.randomUUID(),
       included: true,
       tcg,
-      language,
+      language: (card?.language ?? language) as PurchaseDraft['language'],
       name: card?.name ?? query,
       series: card?.series ?? '',
       identifier: card?.number ?? '',
-      catalogueCardId: card?.id,
-      catalogueSetId: card?.setId,
+      catalogueReference: card?.reference,
       catalogueImageUrl: card?.image ?? '',
     };
     drafts.setRows((rows) => [...rows, row]);
@@ -181,6 +207,7 @@ export function PurchaseCards() {
           onChangeText={(value) => {
             setQuery(value);
             setPage(1);
+            setCursors([undefined]);
           }}
         />
       }
@@ -224,6 +251,7 @@ export function PurchaseCards() {
             onChange={(value) => {
               setTcg(value as typeof tcg);
               setPage(1);
+              setCursors([undefined]);
             }}
           />
         </View>
@@ -231,15 +259,13 @@ export function PurchaseCards() {
           <SelectionField
             label="Langue"
             value={language}
-            options={[
-              { value: 'fr', label: 'Français' },
-              { value: 'en', label: 'Anglais' },
-              { value: 'ja', label: 'Japonais' },
-              { value: 'zh', label: 'Chinois' },
-            ]}
+            options={Array.from(
+              new Set([language, ...(games.find((item) => item.id === tcg)?.languages ?? [])]),
+            ).map((value) => ({ value, label: catalogLanguageName(value) }))}
             onChange={(value) => {
               setLanguage(value as typeof language);
               setPage(1);
+              setCursors([undefined]);
             }}
           />
         </View>
@@ -247,22 +273,50 @@ export function PurchaseCards() {
       <Button variant="secondary" onPress={() => add()}>
         <Button.Label>Ajouter manuellement</Button.Label>
       </Button>
+      {tcg !== 'other' && (
+        <Button variant="secondary" onPress={() => setBrowsing((value) => !value)}>
+          <Button.Label>
+            {browsing ? 'Fermer les collections' : 'Explorer les collections'}
+          </Button.Label>
+        </Button>
+      )}
+      {browsing && tcg !== 'other' && (
+        <CatalogBrowse
+          key={`${tcg}:${language}`}
+          gameId={tcg}
+          language={language}
+          onSelect={(card, version) =>
+            add({
+              id: card.id,
+              name: card.name,
+              number: card.number ?? '',
+              series: card.setName ?? '',
+              image: catalogImage(card),
+              imageLabel: catalogImageLabel(card),
+              ...catalogSelection(card, version),
+            })
+          }
+        />
+      )}
       <LoadState
         loading={state.busy}
         error={state.error}
         retry={() => setRetry((value) => value + 1)}
       />
+      {state.key === key && !!state.message && (
+        <Text style={{ color: colors.foreground }}>{state.message}</Text>
+      )}
       {results.map((card) => (
         <RecordCard
           key={card.id}
           leading={<CatalogueThumbnail image={card.image} name={card.name} />}
           title={card.name}
-          description={`${card.series} · ${card.number}`}
+          description={[card.series, card.number, card.imageLabel].filter(Boolean).join(' · ')}
           value="Ajouter"
           onPress={() => add(card)}
         />
       ))}
-      {results.length > 0 && (
+      {(results.length > 0 || state.more || page > 1) && (
         <View style={{ flexDirection: 'row', gap: 8 }}>
           <Button
             variant="secondary"

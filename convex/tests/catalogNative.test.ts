@@ -1,0 +1,76 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { convexTest } from 'convex-test';
+import { makeFunctionReference } from 'convex/server';
+import legacySchema from '../functions/schema';
+import canonicalSchema from '../rebuild/functions/schema';
+import { catalogBatchDigest, catalogPlanDigest, canonicalCatalogRecord, emptyCatalogDigest } from '../shared/catalogDigest';
+import { catalogEntityTables, catalogKinds } from '../shared/catalogSchema';
+import { catalogSearchTerms } from '../shared/catalog';
+const m = (name: string) => makeFunctionReference<'mutation'>('catalog:' + name);
+const q = (name: string) => makeFunctionReference<'query'>('catalog:' + name);
+const rows: any[] = [
+  {kind:'game',id:'pokemon',gameId:'pokemon',name:'Pokémon'},
+  {kind:'set',id:'set',gameId:'pokemon',language:'ja',name:'Fixture'},
+  ...Array.from({length:70}, (_,i)=>({kind:'card',id:'c'+String(i).padStart(3,'0'),gameId:'pokemon',language:'ja',setId:'set',name:'ピカチュウ '+i,number:String(i+1)})),
+];
+const names = [...catalogKinds.map(k=>catalogEntityTables[k]),'catalogSearchTerms'];
+function fixture(records=rows){
+  const data: Record<string,any[]> = Object.fromEntries(names.map(name=>[name,[]]));
+  for(const record of records){
+    data[catalogEntityTables[record.kind as keyof typeof catalogEntityTables]].push({...record,sourceId:'pokemon',digest:canonicalCatalogRecord(record)});
+    if(record.kind==='card')for(const term of catalogSearchTerms(record))data.catalogSearchTerms.push({cardId:record.id,term,language:record.language,setId:record.setId});
+  }
+  for(const name of names)data[name].sort((a,b)=>{for(const key of name==='catalogSearchTerms'?['cardId','term','language','setId']:['id']){const c=Buffer.compare(Buffer.from(a[key]),Buffer.from(b[key]));if(c)return c;}return 0;});
+  const tables=names.map(table=>({table,count:data[table].length,digest:data[table].reduce((d,row)=>catalogBatchDigest(d,[row]),emptyCatalogDigest)}));
+  return {data,args:{sourceId:'pokemon',gameId:'pokemon',version:'native-fixture',checksum:catalogPlanDigest(records),expectedRecords:records.length,expectedBatches:Math.ceil(records.length/8),attribution:'Fixture',languages:['ja'],tables}};
+}
+async function insert(t:any,id:string,data:Record<string,any[]>){await t.run(async(ctx:any)=>{for(const [table,rows]of Object.entries(data))for(const row of rows)await ctx.db.insert(table,{...row,generation:id});});}
+async function audit(t:any,id:string){for(let i=0;i<100;i++)if((await t.mutation(m('nativeAudit'),{importId:id})).complete)return;throw Error('audit not complete');}
+async function validate(t:any,id:string){for(let i=0;i<100;i++)if((await t.mutation(m('validate'),{importId:id})).complete)return;throw Error('validation not complete');}
+for(const [label,schema,path]of [['legacy',legacySchema,'../functions'],['canonical',canonicalSchema,'../rebuild/functions']]as const){
+ const modules={'./functions/catalog.ts':()=>import(path+'/catalog'),'./functions/_generated/server.js':()=>import(path+'/_generated/server.js')};
+ test(`${label} native import audits bounded pages, resumes, validates and publishes`,async()=>{
+  const t=convexTest(schema,modules), f=fixture(), {importId}=await t.mutation(m('nativeBegin'),f.args);
+  assert.equal((await t.mutation(m('nativeBegin'),f.args)).importId,importId);
+  await assert.rejects(t.mutation(m('validate'),{importId}),/AUDIT_REQUIRED/);
+  await assert.rejects(t.mutation(m('batch'),{importId,batchKey:'0',records:[rows[0]]}),/NATIVE_BATCH_FORBIDDEN/);
+  await insert(t,importId,f.data);
+  for(let i=0;i<4;i++)await t.mutation(m('nativeAudit'),{importId});
+  assert.equal((await t.query(q('status'),{importId})).nativeCount,64);
+  await audit(t,importId); await audit(t,importId);
+  await validate(t,importId);await t.mutation(m('publish'),{importId});
+  assert.equal((await t.query(q('status'),{importId})).currentlyPublished,true);
+  const set=await t.run((ctx:any)=>ctx.db.query('catalogSets').first());assert.equal(set.checklistCount,70);
+  await assert.rejects(t.mutation(m('nativeBegin'),{...f.args,version:'new'}),/INITIAL_IMPORT_ONLY/);
+ });
+ test(`${label} native incomplete append and malformed content cannot publish`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await insert(t,importId,{catalogGames:f.data.catalogGames});
+  await assert.rejects(audit(t,importId),/CONTENT_MISMATCH/);
+  await assert.rejects(t.mutation(m('publish'),{importId}),/NOT_VALIDATED/);
+  // Completing a known partial fixture resumes the audit; CLI never automatically re-appends uncertain files.
+  const rest={...f.data};delete rest.catalogGames;await insert(t,importId,rest);await audit(t,importId);
+  await validate(t,importId);await t.mutation(m('publish'),{importId});
+ });
+ test(`${label} native duplicate entity IDs fail across audit page boundaries`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  f.data.catalogCards.splice(64,0,f.data.catalogCards[63]);await insert(t,importId,f.data);
+  await assert.rejects(audit(t,importId),/NATIVE_DUPLICATE/);
+ });
+ test(`${label} native modified entity and missing search postings fail integrity`,async()=>{
+  for(const mode of ['changed','missing-search']){
+   const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+   if(mode==='changed')f.data.catalogCards[0].name='Changed';else f.data.catalogSearchTerms.pop();
+   await insert(t,importId,f.data);await assert.rejects(audit(t,importId),/INVALID_RECORD|CONTENT_MISMATCH/);
+  }
+ });
+ test(`${label} native manifest mismatch and dangling references fail closed`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await assert.rejects(t.mutation(m('nativeBegin'),{...f.args,tables:f.args.tables.map((x,i)=>i===0?{...x,digest:'f'.repeat(64)}:x)}),/VERSION_CONFLICT/);
+  const badRows=rows.map(r=>r.kind==='card'?{...r,setId:'missing'}:r),bad=fixture(badRows);
+  const next=await t.mutation(m('nativeBegin'),{...bad.args,version:'bad-references'});await insert(t,next.importId,bad.data);await audit(t,next.importId);
+  await assert.rejects(validate(t,next.importId),/DANGLING_REFERENCE/);
+  assert.equal((await t.query(q('status'),{importId})).currentlyPublished,false);
+ });
+}

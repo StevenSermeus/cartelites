@@ -201,10 +201,11 @@ function PrivacyNotice() {
       </p>
       <p>{information(legal.processors)}</p>
       <p>
-        Les recherches de cartes sollicitent TCGdex. Certaines images et certains logos sont chargés
-        depuis des serveurs tiers (notamment TCGdex, Shopify, Collect Aura, PCA et CCC). Lors de ces
-        chargements, ces serveurs reçoivent notamment l’adresse IP et des informations de requête du
-        navigateur.
+        Les recherches de cartes interrogent le catalogue publié de cette boutique. Certaines images
+        et certains logos sont chargés depuis des serveurs tiers (notamment CardCorpus, Shopify,
+        Collect Aura, PCA et CCC, ainsi que TCGdex pour les anciens visuels enregistrés). Lors de
+        ces chargements, ces serveurs reçoivent notamment l’adresse IP et des informations de
+        requête du navigateur.
       </p>
       <h2 id="transferts">Transferts internationaux</h2>
       <p>{information(legal.transfers)}</p>

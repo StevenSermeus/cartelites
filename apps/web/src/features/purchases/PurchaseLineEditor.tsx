@@ -1,3 +1,7 @@
+import {
+  catalogLanguageName,
+  manualCatalogLanguages,
+} from '../../../../../packages/domain/src/localCatalog';
 import { GradeSelect } from '../../components/forms/GradeSelect';
 import { useRef, useState } from 'react';
 import { optimizeUploadImage } from '../../optimizeImage';
@@ -144,6 +148,26 @@ export function PurchaseLineEditor({
           </Button>
         </div>
       )}
+      {row.catalogueReference && (
+        <p>
+          Catalogue · {catalogLanguageName(row.catalogueReference.printedLanguage)}{' '}
+          <Button
+            type="button"
+            variant="ghost"
+            onClick={() =>
+              onChange({
+                ...row,
+                catalogueReference: undefined,
+                catalogueCardId: undefined,
+                catalogueSetId: undefined,
+                catalogueImageUrl: undefined,
+              })
+            }
+          >
+            Détacher du catalogue
+          </Button>
+        </p>
+      )}
       <details>
         <summary>Numéro, langue et gradation</summary>
         <div className="form-grid">
@@ -158,13 +182,14 @@ export function PurchaseLineEditor({
             Langue
             <select
               value={row.language}
+              disabled={!!row.catalogueReference}
               onChange={(event) =>
                 onChange({ ...row, language: event.target.value as PurchaseEntry['language'] })
               }
             >
-              {['fr', 'en', 'ja', 'zh'].map((language) => (
+              {manualCatalogLanguages.map((language) => (
                 <option key={language} value={language}>
-                  {language.toUpperCase()}
+                  {catalogLanguageName(language)}
                 </option>
               ))}
             </select>

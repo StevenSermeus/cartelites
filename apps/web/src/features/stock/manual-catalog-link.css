@@ -1,0 +1,49 @@
+.manual-catalog-result {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  min-width: 0;
+  height: auto;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.manual-catalog-result > .item-thumbnail {
+  width: 100%;
+  height: 170px;
+  min-height: 170px;
+  flex: none;
+  aspect-ratio: auto;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+}
+.manual-catalog-result > .item-thumbnail > img,
+.manual-catalog-preview > .item-thumbnail > img {
+  display: block;
+  width: 100%;
+  min-height: 0;
+  min-width: 0;
+  object-fit: contain;
+}
+.manual-catalog-result > .item-thumbnail > img {
+  height: 170px;
+  max-height: 170px;
+}
+.manual-catalog-preview > .item-thumbnail > img {
+  height: 220px;
+  max-height: 220px;
+}
+.manual-catalog-preview > .item-thumbnail {
+  width: 160px;
+  height: 220px;
+  min-height: 0;
+  min-width: 0;
+  grid-template-rows: minmax(0, 1fr);
+  overflow: hidden;
+  aspect-ratio: auto;
+}
+.manual-catalog-attribution {
+  font-size: 0.75rem;
+  color: var(--muted-foreground);
+  overflow-wrap: anywhere;
+}

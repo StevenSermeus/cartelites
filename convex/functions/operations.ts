@@ -1,9 +1,15 @@
-import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
+import { assertCatalogLink } from '../shared/catalogLinks';
+import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
-import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
-export {salePaymentHistory} from './paymentHistory';
-import {mutation} from './itemActivity';
-import {shopDay} from './shopCalendar';
+import {
+  itemTcg,
+  matchesSeries,
+  seriesOptions,
+  type SeriesItem,
+} from '../../packages/domain/src/seriesFilter';
+export { salePaymentHistory } from './paymentHistory';
+import { mutation } from './itemActivity';
+import { shopDay } from './shopCalendar';
 import { consume, restore, integer } from './stockLedger';
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
@@ -115,9 +121,30 @@ export const createPurchase = mutation({
         identifier: v.optional(v.string()),
         serialNumber: v.optional(v.string()),
         catalogueImageUrl: v.optional(v.string()),
-        catalogueReference:v.optional(catalogueReference),
-        catalogueCardId:v.optional(v.string()),catalogueSetId:v.optional(v.string()),
-        language: v.optional(v.union(v.literal('fr'), v.literal('en'), v.literal('ja'), v.literal('zh'))),
+        catalogueReference: v.optional(catalogueReference),
+        catalogueCardId: v.optional(v.string()),
+        catalogueSetId: v.optional(v.string()),
+        language: v.optional(
+          v.union(
+            v.literal('fr'),
+            v.literal('en'),
+            v.literal('ja'),
+            v.literal('zh'),
+            v.literal('zh-Hans'),
+            v.literal('zh-Hant'),
+            v.literal('ko'),
+            v.literal('th'),
+            v.literal('id'),
+            v.literal('de'),
+            v.literal('it'),
+            v.literal('es'),
+            v.literal('pt'),
+            v.literal('es-419'),
+            v.literal('nl'),
+            v.literal('ru'),
+            v.literal('pl'),
+          ),
+        ),
         condition: v.optional(
           v.union(
             v.literal('M'),
@@ -129,9 +156,7 @@ export const createPurchase = mutation({
             v.literal('PO'),
           ),
         ),
-        gradingCompany: v.optional(
-          v.string(),
-        ),
+        gradingCompany: v.optional(v.string()),
         gradingGrade: v.optional(v.string()),
         gradingCertificate: v.optional(v.string()),
         gradingNotes: v.optional(v.string()),
@@ -191,8 +216,12 @@ export const createPurchase = mutation({
       new Set(args.items.map((i) => i.operationId)).size !== args.items.length
     )
       throw new Error('INVALID_ITEM');
-    if ([args.buyerNote, args.sellerNote].some(note => (note?.length ?? 0) > 2000)) throw new Error('INVALID_PURCHASE_NOTE');
-    for (const item of args.items) productCatalogue(item);
+    if ([args.buyerNote, args.sellerNote].some((note) => (note?.length ?? 0) > 2000))
+      throw new Error('INVALID_PURCHASE_NOTE');
+    for (const item of args.items) {
+      productCatalogue(item);
+      await assertCatalogLink(ctx, item);
+    }
     const purchaseId = await ctx.db.insert('purchases', {
       buyerNote: args.buyerNote?.trim() || undefined,
       sellerNote: args.sellerNote?.trim() || undefined,
@@ -271,9 +300,7 @@ export const updatePurchaseDate = mutation({
         .query('sales')
         .withIndex('by_item_status', (q) => q.eq('itemId', item._id).eq('status', 'active'))
         .collect();
-      if (
-        activeSales.some((sale) => shopDay(sale.occurredAt) < nextDay)
-      )
+      if (activeSales.some((sale) => shopDay(sale.occurredAt) < nextDay))
         throw new Error('PURCHASE_DATE_AFTER_SALE');
     }
     await ctx.db.patch(args.purchaseId, { occurredAt: args.occurredAt });
@@ -320,7 +347,8 @@ async function createSaleTransaction(ctx: MutationCtx, args: SaleInput) {
   const item = await ctx.db.get(args.itemId);
   if (!item) throw new Error('ITEM_NOT_FOUND');
   integer(args.quantity ?? 1, 1, 100000);
-  if (item.origin !== 'supplier' && (args.quantity ?? 1) !== 1) throw new Error('INVALID_INVENTORY');
+  if (item.origin !== 'supplier' && (args.quantity ?? 1) !== 1)
+    throw new Error('INVALID_INVENTORY');
   if (!Number.isSafeInteger(args.salePriceCents) || args.salePriceCents < 0)
     throw new Error('INVALID_PRICE');
   if (
@@ -341,9 +369,11 @@ async function createSaleTransaction(ctx: MutationCtx, args: SaleInput) {
   if (item.origin === 'consignment') {
     if (!consignment || item.commissionRateBps === undefined || item.agreedPriceCents === undefined)
       throw new Error('CONSIGNMENT_ITEM_NOT_FOUND');
-    if (consignment.flowVersion === 2 && consignment.contractStatus !== 'signed') throw new Error('CONTRACT_SIGNATURE_REQUIRED');
+    if (consignment.flowVersion === 2 && consignment.contractStatus !== 'signed')
+      throw new Error('CONTRACT_SIGNATURE_REQUIRED');
     if (args.salePriceCents < item.agreedPriceCents) throw new Error('PRICE_BELOW_AGREEMENT');
-  } else if (item.origin !== 'supplier' && purchase?.status !== 'active') throw new Error('ITEM_UNAVAILABLE');
+  } else if (item.origin !== 'supplier' && purchase?.status !== 'active')
+    throw new Error('ITEM_UNAVAILABLE');
   if (item.status !== 'available') {
     const conflictId = await ctx.db.insert('saleConflicts', {
       ownerId,
@@ -358,10 +388,19 @@ async function createSaleTransaction(ctx: MutationCtx, args: SaleInput) {
     });
     return { conflict: true as const, id: conflictId };
   }
-  const allocations = item.origin === 'supplier' ? await consume(ctx, item, args.quantity ?? 1, args.occurredAt) : undefined;
-  const costCents = allocations ? allocations.reduce((s,a)=>s+a.costCents,0) : item.purchasePriceCents;
+  const allocations =
+    item.origin === 'supplier'
+      ? await consume(ctx, item, args.quantity ?? 1, args.occurredAt)
+      : undefined;
+  const costCents = allocations
+    ? allocations.reduce((s, a) => s + a.costCents, 0)
+    : item.purchasePriceCents;
   const saleId = await ctx.db.insert('sales', {
-    allocations, costCents, itemName: item.name, taxRateBps: item.taxRateBps, vatRegime: item.vatRegime,
+    allocations,
+    costCents,
+    itemName: item.name,
+    taxRateBps: item.taxRateBps,
+    vatRegime: item.vatRegime,
     ...args,
     operationDigest,
     ownerId,
@@ -401,7 +440,13 @@ export const createSales = mutation({
     payment: v.optional(salePaymentValidator),
     operationId: v.string(),
     occurredAt: v.number(),
-    items: v.array(v.object({ itemId: v.id('items'), salePriceCents: v.number(), quantity: v.optional(v.number()) })),
+    items: v.array(
+      v.object({
+        itemId: v.id('items'),
+        salePriceCents: v.number(),
+        quantity: v.optional(v.number()),
+      }),
+    ),
   },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx);
@@ -417,7 +462,8 @@ export const createSales = mutation({
     if (prior) return { ids: prior.saleIds };
     if (
       !args.operationId ||
-      !args.items.length || args.items.length > 100 ||
+      !args.items.length ||
+      args.items.length > 100 ||
       new Set(args.items.map((item) => item.itemId)).size !== args.items.length
     )
       throw new Error('INVALID_SALE_BATCH');
@@ -515,7 +561,7 @@ export const updateAskingPrice = mutation({
     if (!item || item.status !== 'available') throw new Error('ITEM_NOT_FOUND');
     if (item.origin === 'consignment' && askingPriceCents < (item.agreedPriceCents ?? 0))
       throw new Error('PRICE_BELOW_AGREEMENT');
-    await ctx.db.patch(itemId, { askingPriceCents,revision:(item.revision??0)+1 });
+    await ctx.db.patch(itemId, { askingPriceCents, revision: (item.revision ?? 0) + 1 });
     return itemId;
   },
 });
@@ -524,20 +570,34 @@ export const cancelSale = mutation({
   args: { operationId: v.string(), saleId: v.id('sales') },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx);
-    if (!args.operationId.trim() || args.operationId.length > 200) throw new Error('INVALID_OPERATION_KEY');
+    if (!args.operationId.trim() || args.operationId.length > 200)
+      throw new Error('INVALID_OPERATION_KEY');
     const operationDigest = digest(args);
-    const prior = replay(await ctx.db.query('saleCancellations')
-      .withIndex('by_owner_operation', q => q.eq('ownerId', ownerId).eq('operationId', args.operationId)).unique(), operationDigest);
+    const prior = replay(
+      await ctx.db
+        .query('saleCancellations')
+        .withIndex('by_owner_operation', (q) =>
+          q.eq('ownerId', ownerId).eq('operationId', args.operationId),
+        )
+        .unique(),
+      operationDigest,
+    );
     if (prior) return prior.saleId;
     // Preserve keys recorded by the earlier schema. Promote them lazily without altering their acknowledgement.
-    const historical = await ctx.db.query('sales')
-      .withIndex('by_owner_cancel_operation', q => q.eq('ownerId', ownerId).eq('cancelOperationId', args.operationId)).unique();
-    if (historical && historical.cancelDigest !== operationDigest) throw new Error('IDEMPOTENCY_KEY_REUSED');
-    const sale = historical ?? await ctx.db.get(args.saleId);
+    const historical = await ctx.db
+      .query('sales')
+      .withIndex('by_owner_cancel_operation', (q) =>
+        q.eq('ownerId', ownerId).eq('cancelOperationId', args.operationId),
+      )
+      .unique();
+    if (historical && historical.cancelDigest !== operationDigest)
+      throw new Error('IDEMPOTENCY_KEY_REUSED');
+    const sale = historical ?? (await ctx.db.get(args.saleId));
     if (!sale) throw new Error('SALE_NOT_FOUND');
     if (!historical && sale.status !== 'cancelled') {
       const item = await ctx.db.get(sale.itemId);
-      if (!item || (item.origin !== 'supplier' && item.status !== 'sold')) throw new Error('ITEM_STATE_INVALID');
+      if (!item || (item.origin !== 'supplier' && item.status !== 'sold'))
+        throw new Error('ITEM_STATE_INVALID');
       await ctx.db.patch(sale._id, {
         status: 'cancelled',
         cancelOperationId: sale.cancelOperationId ?? args.operationId,
@@ -548,7 +608,13 @@ export const cancelSale = mutation({
     }
     // Every accepted request retains its own binding, including no-op repeats by another colleague.
     // A second request must never replace the first key or become reusable for another sale.
-    await ctx.db.insert('saleCancellations', { ownerId, ...args, operationDigest, createdAt: Date.now(), applied: !historical && sale.status !== 'cancelled' });
+    await ctx.db.insert('saleCancellations', {
+      ownerId,
+      ...args,
+      operationDigest,
+      createdAt: Date.now(),
+      applied: !historical && sale.status !== 'cancelled',
+    });
     return sale._id;
   },
 });
@@ -581,12 +647,14 @@ export const setStockVisibility = mutation({
       throw new Error('INVALID_STOCK_SELECTION');
     const items = await Promise.all(args.itemIds.map((id) => ctx.db.get(id)));
     // A stale selection fails as a whole, so no product is changed silently.
-    if (items.some((item) => item?.status !== 'available'))
-      throw new Error('ITEM_UNAVAILABLE');
+    if (items.some((item) => item?.status !== 'available')) throw new Error('ITEM_UNAVAILABLE');
     let updatedCount = 0;
     for (const item of items) {
       if (item && (item.hiddenFromCatalogue ?? false) !== args.hidden) {
-        await ctx.db.patch(item._id, { hiddenFromCatalogue: args.hidden,revision:(item.revision??0)+1 });
+        await ctx.db.patch(item._id, {
+          hiddenFromCatalogue: args.hidden,
+          revision: (item.revision ?? 0) + 1,
+        });
         updatedCount++;
       }
     }
@@ -621,11 +689,14 @@ export const stock = query({
         const consignment = item.consignmentId ? await ctx.db.get(item.consignmentId) : null;
         const source = consignment ?? purchase;
         const seller = source ? await ctx.db.get(source.sellerId) : null;
-        if (!consignment && item.origin !== 'supplier' && purchase?.status !== 'active') return null;
+        if (!consignment && item.origin !== 'supplier' && purchase?.status !== 'active')
+          return null;
         if (consignment?.flowVersion === 2 && consignment.contractStatus !== 'signed') return null;
         return {
           ...item,
-          photos: photos.sort((a,b)=>Number(b._id===item.coverPhotoId)-Number(a._id===item.coverPhotoId)),
+          photos: photos.sort(
+            (a, b) => Number(b._id === item.coverPhotoId) - Number(a._id === item.coverPhotoId),
+          ),
           origin: item.origin ?? 'purchase',
           productType: item.productType ?? 'card',
           purchasePriceCents: item.purchasePriceCents ?? 0,
@@ -640,18 +711,39 @@ export const stock = query({
 });
 
 async function catalogueEligible(ctx: QueryCtx, item: Doc<'items'>): Promise<boolean> {
-  if (item.removedPurchaseId || (item.quantity ?? 1) <= 0 || item.status !== 'available' || item.hiddenFromCatalogue || item.askingPriceCents === undefined) return false;
-  if (item.consignmentId) { const d = await ctx.db.get(item.consignmentId); return !!d && (d.flowVersion !== 2 || d.contractStatus === 'signed'); }
+  if (
+    item.removedPurchaseId ||
+    (item.quantity ?? 1) <= 0 ||
+    item.status !== 'available' ||
+    item.hiddenFromCatalogue ||
+    item.askingPriceCents === undefined
+  )
+    return false;
+  if (item.consignmentId) {
+    const d = await ctx.db.get(item.consignmentId);
+    return !!d && (d.flowVersion !== 2 || d.contractStatus === 'signed');
+  }
   if (item.origin === 'supplier') return (item.quantity ?? 0) > 0;
   const purchase = item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
   return purchase?.status === 'active';
 }
 
 async function cataloguePhoto(ctx: QueryCtx, itemId: Id<'items'>) {
-  const photos = await ctx.db.query('attachments').withIndex('by_item', q => q.eq('itemId', itemId)).collect();
+  const photos = await ctx.db
+    .query('attachments')
+    .withIndex('by_item', (q) => q.eq('itemId', itemId))
+    .collect();
   const product = await ctx.db.get(itemId);
-  const publicPhotos = photos.filter(photo => !photo.purchaseId && !photo.supplierReceiptId && !photo.giftId && ['image/jpeg', 'image/png', 'image/webp'].includes(photo.contentType));
-  return publicPhotos.find(photo => photo._id === product?.coverPhotoId) ?? publicPhotos[0] ?? null;
+  const publicPhotos = photos.filter(
+    (photo) =>
+      !photo.purchaseId &&
+      !photo.supplierReceiptId &&
+      !photo.giftId &&
+      ['image/jpeg', 'image/png', 'image/webp'].includes(photo.contentType),
+  );
+  return (
+    publicPhotos.find((photo) => photo._id === product?.coverPhotoId) ?? publicPhotos[0] ?? null
+  );
 }
 
 // Only the service-authenticated action can resolve private object keys.
@@ -660,34 +752,75 @@ export const cataloguePhotoObject = internalQuery({
   handler: async (ctx, { itemId, photoId }) => {
     const id = ctx.db.normalizeId('items', itemId);
     const item = id ? await ctx.db.get(id) : null;
-    if (!item || !await catalogueEligible(ctx, item)) return null;
+    if (!item || !(await catalogueEligible(ctx, item))) return null;
     const attachmentId = photoId ? ctx.db.normalizeId('attachments', photoId) : null;
-    const photo = photoId ? (attachmentId ? await ctx.db.get(attachmentId) : null) : await cataloguePhoto(ctx, item._id);
-    if (photo && (photo.itemId !== item._id || photo.purchaseId || photo.supplierReceiptId || photo.giftId || !['image/jpeg','image/png','image/webp'].includes(photo.contentType))) return null;
+    const photo = photoId
+      ? attachmentId
+        ? await ctx.db.get(attachmentId)
+        : null
+      : await cataloguePhoto(ctx, item._id);
+    if (
+      photo &&
+      (photo.itemId !== item._id ||
+        photo.purchaseId ||
+        photo.supplierReceiptId ||
+        photo.giftId ||
+        !['image/jpeg', 'image/png', 'image/webp'].includes(photo.contentType))
+    )
+      return null;
     return photo ? { objectKey: photo.objectKey, contentType: photo.contentType } : null;
   },
 });
 
 export const publicProduct = query({
   args: { itemId: v.string() },
-  handler: async (ctx, {itemId}) => {
-    const id = ctx.db.normalizeId('items', itemId), item = id ? await ctx.db.get(id) : null;
-    if (!item || !await catalogueEligible(ctx,item)) return null;
-    const photos = (await ctx.db.query('attachments').withIndex('by_item',q=>q.eq('itemId',item._id)).collect())
-      .filter(p=>!p.purchaseId && !p.supplierReceiptId && !p.giftId && ['image/jpeg','image/png','image/webp'].includes(p.contentType))
-      .sort((a,b)=>Number(b._id===item.coverPhotoId)-Number(a._id===item.coverPhotoId));
-    return {id:item._id, name:item.name, productType:item.productType ?? 'card', description:item.description ?? '',
-      series:item.series, identifier:item.identifier, language:item.language, condition:item.condition,
-      gradingCompany:item.gradingCompany, gradingGrade:item.gradingGrade, gradingCertificate:item.gradingCertificate,
-      publicAttributes:item.publicAttributes,variant:item.variant,...(item.priceVisible===false?{}:{salePriceCents:item.askingPriceCents}), quantity:item.quantity ?? 1, catalogueImageUrl:item.catalogueImageUrl,
-      coverPhotoId:photos[0]?._id, photos:photos.map(p=>({id:p._id}))};
-  }
+  handler: async (ctx, { itemId }) => {
+    const id = ctx.db.normalizeId('items', itemId),
+      item = id ? await ctx.db.get(id) : null;
+    if (!item || !(await catalogueEligible(ctx, item))) return null;
+    const photos = (
+      await ctx.db
+        .query('attachments')
+        .withIndex('by_item', (q) => q.eq('itemId', item._id))
+        .collect()
+    )
+      .filter(
+        (p) =>
+          !p.purchaseId &&
+          !p.supplierReceiptId &&
+          !p.giftId &&
+          ['image/jpeg', 'image/png', 'image/webp'].includes(p.contentType),
+      )
+      .sort((a, b) => Number(b._id === item.coverPhotoId) - Number(a._id === item.coverPhotoId));
+    return {
+      id: item._id,
+      name: item.name,
+      productType: item.productType ?? 'card',
+      description: item.description ?? '',
+      series: item.series,
+      identifier: item.identifier,
+      language: item.language,
+      condition: item.condition,
+      gradingCompany: item.gradingCompany,
+      gradingGrade: item.gradingGrade,
+      gradingCertificate: item.gradingCertificate,
+      publicAttributes: item.publicAttributes,
+      variant: item.variant,
+      ...(item.priceVisible === false ? {} : { salePriceCents: item.askingPriceCents }),
+      quantity: item.quantity ?? 1,
+      catalogueImageUrl: item.catalogueImageUrl,
+      coverPhotoId: photos[0]?._id,
+      photos: photos.map((p) => ({ id: p._id })),
+    };
+  },
 });
 
 export const publicCatalogue = query({
   args: {
     language: v.optional(v.string()),
-    tcg: v.optional(v.union(v.literal('pokemon'), v.literal('riftbound'), v.literal('other'), v.literal('all'))),
+    tcg: v.optional(
+      v.union(v.literal('pokemon'), v.literal('riftbound'), v.literal('other'), v.literal('all')),
+    ),
     paginationOpts: paginationOptsValidator,
     series: v.optional(v.string()),
     search: v.string(),
@@ -696,30 +829,70 @@ export const publicCatalogue = query({
     gradingStatus: v.string(),
     gradingCompany: v.string(),
     gradingGrade: v.string(),
-    sort: v.optional(v.union(v.literal('recent'),v.literal('name'),v.literal('price-asc'),v.literal('price-desc'))),
+    sort: v.optional(
+      v.union(
+        v.literal('recent'),
+        v.literal('name'),
+        v.literal('price-asc'),
+        v.literal('price-desc'),
+      ),
+    ),
   },
   handler: async (ctx, args) => {
     // Apply every catalogue filter before slicing the result set. Paginating the
     // raw inventory first leaves sparse pages and incorrect next/previous state.
-    const size=args.paginationOpts.numItems;
-    if(!Number.isInteger(size)||size<1||size>48||args.search.length>200||(args.series?.length??0)>300||(args.language?.length??0)>20||args.gradingCompany.length>100||args.gradingGrade.length>100||!['all','graded','ungraded'].includes(args.gradingStatus)||[args.minPrice,args.maxPrice].some(value=>value!==undefined&&(!Number.isSafeInteger(value)||value<0))||(args.minPrice!==undefined&&args.maxPrice!==undefined&&args.minPrice>args.maxPrice))throw new Error('INVALID_CATALOGUE_QUERY');
-    if(args.paginationOpts.cursor!==null&&(!/^\d+$/.test(args.paginationOpts.cursor)||!Number.isSafeInteger(Number(args.paginationOpts.cursor))))throw new Error('INVALID_CURSOR');
+    const size = args.paginationOpts.numItems;
+    if (
+      !Number.isInteger(size) ||
+      size < 1 ||
+      size > 48 ||
+      args.search.length > 200 ||
+      (args.series?.length ?? 0) > 300 ||
+      (args.language?.length ?? 0) > 20 ||
+      args.gradingCompany.length > 100 ||
+      args.gradingGrade.length > 100 ||
+      !['all', 'graded', 'ungraded'].includes(args.gradingStatus) ||
+      [args.minPrice, args.maxPrice].some(
+        (value) => value !== undefined && (!Number.isSafeInteger(value) || value < 0),
+      ) ||
+      (args.minPrice !== undefined && args.maxPrice !== undefined && args.minPrice > args.maxPrice)
+    )
+      throw new Error('INVALID_CATALOGUE_QUERY');
+    if (
+      args.paginationOpts.cursor !== null &&
+      (!/^\d+$/.test(args.paginationOpts.cursor) ||
+        !Number.isSafeInteger(Number(args.paginationOpts.cursor)))
+    )
+      throw new Error('INVALID_CURSOR');
     const items = await ctx.db
       .query('items')
       .withIndex('by_status', (q) => q.eq('status', 'available'))
       .collect();
-    if (args.sort) items.sort((a,b)=>{
-      const order=args.sort==='name'?a.name.localeCompare(b.name,'fr',{numeric:true,sensitivity:'base'}):args.sort==='price-asc'?((a.priceVisible===false?Number.MAX_SAFE_INTEGER:a.askingPriceCents??0)-(b.priceVisible===false?Number.MAX_SAFE_INTEGER:b.askingPriceCents??0)):args.sort==='price-desc'?((b.priceVisible===false?-1:b.askingPriceCents??0)-(a.priceVisible===false?-1:a.askingPriceCents??0)):b._creationTime-a._creationTime;
-      return order||a._id.localeCompare(b._id);
-    });
-    const gradingCompanies = new Set<string>(), languages = new Set<string>();
+    if (args.sort)
+      items.sort((a, b) => {
+        const order =
+          args.sort === 'name'
+            ? a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' })
+            : args.sort === 'price-asc'
+              ? (a.priceVisible === false ? Number.MAX_SAFE_INTEGER : (a.askingPriceCents ?? 0)) -
+                (b.priceVisible === false ? Number.MAX_SAFE_INTEGER : (b.askingPriceCents ?? 0))
+              : args.sort === 'price-desc'
+                ? (b.priceVisible === false ? -1 : (b.askingPriceCents ?? 0)) -
+                  (a.priceVisible === false ? -1 : (a.askingPriceCents ?? 0))
+                : b._creationTime - a._creationTime;
+        return order || a._id.localeCompare(b._id);
+      });
+    const gradingCompanies = new Set<string>(),
+      languages = new Set<string>();
     const seriesCandidates: SeriesItem[] = [];
     let catalogueMaxPrice = 0;
     const rows = await Promise.all(
       items.map(async (item) => {
-        if (!await catalogueEligible(ctx, item) || item.askingPriceCents === undefined) return null;
+        if (!(await catalogueEligible(ctx, item)) || item.askingPriceCents === undefined)
+          return null;
         seriesCandidates.push(item);
-        if(item.priceVisible !== false) catalogueMaxPrice = Math.max(catalogueMaxPrice,item.askingPriceCents);
+        if (item.priceVisible !== false)
+          catalogueMaxPrice = Math.max(catalogueMaxPrice, item.askingPriceCents);
         const isCard = !item.productType || item.productType === 'card';
         const language = item.language ?? (isCard ? 'fr' : undefined);
         if (item.gradingCompany) gradingCompanies.add(item.gradingCompany);
@@ -741,24 +914,32 @@ export const publicCatalogue = query({
           .toLocaleLowerCase();
         const graded = Boolean(item.gradingCompany);
         if (search && !text.includes(search)) return null;
-        if (item.priceVisible !== false && args.minPrice !== undefined && item.askingPriceCents < args.minPrice) return null;
-        if (item.priceVisible !== false && args.maxPrice !== undefined && item.askingPriceCents > args.maxPrice) return null;
+        if (
+          item.priceVisible !== false &&
+          args.minPrice !== undefined &&
+          item.askingPriceCents < args.minPrice
+        )
+          return null;
+        if (
+          item.priceVisible !== false &&
+          args.maxPrice !== undefined &&
+          item.askingPriceCents > args.maxPrice
+        )
+          return null;
         if (
           (args.gradingStatus === 'graded' && !graded) ||
           (args.gradingStatus === 'ungraded' && graded)
         )
           return null;
         if (args.gradingCompany && item.gradingCompany !== args.gradingCompany) return null;
-        if (
-          args.gradingGrade &&
-          !matchesCatalogueGrade(item.gradingGrade, args.gradingGrade)
-        )
+        if (args.gradingGrade && !matchesCatalogueGrade(item.gradingGrade, args.gradingGrade))
           return null;
         return {
           id: item._id,
           productType: item.productType ?? 'card',
           description: item.description,
-          publicAttributes:item.publicAttributes,variant:item.variant,
+          publicAttributes: item.publicAttributes,
+          variant: item.variant,
           tcg,
           name: item.name,
           series: item.series ?? '',
@@ -771,7 +952,7 @@ export const publicCatalogue = query({
           gradingGrade: item.gradingGrade,
           catalogueImageUrl: item.catalogueImageUrl,
           hasPhoto: Boolean(await cataloguePhoto(ctx, item._id)),
-          ...(item.priceVisible===false?{}:{salePriceCents:item.askingPriceCents}),
+          ...(item.priceVisible === false ? {} : { salePriceCents: item.askingPriceCents }),
           quantity: item.quantity ?? 1,
         };
       }),
@@ -785,8 +966,8 @@ export const publicCatalogue = query({
       page,
       totalCount: filtered.length,
       series: seriesOptions(seriesCandidates, args.tcg),
-      priceRange: {min:0,max:catalogueMaxPrice},
-      gradingCompanies: [...gradingCompanies].sort((a,b)=>a.localeCompare(b,'fr')),
+      priceRange: { min: 0, max: catalogueMaxPrice },
+      gradingCompanies: [...gradingCompanies].sort((a, b) => a.localeCompare(b, 'fr')),
       languages: [...languages].sort(),
       continueCursor: String(nextOffset),
       isDone: nextOffset >= filtered.length,
@@ -937,9 +1118,23 @@ export const createAttachment = mutation({
   },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx);
-    if (args.operationId) { const prior = await ctx.db.query('attachments').withIndex('by_owner_operation', q=>q.eq('ownerId', ownerId).eq('operationId',args.operationId)).unique(); if (prior) { if(prior.operationDigest !== JSON.stringify(args)) throw new Error('IDEMPOTENCY_KEY_REUSED'); return prior._id; } }
-    if (!args.purchaseId && !args.itemId && !args.supplierReceiptId && !args.giftId) throw new Error('ATTACHMENT_TARGET_REQUIRED');
-    if (args.supplierReceiptId && !(await ctx.db.get(args.supplierReceiptId))) throw new Error('RECEIPT_NOT_FOUND');
+    if (args.operationId) {
+      const prior = await ctx.db
+        .query('attachments')
+        .withIndex('by_owner_operation', (q) =>
+          q.eq('ownerId', ownerId).eq('operationId', args.operationId),
+        )
+        .unique();
+      if (prior) {
+        if (prior.operationDigest !== JSON.stringify(args))
+          throw new Error('IDEMPOTENCY_KEY_REUSED');
+        return prior._id;
+      }
+    }
+    if (!args.purchaseId && !args.itemId && !args.supplierReceiptId && !args.giftId)
+      throw new Error('ATTACHMENT_TARGET_REQUIRED');
+    if (args.supplierReceiptId && !(await ctx.db.get(args.supplierReceiptId)))
+      throw new Error('RECEIPT_NOT_FOUND');
     if (args.giftId && !(await ctx.db.get(args.giftId))) throw new Error('GIFT_NOT_FOUND');
     if (args.purchaseId) {
       const purchase = await ctx.db.get(args.purchaseId);
@@ -948,20 +1143,33 @@ export const createAttachment = mutation({
     if (args.itemId) {
       const item = await ctx.db.get(args.itemId);
       if (!item) throw new Error('ITEM_NOT_FOUND');
-      if (args.contentType.startsWith('image/')) { const photos=await ctx.db.query('attachments').withIndex('by_item',q=>q.eq('itemId',item._id)).collect(); if(photos.filter(p=>p.contentType.startsWith('image/')).length>=6) throw new Error('INVALID_ATTACHMENT'); }
+      if (args.contentType.startsWith('image/')) {
+        const photos = await ctx.db
+          .query('attachments')
+          .withIndex('by_item', (q) => q.eq('itemId', item._id))
+          .collect();
+        if (photos.filter((p) => p.contentType.startsWith('image/')).length >= 6)
+          throw new Error('INVALID_ATTACHMENT');
+      }
       if (args.purchaseId && item.purchaseId !== args.purchaseId)
         throw new Error('ATTACHMENT_TARGET_MISMATCH');
     }
-    const prefix = args.itemId && ['image/jpeg', 'image/png', 'image/webp'].includes(args.contentType)
-      ? `cards/${ownerId}/` : `attachments/${ownerId}/`;
-    const validKey = [prefix, `${ownerId}/`].some(base => {
+    const prefix =
+      args.itemId && ['image/jpeg', 'image/png', 'image/webp'].includes(args.contentType)
+        ? `cards/${ownerId}/`
+        : `attachments/${ownerId}/`;
+    const validKey = [prefix, `${ownerId}/`].some((base) => {
       if (!args.objectKey.startsWith(base)) return false;
       const suffix = args.objectKey.slice(base.length);
       return !!suffix && !suffix.includes('/') && suffix !== '.' && suffix !== '..';
     });
-    if (!validKey || args.size <= 0)
-      throw new Error('INVALID_ATTACHMENT');
-    return ctx.db.insert('attachments', { ...args, operationDigest: args.operationId ? JSON.stringify(args) : undefined, ownerId, createdAt: Date.now() });
+    if (!validKey || args.size <= 0) throw new Error('INVALID_ATTACHMENT');
+    return ctx.db.insert('attachments', {
+      ...args,
+      operationDigest: args.operationId ? JSON.stringify(args) : undefined,
+      ownerId,
+      createdAt: Date.now(),
+    });
   },
 });
 

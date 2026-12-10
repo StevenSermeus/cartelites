@@ -1,10 +1,27 @@
-import {assertCatalogueBusinessLanguage,type CatalogueReference} from './cardCatalogue';
+import { assertCatalogueBusinessLanguage, type CatalogueReference } from './cardCatalogue';
 export type CorrectionLine = {
   itemId?: string;
   operationId: string;
   name: string;
   tcg?: 'pokemon' | 'riftbound' | 'other';
-  language?: 'fr' | 'en' | 'ja' | 'zh';
+  language?:
+    | 'fr'
+    | 'en'
+    | 'ja'
+    | 'zh'
+    | 'zh-Hans'
+    | 'zh-Hant'
+    | 'ko'
+    | 'th'
+    | 'id'
+    | 'de'
+    | 'it'
+    | 'es'
+    | 'pt'
+    | 'es-419'
+    | 'nl'
+    | 'ru'
+    | 'pl';
   condition?: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   series?: string;
   identifier?: string;
@@ -110,7 +127,7 @@ export function newCorrectionDraft(
   };
 }
 export function correctionLine(row: CorrectionDraft): CorrectionLine {
-  assertCatalogueBusinessLanguage(row.catalogueReference,row.language);
+  assertCatalogueBusinessLanguage(row.catalogueReference, row.language);
   if (!row.name.trim() || row.name.trim().length > 300)
     throw new Error('Chaque carte doit avoir un nom de 1 à 300 caractères.');
   const percentText = row.percentInput.trim().replace(',', '.');

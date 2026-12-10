@@ -1,4 +1,4 @@
-/** Recognition capabilities are independent from the four business language codes. */
+/** Printed languages remain exact; legacy zh remains readable but is never emitted by recognition. */
 export const recognitionCatalogs = {
   en: 'english',
   ja: 'japanese',
@@ -36,8 +36,8 @@ export const recognitionLanguageLabels: Record<RecognitionLanguage, string> = {
   ru: 'Russe',
   pl: 'Polonais',
 };
-export type BusinessLanguage = 'fr' | 'en' | 'ja' | 'zh';
-// Four business choices, five recognition catalogs: both Chinese scripts are supported.
+export type BusinessLanguage = RecognitionLanguage | 'zh';
+// Default recognition packs; additional published languages may be selected.
 export const defaultRecognitionLanguages: readonly RecognitionLanguage[] = [
   'fr',
   'en',
@@ -45,13 +45,6 @@ export const defaultRecognitionLanguages: readonly RecognitionLanguage[] = [
   'zh-Hans',
   'zh-Hant',
 ];
-const businessLanguages: Partial<Record<RecognitionLanguage, BusinessLanguage>> = {
-  fr: 'fr',
-  en: 'en',
-  ja: 'ja',
-  'zh-Hans': 'zh',
-  'zh-Hant': 'zh',
-};
 export function isRecognitionLanguage(value: string): value is RecognitionLanguage {
   return Object.prototype.hasOwnProperty.call(recognitionCatalogs, value);
 }
@@ -81,7 +74,7 @@ export function checkScanLanguage(
       code: 'unknown_language',
       message: 'Langue non déterminée. Reprenez la photo ou vérifiez la carte.',
     };
-  const language = businessLanguages[detected];
+  const language: BusinessLanguage = detected;
   if (!language)
     return {
       ok: false,

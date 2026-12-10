@@ -1,3 +1,7 @@
+import {
+  manualCatalogLanguages,
+  catalogLanguageName,
+} from '../../../../../packages/domain/src/localCatalog';
 import { conditionLabel, languageLabel } from '../../lib/cardLabels';
 import { GradeSelect } from '../../components/forms/GradeSelect';
 import { SeriesInput } from '../../components/forms/SeriesInput';
@@ -609,10 +613,11 @@ function Editor({
                                     }
                                   >
                                     {!row.language && <option value="">Non renseignée</option>}
-                                    <option value="fr">Français</option>
-                                    <option value="en">Anglais</option>
-                                    <option value="ja">Japonais</option>
-                                    <option value="zh">Chinois</option>
+                                    {manualCatalogLanguages.map((language) => (
+                                      <option key={language} value={language}>
+                                        {catalogLanguageName(language)}
+                                      </option>
+                                    ))}
                                   </select>
                                 </label>
                                 <label>

@@ -11,6 +11,8 @@
 import type * as activity from "../activity.js";
 import type * as auth from "../auth.js";
 import type * as authService from "../authService.js";
+import type * as catalog from "../catalog.js";
+import type * as catalogLinks from "../catalogLinks.js";
 import type * as consignmentDocuments from "../consignmentDocuments.js";
 import type * as consignmentOperations from "../consignmentOperations.js";
 import type * as demoCatalogueRepair from "../demoCatalogueRepair.js";
@@ -20,6 +22,8 @@ import type * as inventory from "../inventory.js";
 import type * as inventoryValidators from "../inventoryValidators.js";
 import type * as itemActivity from "../itemActivity.js";
 import type * as labels from "../labels.js";
+import type * as marketCapture from "../marketCapture.js";
+import type * as marketCaptureService from "../marketCaptureService.js";
 import type * as operations from "../operations.js";
 import type * as paymentHistory from "../paymentHistory.js";
 import type * as purchaseEditing from "../purchaseEditing.js";
@@ -43,6 +47,8 @@ declare const fullApi: ApiFromModules<{
   activity: typeof activity;
   auth: typeof auth;
   authService: typeof authService;
+  catalog: typeof catalog;
+  catalogLinks: typeof catalogLinks;
   consignmentDocuments: typeof consignmentDocuments;
   consignmentOperations: typeof consignmentOperations;
   demoCatalogueRepair: typeof demoCatalogueRepair;
@@ -52,6 +58,8 @@ declare const fullApi: ApiFromModules<{
   inventoryValidators: typeof inventoryValidators;
   itemActivity: typeof itemActivity;
   labels: typeof labels;
+  marketCapture: typeof marketCapture;
+  marketCaptureService: typeof marketCaptureService;
   operations: typeof operations;
   paymentHistory: typeof paymentHistory;
   purchaseEditing: typeof purchaseEditing;

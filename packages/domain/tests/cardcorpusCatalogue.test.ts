@@ -40,18 +40,22 @@ function fixture(rows = [card('french/base-set', '4'), card('french/reprint', '4
   });
   return { adapter, calls: () => calls };
 }
-test('all sixteen languages are preserved; four business choices include both Chinese scripts', () => {
+test('all sixteen languages are preserved; new business selections preserve both Chinese scripts', () => {
   assert.equal(Object.keys(recognitionCatalogs).length, 16);
   assert.deepEqual(defaultRecognitionLanguages, ['fr', 'en', 'ja', 'zh-Hans', 'zh-Hant']);
   for (const language of ['zh-Hans', 'zh-Hant']) {
     assert.deepEqual(checkScanLanguage(language, defaultRecognitionLanguages), {
       ok: true,
-      language: 'zh',
+      language,
       printedLanguage: language,
     });
   }
-  assert.deepEqual(checkScanLanguage('de', ['de']).ok, false);
-  assert.equal((checkScanLanguage('de', ['de']) as { code: string }).code, 'unsupported_language');
+  assert.deepEqual(checkScanLanguage('de', ['de']).ok, true);
+  assert.deepEqual(checkScanLanguage('de', ['de']), {
+    ok: true,
+    language: 'de',
+    printedLanguage: 'de',
+  });
   assert.equal((checkScanLanguage('ja', ['fr']) as { code: string }).code, 'disabled_language');
   assert.equal((checkScanLanguage('zh', ['fr']) as { code: string }).code, 'unknown_language');
   assert.throws(() => validateRecognitionSelection([]));

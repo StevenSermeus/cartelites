@@ -1,0 +1,216 @@
+{
+  "verification": "offline source transforms and full normalized reference-graph validation; no database deployment or image download",
+  "pokemon": {
+    "sourceRevision": "28ee9506f4c291c3f219600c0231a0724744f6b3",
+    "coverage": [
+      {
+        "catalog": "english",
+        "sets": 324,
+        "cards": 25336,
+        "printings": 45005,
+        "indexCards": 25336,
+        "indexPrintings": 45021
+      },
+      {
+        "catalog": "japanese",
+        "sets": 449,
+        "cards": 28359,
+        "printings": 37820,
+        "indexCards": 28359,
+        "indexPrintings": 37815
+      },
+      {
+        "catalog": "zh-hans",
+        "sets": 141,
+        "cards": 13472,
+        "printings": 21118,
+        "indexCards": 13472,
+        "indexPrintings": 21118
+      },
+      {
+        "catalog": "korean",
+        "sets": 281,
+        "cards": 20471,
+        "printings": 21587,
+        "indexCards": 20471,
+        "indexPrintings": 21649
+      },
+      {
+        "catalog": "zh-hant",
+        "sets": 136,
+        "cards": 15112,
+        "printings": 16086,
+        "indexCards": 15112,
+        "indexPrintings": 16087
+      },
+      {
+        "catalog": "thai",
+        "sets": 104,
+        "cards": 13187,
+        "printings": 13577,
+        "indexCards": 13187,
+        "indexPrintings": 13577
+      },
+      {
+        "catalog": "indonesian",
+        "sets": 95,
+        "cards": 13875,
+        "printings": 14298,
+        "indexCards": 13875,
+        "indexPrintings": 14298
+      },
+      {
+        "catalog": "french",
+        "sets": 153,
+        "cards": 19339,
+        "printings": 32966,
+        "indexCards": 19339,
+        "indexPrintings": 32966
+      },
+      {
+        "catalog": "german",
+        "sets": 163,
+        "cards": 19806,
+        "printings": 33529,
+        "indexCards": 19806,
+        "indexPrintings": 33529
+      },
+      {
+        "catalog": "italian",
+        "sets": 164,
+        "cards": 19547,
+        "printings": 33078,
+        "indexCards": 19547,
+        "indexPrintings": 33078
+      },
+      {
+        "catalog": "spanish",
+        "sets": 116,
+        "cards": 16326,
+        "printings": 26448,
+        "indexCards": 16326,
+        "indexPrintings": 26448
+      },
+      {
+        "catalog": "portuguese",
+        "sets": 91,
+        "cards": 14570,
+        "printings": 21867,
+        "indexCards": 14570,
+        "indexPrintings": 21867
+      },
+      {
+        "catalog": "latin-american-spanish",
+        "sets": 13,
+        "cards": 2106,
+        "printings": 3585,
+        "indexCards": 2106,
+        "indexPrintings": 3725
+      },
+      {
+        "catalog": "dutch",
+        "sets": 3,
+        "cards": 228,
+        "printings": 456,
+        "indexCards": 228,
+        "indexPrintings": 456
+      },
+      {
+        "catalog": "russian",
+        "sets": 9,
+        "cards": 1061,
+        "printings": 1779,
+        "indexCards": 1061,
+        "indexPrintings": 1779
+      },
+      {
+        "catalog": "polish",
+        "sets": 2,
+        "cards": 240,
+        "printings": 474,
+        "indexCards": 240,
+        "indexPrintings": 474
+      }
+    ],
+    "records": 3708664,
+    "catalogs": [
+      "english",
+      "japanese",
+      "zh-hans",
+      "korean",
+      "zh-hant",
+      "thai",
+      "indonesian",
+      "french",
+      "german",
+      "italian",
+      "spanish",
+      "portuguese",
+      "latin-american-spanish",
+      "dutch",
+      "russian",
+      "polish"
+    ],
+    "languages": [
+      "de",
+      "en",
+      "es",
+      "es-419",
+      "fr",
+      "id",
+      "it",
+      "ja",
+      "ko",
+      "nl",
+      "pl",
+      "pt",
+      "ru",
+      "th",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "counts": {
+      "game": 1,
+      "series": 149,
+      "set": 2269,
+      "card": 223035,
+      "printing": 323673,
+      "asset": 531548,
+      "externalRef": 821487,
+      "relation": 1806502
+    },
+    "warnings": [
+      "Source index printing count differs from per-set metadata: english: index=45021, actual=45005",
+      "Source index printing count differs from per-set metadata: japanese: index=37815, actual=37820",
+      "Source index printing count differs from per-set metadata: korean: index=21649, actual=21587",
+      "Source index printing count differs from per-set metadata: zh-hant: index=16087, actual=16086",
+      "Source index printing count differs from per-set metadata: latin-american-spanish: index=3725, actual=3585"
+    ],
+    "scope": "all-index-catalogs",
+    "planDigest": "8bae2cb355f50a1a08771174e449ded361ab9366a6c58fc79bad990d1fe8f0d7",
+    "version": "28ee9506f4c291c3f219600c0231a0724744f6b3:adapter1:8bae2cb355f50a1a08771174",
+    "searchIndexPreflight": {
+      "cards": 223035,
+      "postings": 8680150,
+      "maxTerms": 103
+    }
+  },
+  "riftbound": {
+    "sourceCards": 1106,
+    "sourcePrintings": 10043,
+    "languages": [
+      "en",
+      "fr",
+      "ko",
+      "zh-Hans",
+      "zh-Hant"
+    ],
+    "records": 33469,
+    "attribution": "OpenRift https://openrift.app · Riftbound assets © Riot Games; not endorsed by Riot Games",
+    "availability": "source snapshot only; no completeness claim beyond returned printings",
+    "planDigest": "2a1bfe9165cc052db3580f148b2d04d4430eb2164247c41b1777ec65d1582ece",
+    "version": "e0dbb2684674f756c0f35babdd267e3ab7063d2a73ce8365010761d232d61b0e:adapter1:2a1bfe9165cc052db3580f14"
+  },
+  "riftboundSourceSha256": "e0dbb2684674f756c0f35babdd267e3ab7063d2a73ce8365010761d232d61b0e",
+  "metadataFiles": 23219
+}

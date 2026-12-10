@@ -1,6 +1,6 @@
 # Rebuild development and configuration
 
-The stack remains pnpm/TypeScript, React/Vite, React Native/Expo/React Navigation, Hono/Zod, Convex, R2, Brevo and TCGDex. PDF implementations and their identity inputs remain preserved separately.
+The stack remains pnpm/TypeScript, React/Vite, React Native/Expo/React Navigation, Hono/Zod, Convex, private-file R2 storage and Brevo. Card metadata search now uses the published Convex catalog; CardCorpus/OpenRift metadata is imported offline and Pokémon image references remain on CardCorpus (no image mirror or catalog R2 upload). See [catalog-operations.md](catalog-operations.md) for staging/publication and observed-price history. PDF implementations and their identity inputs remain preserved separately.
 
 ## Shop configuration
 

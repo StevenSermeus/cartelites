@@ -7,6 +7,14 @@ import {
 const text = v.optional(v.string());
 export const catalogueReference = v.union(
   v.object({
+    provider: v.literal('catalog'),
+    cardId: v.string(),
+    setId: v.string(),
+    printedLanguage: v.string(),
+    catalogueVersion: v.string(),
+    printingId: text,
+  }),
+  v.object({
     provider: v.literal('cardcorpus'),
     setId: v.string(),
     cardId: v.string(),
@@ -52,7 +60,7 @@ export function restoredCatalogueReference(value: unknown): CatalogueReference |
   return value &&
     typeof value === 'object' &&
     'provider' in value &&
-    value.provider === 'cardcorpus'
+    (value.provider === 'cardcorpus' || value.provider === 'catalog')
     ? CatalogueReferenceSchema.parse(value)
     : undefined;
 }

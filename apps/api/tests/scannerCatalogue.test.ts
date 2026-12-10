@@ -12,7 +12,7 @@ const reference = {
   printedLanguage: 'zh-Hant',
   catalogueVersion: '2026',
 };
-test('API accepts both Chinese scripts and refuses unsupported catalogue languages', () => {
+test('API accepts both Chinese scripts and accepts all available catalogue languages', () => {
   for (const printedLanguage of ['zh-Hans', 'zh-Hant']) {
     const parsed = CatalogueReferenceSchema.parse({ ...reference, printedLanguage });
     assert.doesNotThrow(() => assertCatalogueBusinessLanguage(parsed, 'zh'));
@@ -20,7 +20,7 @@ test('API accepts both Chinese scripts and refuses unsupported catalogue languag
   }
   assert.equal(
     CatalogueReferenceSchema.safeParse({ ...reference, printedLanguage: 'ko' }).success,
-    false,
+    true,
   );
 });
 test('legacy-to-canonical normalization retains provider, script and catalogue version', () => {

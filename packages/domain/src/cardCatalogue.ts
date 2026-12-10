@@ -3,6 +3,14 @@ import { createTcgdexSearch } from './tcgdexSearch';
 const identifier = z.string().trim().min(1).max(300);
 export const CatalogueReferenceSchema = z.discriminatedUnion('provider', [
   z.object({
+    provider: z.literal('catalog'),
+    cardId: identifier,
+    setId: identifier,
+    printedLanguage: identifier,
+    catalogueVersion: identifier,
+    printingId: identifier.optional(),
+  }),
+  z.object({
     provider: z.literal('cardcorpus'),
     setId: identifier,
     cardId: identifier,
@@ -33,7 +41,11 @@ export function catalogueKey(input: CatalogueReference): string {
     ref.setId ?? null,
     ref.cardId,
     ref.printedLanguage,
-    ref.provider === 'cardcorpus' ? (ref.variantId ?? null) : null,
+    ref.provider === 'catalog'
+      ? (ref.printingId ?? null)
+      : ref.provider === 'cardcorpus'
+        ? (ref.variantId ?? null)
+        : null,
   ]);
 }
 export type CatalogueSearchInput = {
@@ -78,11 +90,17 @@ export function createTcgdexCatalogue(transport: typeof fetch = fetch): Catalogu
 }
 
 /** Validate scanner identity independently of legacy catalogueCardId fields. */
-export function assertCatalogueBusinessLanguage(reference: CatalogueReference | undefined, language: string | undefined) {
+export function assertCatalogueBusinessLanguage(
+  reference: CatalogueReference | undefined,
+  language: string | undefined,
+) {
   if (!reference) return;
   reference = CatalogueReferenceSchema.parse(reference);
-  if (reference.provider !== 'cardcorpus') return;
-  const expected = ({fr:'fr', en:'en', ja:'ja', 'zh-Hans':'zh', 'zh-Hant':'zh'} as Record<string,string>)[reference.printedLanguage];
-  if (!expected) throw new Error('Langue de carte non prise en charge.');
-  if (language !== expected) throw new Error('La langue du dossier ne correspond pas à la carte reconnue.');
+  if (reference.provider === 'tcgdex') return;
+  const exact = reference.printedLanguage;
+  // Retain scanner compatibility for old zh dossiers; catalog references keep scripts exact.
+  const legacyChinese =
+    reference.provider === 'cardcorpus' && exact.startsWith('zh-') && language === 'zh';
+  if (language !== exact && !legacyChinese)
+    throw new Error('La langue du dossier ne correspond pas à la carte reconnue.');
 }

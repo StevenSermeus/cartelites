@@ -1,7 +1,7 @@
-import {CatalogueReferenceSchema} from './cardCatalogue';
+import { CatalogueReferenceSchema } from './cardCatalogue';
 import { z } from 'zod';
-import {calendarDay} from './calendarDay';
-export {calendarDay} from './calendarDay';
+import { calendarDay } from './calendarDay';
+export { calendarDay } from './calendarDay';
 
 export const ItemSchema = z.object({
   id: z.string().min(1),
@@ -21,7 +21,27 @@ export const ItemSchema = z.object({
   serialNumber: z.string().optional(),
   catalogueReference: CatalogueReferenceSchema.optional(),
   catalogueImageUrl: z.string().url().optional(),
-  language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
+  language: z
+    .enum([
+      'fr',
+      'en',
+      'ja',
+      'zh',
+      'zh-Hans',
+      'zh-Hant',
+      'ko',
+      'th',
+      'id',
+      'de',
+      'it',
+      'es',
+      'pt',
+      'es-419',
+      'nl',
+      'ru',
+      'pl',
+    ])
+    .optional(),
   condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
   gradingCompany: z.string().trim().min(1).max(100).optional(),
   gradingGrade: z.string().optional(),
@@ -97,8 +117,7 @@ export function validateSaleAgainstStock(
   if (item.status !== 'available') return { ok: false, reason: 'ITEM_UNAVAILABLE' };
   if (
     sale.occurredAt < item.purchaseOccurredAt &&
-    calendarDay(sale.occurredAt,timeZone) <
-      calendarDay(item.purchaseOccurredAt,timeZone)
+    calendarDay(sale.occurredAt, timeZone) < calendarDay(item.purchaseOccurredAt, timeZone)
   )
     return { ok: false, reason: 'SALE_BEFORE_PURCHASE' };
   if (item.origin === 'consignment' && sale.salePriceCents < (item.agreedPriceCents ?? 0))

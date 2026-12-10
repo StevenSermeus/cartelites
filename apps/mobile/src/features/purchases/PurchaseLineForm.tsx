@@ -1,3 +1,7 @@
+import {
+  catalogLanguageName,
+  manualCatalogLanguages,
+} from '../../../../../packages/domain/src/localCatalog';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
 import { AttachmentPreview } from '../shared/AttachmentPreview';
@@ -42,8 +46,26 @@ export function PurchaseLineForm({
       )}
       {row.catalogueReference && (
         <Text style={{ color: colors.muted }}>
-          CardCorpus · {row.catalogueReference.printedLanguage} · {row.catalogueReference.cardId}
+          {row.catalogueReference.provider === 'cardcorpus' ? 'CardCorpus' : 'Catalogue'} ·{' '}
+          {catalogLanguageName(row.catalogueReference.printedLanguage)} ·{' '}
+          {row.catalogueReference.cardId}
         </Text>
+      )}
+      {row.catalogueReference && (
+        <Button
+          variant="ghost"
+          onPress={() =>
+            onChange({
+              ...row,
+              catalogueReference: undefined,
+              catalogueCardId: undefined,
+              catalogueSetId: undefined,
+              catalogueImageUrl: '',
+            })
+          }
+        >
+          <Button.Label>Détacher du catalogue</Button.Label>
+        </Button>
       )}
       <FormField
         label="Carte"
@@ -106,11 +128,11 @@ export function PurchaseLineForm({
               <SelectionField
                 label="Langue"
                 value={row.language}
-                options={(['fr', 'en', 'ja', 'zh'] as const)
+                options={manualCatalogLanguages
                   .filter((language) => !row.catalogueReference || language === row.language)
                   .map((value) => ({
                     value,
-                    label: { fr: 'Français', en: 'Anglais', ja: 'Japonais', zh: 'Chinois' }[value],
+                    label: catalogLanguageName(value),
                   }))}
                 onChange={(language) =>
                   onChange({ ...row, language: language as PurchaseDraft['language'] })

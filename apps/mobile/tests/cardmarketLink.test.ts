@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -90,26 +89,23 @@ test('malformed marketplace entries cannot create a direct URL', () => {
   );
   assert.throws(() => cardmarketProductUrl(-1));
 });
-test('resolver requests exact set and propagates network failure for search fallback', async () => {
+test('resolver requests local imported mappings and propagates unavailability', async () => {
   const selected = { ...card, reference: { ...card.reference, setId: 'french/platine' } };
   const signal = new AbortController().signal;
-  const transport = (async (url, options) => {
-    assert.equal(url, 'https://pokemon.cardcorpus.com/v1/marketplaces/french/platine.json');
+  const transport = (async (path, options) => {
+    assert.ok(String(path).startsWith('/card-catalog/market-links?'));
+    const url = new URL(String(path), 'https://local.invalid');
+    assert.equal(url.searchParams.get('setId'), 'french/platine');
+    assert.equal(url.searchParams.get('language'), 'fr');
     assert.equal(options?.signal, signal);
-    return new Response(
-      JSON.stringify({ set: 'french/platine', cards: { '9': { cardmarket: [456] } } }),
-    );
+    return new Response(JSON.stringify({ status: 'ok', items: [{ product: 456, scope: 'card' }] }));
   }) as typeof fetch;
   assert.deepEqual(await resolveCardmarketProduct(selected, signal, transport), {
     product: 456,
     scope: 'card',
   });
   await assert.rejects(
-    resolveCardmarketProduct(
-      selected,
-      signal,
-      (async () => new Response('', { status: 503 })) as typeof fetch,
-    ),
+    resolveCardmarketProduct(selected, signal, async () => new Response('', { status: 503 })),
   );
 });
 
@@ -130,39 +126,42 @@ test('offer links preserve product/search identity and select printed language p
   assert.equal(url.searchParams.get('searchString'), 'Giratina 009');
 });
 
-test('French Celebrations Charizard resolves exact holo product through explicit counterpart', async () => {
-  const fixtures = JSON.parse(
-    readFileSync(new URL('./fixtures/celebrations-marketplace.json', import.meta.url), 'utf8'),
-  );
+test('variant mapping never substitutes card mapping and ambiguous products stay unresolved', async () => {
   const source = {
     ...card,
     reference: { ...card.reference, setId: 'french/celebrations', cardId: '4', variantId: 'holo' },
   };
-  const transport = (async (url: string) => {
-    const path = url.replace('https://pokemon.cardcorpus.com/v1/', '').replace(/\.json$/, '');
-    return fixtures[path]
-      ? new Response(JSON.stringify(fixtures[path]))
-      : new Response('', { status: 404 });
-  }) as typeof fetch;
-  const product = await resolveCardmarketProduct(source, new AbortController().signal, transport);
-  assert.deepEqual(product, { product: 576772, scope: 'variant' });
-  const url = new URL(cardmarketOfferFilters(cardmarketProductUrl(product!.product), 'fr'));
-  assert.equal(url.searchParams.get('idProduct'), '576772');
-  assert.equal(url.searchParams.get('language'), '2');
-  assert.equal(url.searchParams.get('minCondition'), '2');
-  assert.equal(url.searchParams.has('searchString'), false);
-  fixtures['paintings/charizard-2dke'].prints['french/celebrations'][
-    '4'
-  ].links.counterparts.english.via = 'original';
+  const response =
+    (items: unknown[], status = 'ok') =>
+    async () =>
+      new Response(JSON.stringify({ status, items }));
+  const signal = new AbortController().signal;
+  assert.deepEqual(
+    await resolveCardmarketProduct(
+      source,
+      signal,
+      response([{ product: 576772, scope: 'variant' }]),
+    ),
+    { product: 576772, scope: 'variant' },
+  );
   assert.equal(
-    await resolveCardmarketProduct(source, new AbortController().signal, transport),
+    await resolveCardmarketProduct(source, signal, response([{ product: 576772, scope: 'card' }])),
     null,
   );
-  delete fixtures['paintings/charizard-2dke'].prints['french/celebrations']['4'].links.counterparts
-    .english.via;
-  fixtures['sets/english/celebrations'].cards[0].variants[0].material = 'metal';
   assert.equal(
-    await resolveCardmarketProduct(source, new AbortController().signal, transport),
+    await resolveCardmarketProduct(
+      source,
+      signal,
+      response([
+        { product: 1, scope: 'variant' },
+        { product: 2, scope: 'variant' },
+      ]),
+    ),
+    null,
+  );
+  assert.equal(await resolveCardmarketProduct(source, signal, response([], 'ambiguous')), null);
+  assert.equal(
+    await resolveCardmarketProduct(source, signal, response([{ product: -1, scope: 'variant' }])),
     null,
   );
 });

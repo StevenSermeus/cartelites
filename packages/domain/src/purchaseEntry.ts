@@ -6,7 +6,24 @@ export type PurchaseEntry = {
   tcg: 'pokemon' | 'riftbound' | 'other';
   series: string;
   identifier: string;
-  language: 'fr' | 'en' | 'ja' | 'zh';
+  language:
+    | 'fr'
+    | 'en'
+    | 'ja'
+    | 'zh'
+    | 'zh-Hans'
+    | 'zh-Hant'
+    | 'ko'
+    | 'th'
+    | 'id'
+    | 'de'
+    | 'it'
+    | 'es'
+    | 'pt'
+    | 'es-419'
+    | 'nl'
+    | 'ru'
+    | 'pl';
   condition: 'M' | 'NM' | 'EX' | 'GD' | 'LP' | 'PL' | 'PO';
   marketValue: string;
   discountPercent: string;

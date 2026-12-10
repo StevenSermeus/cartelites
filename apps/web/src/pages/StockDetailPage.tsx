@@ -11,6 +11,7 @@ import { formatMoney, formatDate } from '../shopFormat';
 import { Button } from '../components/ui/button';
 import { PageHeading } from '../components/workspace/PageHeading';
 import { LoadState } from '../components/workspace/LoadState';
+import { ManualCatalogLink } from '../features/stock/ManualCatalogLink';
 import { ProductEditor } from '../features/stock/ProductEditor';
 import { StockTraceability } from '../features/stock/StockTraceability';
 import { ProductGallery } from '../features/stock/ProductGallery';
@@ -30,6 +31,7 @@ export function StockDetailPage() {
   const product = useResource<{ item: Item; photos: { _id: string; filename: string }[] }>(
     `/stock/${encodeURIComponent(id)}/lots`,
   );
+  const [mapping, setMapping] = useState(false);
   const [editing, setEditing] = useState(false),
     [sharing, setSharing] = useState(false),
     [printing, setPrinting] = useState(false),
@@ -56,6 +58,15 @@ export function StockDetailPage() {
               .join(' · ')}
           >
             <Button onClick={() => setEditing(true)}>Modifier l’article</Button>
+            {(item.productType === 'card' || !item.productType) &&
+              item.tcg !== 'other' &&
+              item.status === 'available' && (
+                <Button variant="outline" onClick={() => setMapping(true)}>
+                  {item.catalogueReference || item.catalogueCardId
+                    ? 'Modifier l’association'
+                    : 'Associer au catalogue'}
+                </Button>
+              )}
           </PageHeading>
           <div className="detail-grid">
             <ProductGallery
@@ -171,6 +182,17 @@ export function StockDetailPage() {
             <StockTraceability itemId={id} request={request} />
             <MarketPrices item={item} request={request} />
           </section>
+          {mapping && (
+            <ManualCatalogLink
+              item={item}
+              request={request}
+              onClose={() => setMapping(false)}
+              onChanged={(message) => {
+                product.reload();
+                setNotice(message ?? '');
+              }}
+            />
+          )}
           {editing && (
             <div className="feature-surface">
               <ProductEditor

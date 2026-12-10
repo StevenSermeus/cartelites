@@ -1,11 +1,18 @@
 import './purchase-card-search.css';
 import { ItemThumbnail } from '../../components/workspace/ItemThumbnail';
-import { catalogueImageSources } from '../../../../../packages/domain/src/catalogueImages';
+import {
+  catalogImage,
+  catalogSelection,
+  catalogImageLabel,
+  catalogMessage,
+  catalogLanguageName,
+  type CatalogGame,
+} from '../../../../../packages/domain/src/localCatalog';
+import type { CatalogueReference } from '../../../../../packages/domain/src/cardCatalogue';
+import { catalog } from '../../catalogClient';
 import { PurchaseValuation } from './PurchaseValuation';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router';
-import { searchTcgdex } from '../../../../../packages/domain/src/tcgdexSearch';
-import { searchRiftbound } from '../../../../../packages/domain/src/riftbound';
 import type { PurchaseEntry } from '../../../../../packages/domain/src/purchaseEntry';
 import { usePurchaseDraft } from './PurchaseDraftProvider';
 import { PurchaseLineEditor } from './PurchaseLineEditor';
@@ -19,13 +26,30 @@ type Result = {
   series: string;
   image?: string;
   setId?: string;
+  reference?: CatalogueReference;
+  imageLabel?: string;
+  language?: string;
 };
 export function PurchaseCardsStep() {
   const { draft, update } = usePurchaseDraft(),
     [query, setQuery] = useState(''),
     [game, setGame] = useState<PurchaseEntry['tcg']>('pokemon'),
-    [language, setLanguage] = useState<PurchaseEntry['language']>('fr'),
+    [language, setLanguage] = useState('fr'),
     [page, setPage] = useState(1);
+  const [games, setGames] = useState<CatalogGame[]>([]);
+  const [cursors, setCursors] = useState<(string | undefined)[]>([undefined]);
+  useEffect(() => {
+    let active = true;
+    void catalog
+      .games()
+      .then((data) => {
+        if (active) setGames(data.items);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [result, setResult] = useState<{
     key: string;
     rows: Result[];
@@ -48,42 +72,33 @@ export function PurchaseCardsStep() {
     setError('');
     const timer = setTimeout(async () => {
       try {
-        if (game === 'pokemon') {
-          const data = await searchTcgdex({ query, language, page });
-          if (active)
-            setResult({
-              key,
-              rows: data.cards.map((card) => ({
-                id: card.id,
-                name: card.name,
-                number: card.printedNumber,
-                series: card.setName,
-                setId: card.setId,
-                image: catalogueImageSources(card.image)[0],
-              })),
-              hasMore: data.hasMore,
-              message: data.message,
-            });
-        } else {
-          const data = await searchRiftbound(query);
-          if (active)
-            setResult({
-              key,
-              rows: data
-                .filter((card) => card.language === language)
-                .slice((page - 1) * 24, page * 24)
-                .map((card) => ({
-                  id: card.id,
-                  name: card.name,
-                  number: card.localId,
-                  series: card.setName ?? '',
-                  image: card.image,
-                })),
-              hasMore: data.filter((card) => card.language === language).length > page * 24,
-              message: data.some((card) => card.language === language)
-                ? ''
-                : 'Aucune carte dans cette langue. Choisissez une autre langue ou la saisie manuelle.',
-            });
+        const data = await catalog.search({
+          gameId: game,
+          query,
+          language,
+          cursor: cursors[page - 1],
+          size: 24,
+        });
+        if (active) {
+          setResult({
+            key,
+            rows: data.items.map((card) => ({
+              id: card.id,
+              name: card.name,
+              number: card.number ?? '',
+              series: card.setName ?? '',
+              setId: card.setId,
+              image: catalogImage(card),
+              imageLabel: catalogImageLabel(card),
+              ...catalogSelection(card, data.version),
+            })),
+            hasMore: !!data.nextCursor,
+            message: catalogMessage(data.status),
+          });
+          setCursors((previous) => [
+            ...previous.slice(0, page),
+            ...(data.nextCursor ? [data.nextCursor] : []),
+          ]);
         }
       } catch (reason) {
         if (active) setError(reason instanceof Error ? reason.message : 'Recherche indisponible.');
@@ -106,10 +121,9 @@ export function PurchaseCardsStep() {
       marketValue: '',
       discountPercent: '70',
       askingPrice: '',
-      language,
+      language: (card?.language ?? language) as PurchaseEntry['language'],
       condition: 'NM',
-      catalogueCardId: card?.id,
-      catalogueSetId: card?.setId,
+      catalogueReference: card?.reference,
       catalogueImageUrl: card?.image,
     };
     update({ rows: [...draft.rows, row] });
@@ -144,6 +158,7 @@ export function PurchaseCardsStep() {
           onChange={(event) => {
             setQuery(event.target.value);
             setPage(1);
+            setCursors([undefined]);
           }}
         />
         <div className="filter-bar">
@@ -154,6 +169,7 @@ export function PurchaseCardsStep() {
               onChange={(event) => {
                 setGame(event.target.value as PurchaseEntry['tcg']);
                 setPage(1);
+                setCursors([undefined]);
               }}
             >
               <option value="pokemon">Pokémon</option>
@@ -166,13 +182,16 @@ export function PurchaseCardsStep() {
             <select
               value={language}
               onChange={(event) => {
-                setLanguage(event.target.value as PurchaseEntry['language']);
+                setLanguage(event.target.value);
                 setPage(1);
+                setCursors([undefined]);
               }}
             >
-              {['fr', 'en', 'ja', 'zh'].map((value) => (
+              {Array.from(
+                new Set([language, ...(games.find((item) => item.id === game)?.languages ?? [])]),
+              ).map((value) => (
                 <option key={value} value={value}>
-                  {value.toUpperCase()}
+                  {catalogLanguageName(value)}
                 </option>
               ))}
             </select>
@@ -187,7 +206,7 @@ export function PurchaseCardsStep() {
       <div className="record-list">
         {rows.map((card) => {
           const added = draft.rows.find(
-            (row) => row.key === editing && row.catalogueCardId === card.id,
+            (row) => row.key === editing && row.catalogueReference?.cardId === card.id,
           );
           return (
             <div key={card.id}>
@@ -198,6 +217,7 @@ export function PurchaseCardsStep() {
                   <small>
                     {card.series} · {card.number}
                   </small>
+                  {card.imageLabel && <small>{card.imageLabel}</small>}
                 </span>
                 <Button
                   className="purchase-card-result-add"
@@ -212,7 +232,7 @@ export function PurchaseCardsStep() {
           );
         })}
       </div>
-      {rows.length > 0 && (
+      {result.key === key && (rows.length > 0 || result.hasMore || page > 1) && (
         <div className="actions">
           <Button
             variant="outline"
@@ -234,7 +254,10 @@ export function PurchaseCardsStep() {
       <h2 className="page-section">Cartes du rachat ({draft.rows.length})</h2>
       {draft.rows
         .filter(
-          (row) => !(row.key === editing && rows.some((card) => card.id === row.catalogueCardId)),
+          (row) =>
+            !(
+              row.key === editing && rows.some((card) => card.id === row.catalogueReference?.cardId)
+            ),
         )
         .map(edit)}
       {!draft.rows.length && <p>Recherchez une carte ou ajoutez-la manuellement pour commencer.</p>}

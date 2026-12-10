@@ -1,3 +1,8 @@
+import {
+  manualCatalogLanguages,
+  catalogLanguageName,
+} from '../../../../../packages/domain/src/localCatalog';
+import type { BusinessLanguage } from '../../../../../packages/domain/src/scannerLanguages';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
 import { AttachmentTile } from '../shared/AttachmentTile';
 import { assertCatalogueBusinessLanguage, type CatalogueReference } from '@tcg-marge/domain';
@@ -97,7 +102,7 @@ type Draft = {
   description: string;
   series: string;
   identifier: string;
-  language: '' | 'fr' | 'en' | 'ja' | 'zh';
+  language: '' | BusinessLanguage;
   tcg: '' | 'pokemon' | 'riftbound' | 'other';
   condition: '' | NonNullable<ConsignmentEntry['condition']>;
   gradingCompany: '' | NonNullable<ConsignmentEntry['gradingCompany']>;
@@ -249,9 +254,26 @@ export function ConsignmentScreen({
     'deposit',
     `${scanDraftId.current}:${resetVersion}`,
     (selection) => {
-      const {recognition}=selection;
+      const { recognition } = selection;
       if (busy) return false;
-      const row = { ...fresh(), productType: 'card' as const, tcg: 'pokemon' as const, photo: null, ...(recognition ? {name:recognition.card.name,series:recognition.card.setName,identifier:recognition.card.printedNumber,language:recognition.language,catalogueReference:recognition.card.reference,catalogueImageUrl:recognition.card.image?.startsWith('https://') ? recognition.card.image : undefined} : {}) };
+      const row = {
+        ...fresh(),
+        productType: 'card' as const,
+        tcg: 'pokemon' as const,
+        photo: null,
+        ...(recognition
+          ? {
+              name: recognition.card.name,
+              series: recognition.card.setName,
+              identifier: recognition.card.printedNumber,
+              language: recognition.language,
+              catalogueReference: recognition.card.reference,
+              catalogueImageUrl: recognition.card.image?.startsWith('https://')
+                ? recognition.card.image
+                : undefined,
+            }
+          : {}),
+      };
       setRows((previous) => [...previous, row]);
       setEditingDraft(row.key);
       return true;
@@ -402,7 +424,7 @@ export function ConsignmentScreen({
       if (dueAt !== undefined && dueAt < occurredAt)
         throw new Error('L’échéance ne peut pas précéder le dépôt.');
       const items: ConsignmentEntry[] = rows.map((r) => {
-        assertCatalogueBusinessLanguage(r.catalogueReference,r.language);
+        assertCatalogueBusinessLanguage(r.catalogueReference, r.language);
         if (!r.name.trim()) throw new Error('Chaque article doit avoir un nom.');
         return {
           operationId: r.key,
@@ -1036,19 +1058,25 @@ export function ConsignmentScreen({
                                         onChangeText={(identifier) => patch(r.key, { identifier })}
                                       />
                                       {r.catalogueReference ? (
-                                        <Text style={{color:colors.text}}>CardCorpus · {r.catalogueReference.printedLanguage} · {r.catalogueReference.cardId}</Text>
+                                        <Text style={{ color: colors.text }}>
+                                          CardCorpus · {r.catalogueReference.printedLanguage} ·{' '}
+                                          {r.catalogueReference.cardId}
+                                        </Text>
                                       ) : (
-                                      <Choices
-                                        value={r.language}
-                                        onChange={(language) => patch(r.key, { language })}
-                                        values={[
-                                          ['', 'Langue libre'],
-                                          ['fr', 'FR'],
-                                          ['en', 'EN'],
-                                          ['ja', 'JA'],
-                                          ['zh', 'Chinois'],
-                                        ]}
-                                      />
+                                        <Choices
+                                          value={r.language}
+                                          onChange={(language) => patch(r.key, { language })}
+                                          values={[
+                                            ['', 'Langue libre'],
+                                            ...manualCatalogLanguages.map(
+                                              (language) =>
+                                                [language, catalogLanguageName(language)] as [
+                                                  BusinessLanguage,
+                                                  string,
+                                                ],
+                                            ),
+                                          ]}
+                                        />
                                       )}
                                     </FormSection>
                                     {r.productType === 'card' && (
@@ -1110,11 +1138,19 @@ export function ConsignmentScreen({
                                     <FormSection
                                       title="Photos et justificatifs"
                                       summary={
-                                        (r.photo ? (r.photo.mimeType.startsWith('image/') ? 'Photo ajoutée' : r.photo.name) : '') ||
-                                        'Ajouter une photo ou un document (facultatif)'
+                                        (r.photo
+                                          ? r.photo.mimeType.startsWith('image/')
+                                            ? 'Photo ajoutée'
+                                            : r.photo.name
+                                          : '') || 'Ajouter une photo ou un document (facultatif)'
                                       }
                                     >
-                                      {!r.photo && r.catalogueImageUrl && <CatalogueThumbnail image={r.catalogueImageUrl} name={r.name} />}
+                                      {!r.photo && r.catalogueImageUrl && (
+                                        <CatalogueThumbnail
+                                          image={r.catalogueImageUrl}
+                                          name={r.name}
+                                        />
+                                      )}
                                       <AttachmentPreview
                                         outlinedActions
                                         current={r.photo}

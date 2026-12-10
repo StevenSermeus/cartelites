@@ -1,5 +1,7 @@
-import {catalogueReference,productCatalogue} from '../shared/catalogueReference';
-import {activityTables} from '../shared/itemActivity';
+import { marketTables } from '../shared/marketCapture';
+import { catalogTables } from '../shared/catalogSchema';
+import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
+import { activityTables } from '../shared/itemActivity';
 import { allocation } from './inventoryValidators';
 import { signatureValidator } from './signatures';
 import { defineSchema, defineTable } from 'convex/server';
@@ -7,18 +9,40 @@ import { v } from 'convex/values';
 import { salePaymentStatusValidator, salePaymentValidator } from './salePayments';
 
 export default defineSchema({
+  ...marketTables,
+  ...catalogTables,
   ...activityTables,
   gradingCompanies: defineTable({
-    name: v.string(), normalizedName: v.string(), abbreviation: v.optional(v.string()),
-    website: v.optional(v.string()), archivedAt: v.optional(v.number()),
-    revision: v.number(), createdBy: v.string(), updatedBy: v.string(), createdAt: v.number(), updatedAt: v.number(),
+    name: v.string(),
+    normalizedName: v.string(),
+    abbreviation: v.optional(v.string()),
+    website: v.optional(v.string()),
+    archivedAt: v.optional(v.number()),
+    revision: v.number(),
+    createdBy: v.string(),
+    updatedBy: v.string(),
+    createdAt: v.number(),
+    updatedAt: v.number(),
   }).index('by_name', ['normalizedName']),
-  purchaseEdits: defineTable({ ownerId: v.string(), operationId: v.string(), operationDigest: v.string(), purchaseId: v.id('purchases'), before: v.any(), itemIds: v.array(v.id('items')), createdAt: v.number() }).index('by_owner_operation', ['ownerId', 'operationId']),
+  purchaseEdits: defineTable({
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    purchaseId: v.id('purchases'),
+    before: v.any(),
+    itemIds: v.array(v.id('items')),
+    createdAt: v.number(),
+  }).index('by_owner_operation', ['ownerId', 'operationId']),
   accounts: defineTable({
     email: v.string(),
     passwordHash: v.string(),
     signatory: v.optional(
-      v.object({ firstName: v.string(), lastName: v.string(), capacity: v.string(), signature: v.optional(v.union(signatureValidator, v.null())) }),
+      v.object({
+        firstName: v.string(),
+        lastName: v.string(),
+        capacity: v.string(),
+        signature: v.optional(v.union(signatureValidator, v.null())),
+      }),
     ),
     sessionVersion: v.optional(v.number()),
     createdAt: v.number(),
@@ -80,9 +104,10 @@ export default defineSchema({
     labelPreparedAt: v.optional(v.number()),
     revision: v.optional(v.number()),
     variant: v.optional(v.string()),
-    publicAttributes: v.optional(v.record(v.string(),v.string())),
-    privateAttributes: v.optional(v.record(v.string(),v.string())),
+    publicAttributes: v.optional(v.record(v.string(), v.string())),
+    privateAttributes: v.optional(v.record(v.string(), v.string())),
     privateNotes: v.optional(v.string()),
+    catalogueLinkProvenance: v.optional(v.string()),
     catalogueReference: v.optional(catalogueReference),
     catalogueCardId: v.optional(v.string()),
     catalogueSetId: v.optional(v.string()),
@@ -90,7 +115,9 @@ export default defineSchema({
     ownerId: v.string(),
     operationId: v.string(),
     purchaseId: v.optional(v.id('purchases')),
-    origin: v.optional(v.union(v.literal('purchase'), v.literal('consignment'), v.literal('supplier'))),
+    origin: v.optional(
+      v.union(v.literal('purchase'), v.literal('consignment'), v.literal('supplier')),
+    ),
     consignmentId: v.optional(v.id('consignments')),
     productType: v.optional(v.union(v.literal('card'), v.literal('sealed'), v.literal('other'))),
     description: v.optional(v.string()),
@@ -100,8 +127,11 @@ export default defineSchema({
     agreedPriceCents: v.optional(v.number()),
     returnedAt: v.optional(v.number()),
     quantity: v.optional(v.number()),
-    format: v.optional(v.union(v.literal('display'), v.literal('booster'), v.literal('box'), v.literal('other'))),
-    packSize: v.optional(v.number()), taxRateBps: v.optional(v.number()),
+    format: v.optional(
+      v.union(v.literal('display'), v.literal('booster'), v.literal('box'), v.literal('other')),
+    ),
+    packSize: v.optional(v.number()),
+    taxRateBps: v.optional(v.number()),
     coverPhotoId: v.optional(v.id('attachments')),
     purchaseOccurredAt: v.number(),
     name: v.string(),
@@ -110,7 +140,27 @@ export default defineSchema({
     identifier: v.optional(v.string()),
     serialNumber: v.optional(v.string()),
     catalogueImageUrl: v.optional(v.string()),
-    language: v.optional(v.union(v.literal('fr'), v.literal('en'), v.literal('ja'), v.literal('zh'))),
+    language: v.optional(
+      v.union(
+        v.literal('fr'),
+        v.literal('en'),
+        v.literal('ja'),
+        v.literal('zh'),
+        v.literal('zh-Hans'),
+        v.literal('zh-Hant'),
+        v.literal('ko'),
+        v.literal('th'),
+        v.literal('id'),
+        v.literal('de'),
+        v.literal('it'),
+        v.literal('es'),
+        v.literal('pt'),
+        v.literal('es-419'),
+        v.literal('nl'),
+        v.literal('ru'),
+        v.literal('pl'),
+      ),
+    ),
     condition: v.optional(
       v.union(
         v.literal('M'),
@@ -122,9 +172,7 @@ export default defineSchema({
         v.literal('PO'),
       ),
     ),
-    gradingCompany: v.optional(
-      v.string(),
-    ),
+    gradingCompany: v.optional(v.string()),
     gradingGrade: v.optional(v.string()),
     gradingCertificate: v.optional(v.string()),
     gradingNotes: v.optional(v.string()),
@@ -137,7 +185,8 @@ export default defineSchema({
       v.literal('available'),
       v.literal('sold'),
       v.literal('cancelled'),
-      v.literal('returned'), v.literal('donated'),
+      v.literal('returned'),
+      v.literal('donated'),
     ),
     createdAt: v.number(),
   })
@@ -147,18 +196,29 @@ export default defineSchema({
     .index('by_purchase', ['purchaseId'])
     .index('by_consignment', ['consignmentId'])
     .index('by_owner_operation', ['ownerId', 'operationId'])
-    .index('by_public_id', ['publicId']),
+    .index('by_public_id', ['publicId'])
+    .index('by_catalog_card', ['catalogueReference.cardId']),
   labelPrintJobs: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
     mode: v.union(v.literal('toPrint'), v.literal('toReprint'), v.literal('items')),
-    entries: v.array(v.object({
-      itemId: v.id('items'), publicId: v.string(), name: v.string(), identifier: v.optional(v.string()),
-      priceCents: v.union(v.number(), v.null()), condition: v.string(),
-    })),
+    entries: v.array(
+      v.object({
+        itemId: v.id('items'),
+        publicId: v.string(),
+        name: v.string(),
+        identifier: v.optional(v.string()),
+        priceCents: v.union(v.number(), v.null()),
+        condition: v.string(),
+      }),
+    ),
     remaining: v.number(),
     createdAt: v.number(),
-    confirmOperationId: v.optional(v.string()), confirmDigest: v.optional(v.string()),
-    confirmedItemIds: v.optional(v.array(v.id('items'))), confirmedAt: v.optional(v.number()),
+    confirmOperationId: v.optional(v.string()),
+    confirmDigest: v.optional(v.string()),
+    confirmedItemIds: v.optional(v.array(v.id('items'))),
+    confirmedAt: v.optional(v.number()),
   }).index('by_owner_operation', ['ownerId', 'operationId']),
   stockVisibilityOperations: defineTable({
     ownerId: v.string(),
@@ -185,12 +245,17 @@ export default defineSchema({
     cancelDigest: v.optional(v.string()),
     itemId: v.id('items'),
     occurredAt: v.number(),
-    quantity: v.optional(v.number()), costCents: v.optional(v.number()),
-    allocations: v.optional(v.array(allocation)), itemName: v.optional(v.string()),
-    taxRateBps: v.optional(v.number()), vatRegime: v.optional(v.union(v.literal('margin'), v.literal('other'))),
+    quantity: v.optional(v.number()),
+    costCents: v.optional(v.number()),
+    allocations: v.optional(v.array(allocation)),
+    itemName: v.optional(v.string()),
+    taxRateBps: v.optional(v.number()),
+    vatRegime: v.optional(v.union(v.literal('margin'), v.literal('other'))),
     salePriceCents: v.number(),
     customerName: v.optional(v.string()),
-    origin: v.optional(v.union(v.literal('purchase'), v.literal('consignment'), v.literal('supplier'))),
+    origin: v.optional(
+      v.union(v.literal('purchase'), v.literal('consignment'), v.literal('supplier')),
+    ),
     consignmentId: v.optional(v.id('consignments')),
     sellerId: v.optional(v.id('sellers')),
     commissionRateBps: v.optional(v.number()),
@@ -206,9 +271,16 @@ export default defineSchema({
     .index('by_item_status', ['itemId', 'status'])
     .index('by_seller', ['sellerId']),
   saleCancellations: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    saleId: v.id('sales'), createdAt: v.number(), applied: v.optional(v.boolean()),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_sale', ['saleId']).index('by_sale_applied', ['saleId', 'applied']),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    saleId: v.id('sales'),
+    createdAt: v.number(),
+    applied: v.optional(v.boolean()),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_sale', ['saleId'])
+    .index('by_sale_applied', ['saleId', 'applied']),
   salePaymentEvents: defineTable({
     ownerId: v.string(),
     operationId: v.string(),
@@ -284,17 +356,33 @@ export default defineSchema({
     .index('by_owner_operation', ['ownerId', 'operationId'])
     .index('by_item', ['itemId']),
   consignmentReturns: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    consignmentId: v.id('consignments'), occurredAt: v.number(),
-    itemIds: v.array(v.id('items')), conditionNotes: v.string(),
-    completedAt: v.optional(v.number()), createdAt: v.number(),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_consignment', ['consignmentId']),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    consignmentId: v.id('consignments'),
+    occurredAt: v.number(),
+    itemIds: v.array(v.id('items')),
+    conditionNotes: v.string(),
+    completedAt: v.optional(v.number()),
+    createdAt: v.number(),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_consignment', ['consignmentId']),
   consignmentDocuments: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    sellerId: v.id('sellers'), kind: v.union(v.literal('statement'), v.literal('payment')),
-    snapshot: v.any(), identity: v.optional(v.any()), createdAt: v.number(),
-    objectKey: v.optional(v.string()), sha256: v.optional(v.string()), filename: v.optional(v.string()),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_seller', ['sellerId']),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    sellerId: v.id('sellers'),
+    kind: v.union(v.literal('statement'), v.literal('payment')),
+    snapshot: v.any(),
+    identity: v.optional(v.any()),
+    createdAt: v.number(),
+    objectKey: v.optional(v.string()),
+    sha256: v.optional(v.string()),
+    filename: v.optional(v.string()),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_seller', ['sellerId']),
   signedReceipts: defineTable({
     ownerId: v.string(),
     kind: v.union(v.literal('purchase'), v.literal('consignment'), v.literal('consignment_return')),
@@ -317,45 +405,106 @@ export default defineSchema({
     messageId: v.optional(v.string()),
   }).index('by_target', ['kind', 'targetId']),
   supplierReceipts: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    supplier: v.string(), reference: v.string(), occurredAt: v.number(), createdAt: v.number(),
-    itemIds: v.array(v.id('items')), totalCostCents: v.number(),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    supplier: v.string(),
+    reference: v.string(),
+    occurredAt: v.number(),
+    createdAt: v.number(),
+    itemIds: v.array(v.id('items')),
+    totalCostCents: v.number(),
   }).index('by_owner_operation', ['ownerId', 'operationId']),
   stockLots: defineTable({
-    itemId: v.id('items'), receiptId: v.optional(v.id('supplierReceipts')),
-    openingId: v.optional(v.id('stockOpenings')), received: v.number(), remaining: v.number(),
-    totalCostCents: v.number(), remainingCostCents: v.number(), occurredAt: v.number(),
-    taxRateBps: v.number(), createdAt: v.number(),
-  }).index('by_item', ['itemId']).index('by_receipt', ['receiptId']).index('by_opening', ['openingId']),
+    itemId: v.id('items'),
+    receiptId: v.optional(v.id('supplierReceipts')),
+    openingId: v.optional(v.id('stockOpenings')),
+    received: v.number(),
+    remaining: v.number(),
+    totalCostCents: v.number(),
+    remainingCostCents: v.number(),
+    occurredAt: v.number(),
+    taxRateBps: v.number(),
+    createdAt: v.number(),
+  })
+    .index('by_item', ['itemId'])
+    .index('by_receipt', ['receiptId'])
+    .index('by_opening', ['openingId']),
   stockOpenings: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    sourceId: v.id('items'), targetId: v.id('items'), quantity: v.number(), packSize: v.number(),
-    allocations: v.array(allocation), occurredAt: v.number(), cancelledAt: v.optional(v.number()),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_source', ['sourceId']),
-  stockGifts: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    itemId: v.id('items'), itemName: v.string(), quantity: v.number(), occurredAt: v.number(),
-    recipient: v.optional(v.string()), reason: v.string(), note: v.optional(v.string()),
-    costCents: v.optional(v.number()), allocations: v.array(allocation), purchaseId: v.optional(v.id('purchases')),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    sourceId: v.id('items'),
+    targetId: v.id('items'),
+    quantity: v.number(),
+    packSize: v.number(),
+    allocations: v.array(allocation),
+    occurredAt: v.number(),
     cancelledAt: v.optional(v.number()),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_date', ['occurredAt']).index('by_item', ['itemId']),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_source', ['sourceId']),
+  stockGifts: defineTable({
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    itemId: v.id('items'),
+    itemName: v.string(),
+    quantity: v.number(),
+    occurredAt: v.number(),
+    recipient: v.optional(v.string()),
+    reason: v.string(),
+    note: v.optional(v.string()),
+    costCents: v.optional(v.number()),
+    allocations: v.array(allocation),
+    purchaseId: v.optional(v.id('purchases')),
+    cancelledAt: v.optional(v.number()),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_date', ['occurredAt'])
+    .index('by_item', ['itemId']),
   inventoryReversals: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
   }).index('by_owner_operation', ['ownerId', 'operationId']),
   saleTickets: defineTable({
-    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(),
-    saleIds: v.array(v.id('sales')), anchorId: v.id('sales'), snapshot: v.any(),
-    identity: v.optional(v.any()), createdAt: v.number(),
-    objectKey: v.optional(v.string()), sha256: v.optional(v.string()), filename: v.optional(v.string()),
-  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_sale', ['anchorId']),
-  saleTicketLinks: defineTable({saleId:v.id('sales'),ticketId:v.id('saleTickets')}).index('by_sale',['saleId']),
+    ownerId: v.string(),
+    operationId: v.string(),
+    operationDigest: v.string(),
+    saleIds: v.array(v.id('sales')),
+    anchorId: v.id('sales'),
+    snapshot: v.any(),
+    identity: v.optional(v.any()),
+    createdAt: v.number(),
+    objectKey: v.optional(v.string()),
+    sha256: v.optional(v.string()),
+    filename: v.optional(v.string()),
+  })
+    .index('by_owner_operation', ['ownerId', 'operationId'])
+    .index('by_sale', ['anchorId']),
+  saleTicketLinks: defineTable({ saleId: v.id('sales'), ticketId: v.id('saleTickets') }).index(
+    'by_sale',
+    ['saleId'],
+  ),
   ticketEmails: defineTable({
-    ticketId: v.id('saleTickets'), operationId: v.string(), recipient: v.string(),
-    status: v.union(v.literal('sending'), v.literal('accepted'), v.literal('failed'), v.literal('unknown')),
-    createdAt: v.number(), messageId: v.optional(v.string()),
-  }).index('by_operation', ['operationId']).index('by_ticket', ['ticketId']),
+    ticketId: v.id('saleTickets'),
+    operationId: v.string(),
+    recipient: v.string(),
+    status: v.union(
+      v.literal('sending'),
+      v.literal('accepted'),
+      v.literal('failed'),
+      v.literal('unknown'),
+    ),
+    createdAt: v.number(),
+    messageId: v.optional(v.string()),
+  })
+    .index('by_operation', ['operationId'])
+    .index('by_ticket', ['ticketId']),
   attachments: defineTable({
-    operationId: v.optional(v.string()), operationDigest: v.optional(v.string()),
+    operationId: v.optional(v.string()),
+    operationDigest: v.optional(v.string()),
     supplierReceiptId: v.optional(v.id('supplierReceipts')),
     giftId: v.optional(v.id('stockGifts')),
 

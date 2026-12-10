@@ -50,83 +50,45 @@ export function cardmarketProductUrl(product: number): string {
   return `https://www.cardmarket.com/en/Pokemon/Products?idProduct=${product}`;
 }
 
+/** Resolve only verified imported mappings through the configured shop instance. */
 export async function resolveCardmarketProduct(
   card: CatalogueCard,
   signal: AbortSignal,
-  transport: typeof fetch = fetch,
+  transport: (path: string, init?: RequestInit) => Promise<Response> = async (path, init) =>
+    (await import('../../auth/session')).instanceFetch(path, init),
 ): Promise<CardmarketProduct | null> {
   const ref = card.reference;
-  if (ref.provider !== 'cardcorpus') return null;
-  async function load(kind: string, id: string): Promise<Record<string, unknown> | undefined> {
-    const segments = id.split('/');
-    if (segments.some((part) => !part || part === '.' || part === '..')) return undefined;
-    const response = await transport(
-      `https://pokemon.cardcorpus.com/v1/${kind}/${segments.map(encodeURIComponent).join('/')}.json`,
-      { signal },
-    );
-    if (response.status === 404) return undefined;
-    if (!response.ok) throw new Error('Correspondance Cardmarket indisponible');
-    return object(await response.json());
-  }
-  if (ref.setId.split('/').length !== 2) return null;
-  const direct = cardmarketProduct(card, await load('marketplaces', ref.setId));
-  if (direct) return direct;
-  // Western-language offers share products. Follow explicit counterpart links, never names,
-  // card numbers, reprintOf or an assumed French-to-English id substitution.
-  if (!['fr', 'de', 'es', 'it', 'pt'].includes(ref.printedLanguage)) return null;
-  const sourceSet = await load('sets', ref.setId);
-  if (sourceSet?.id !== ref.setId || !Array.isArray(sourceSet.cards)) return null;
-  const source = sourceSet.cards.map(object).find((value) => value?.id === ref.cardId);
-  const paintingId = object(source?.painting)?.id;
-  if (!source || typeof paintingId !== 'string') return null;
-  const painting = await load('paintings', paintingId);
-  if (painting?.id !== paintingId) return null;
-  const print = object(object(object(painting.prints)?.[ref.setId])?.[ref.cardId]);
-  const counterpart = object(object(object(print?.links)?.counterparts)?.english);
-  if (
-    !counterpart ||
-    counterpart.via ||
-    counterpart.$kind !== 'card' ||
-    typeof counterpart.set !== 'string' ||
-    !counterpart.set.startsWith('english/') ||
-    typeof counterpart.id !== 'string'
-  )
+  if (ref.provider !== 'cardcorpus' && ref.provider !== 'catalog') return null;
+  const params = new URLSearchParams({
+    gameId: 'pokemon',
+    language: ref.printedLanguage,
+    provider: ref.provider,
+    setId: ref.setId,
+    cardId: ref.cardId,
+  });
+  if (ref.provider === 'cardcorpus' && ref.variantId) params.set('variantId', ref.variantId);
+  if (ref.provider === 'catalog' && ref.printingId) params.set('printingId', ref.printingId);
+  if (signal.aborted) throw new Error('Recherche annulée');
+  const response = await transport('/card-catalog/market-links?' + params, { signal });
+  if (signal.aborted) throw new Error('Recherche annulée');
+  if (!response.ok) throw new Error('Correspondance Cardmarket indisponible');
+  const data = object(await response.json());
+  if (data?.status === 'unavailable') throw new Error('Correspondance Cardmarket indisponible');
+  if (data?.status !== 'ok' || !Array.isArray(data.items) || data.items.length !== 1) return null;
+  const mapping = object(data.items[0]);
+  if (!productId(mapping?.product) || !['card', 'variant'].includes(String(mapping?.scope)))
     return null;
   if (
-    !Array.isArray(sourceSet.links) ||
-    !sourceSet.links.some((value) => {
-      const link = object(value);
-      return link?.id === counterpart.set && link?.relation === 'equivalent';
-    })
+    ((ref.provider === 'cardcorpus' && ref.variantId) ||
+      (ref.provider === 'catalog' && ref.printingId)) &&
+    mapping.scope !== 'variant'
   )
     return null;
-  const targetSet = await load('sets', counterpart.set);
-  if (targetSet?.id !== counterpart.set || !Array.isArray(targetSet.cards)) return null;
-  const target = targetSet.cards.map(object).find((value) => value?.id === counterpart.id);
-  if (!target || !Array.isArray(source.variants) || !Array.isArray(target.variants)) return null;
-  const sourceVariant = source.variants
-    .map(object)
-    .find((value) => value?.id === (ref.variantId ?? source.defaultVariant));
-  if (!sourceVariant) return null;
-  const variants = target.variants
-    .map(object)
-    .filter(
-      (value) =>
-        value &&
-        ['finish', 'material', 'edition'].every((key) => value[key] === sourceVariant[key]) &&
-        (!sourceVariant.stamp || value.stamp === sourceVariant.stamp),
-    );
-  if (variants.length !== 1 || typeof variants[0]?.id !== 'string') return null;
-  const mappedCard: CatalogueCard = {
-    ...card,
-    reference: {
-      ...ref,
-      setId: counterpart.set,
-      cardId: counterpart.id,
-      variantId: variants[0].id,
-    },
+  return {
+    product: mapping.product,
+    scope: mapping.scope as 'variant' | 'card',
+    ...(mapping.reverseHolo === true ? { reverseHolo: true } : {}),
   };
-  return cardmarketProduct(mappedCard, await load('marketplaces', counterpart.set));
 }
 
 /** Website offer filters (distinct from the authenticated API parameter names). */

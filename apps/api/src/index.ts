@@ -1,3 +1,5 @@
+import { cardCatalogRoutes } from './routes/cardCatalog.js';
+import { marketCaptureRoutes } from './routes/marketCapture.js';
 import { assertBackendModel } from './db/backendModel.js';
 import { publicConfigRoutes } from './routes/publicConfig.js';
 import { receiptRoutes } from './routes/receipts.js';
@@ -22,16 +24,44 @@ app.use(
   cors({
     origin: env.WEB_ORIGIN,
     credentials: true,
-    allowHeaders: ['Content-Type', 'Authorization', 'X-CSRF-Token', 'X-Client-Platform', 'X-Session-Activity', 'X-Market-Research', 'X-Expected-Account-ID'],
+    allowHeaders: [
+      'Content-Type',
+      'Authorization',
+      'X-CSRF-Token',
+      'X-Client-Platform',
+      'X-Session-Activity',
+      'X-Market-Research',
+      'X-Expected-Account-ID',
+    ],
     exposeHeaders: ['X-CSRF-Token', 'X-Access-Token'],
     allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
   }),
 );
-app.route('/',publicConfigRoutes());
+app.route('/', publicConfigRoutes());
 app.get('/.well-known/jwks.json', async (c) => c.json(await jwks()));
-app.get('/api/v1/instance', (c) => c.json({ service: 'tcg-marge-api', apiVersion: 1, imageUploadFormats: ['image/jpeg', 'image/png', 'image/webp'], convexUrl: env.CONVEX_URL, publicSiteUrl: env.PUBLIC_SITE_URL ?? env.WEB_ORIGIN }));
+app.get('/api/v1/instance', (c) =>
+  c.json({
+    service: 'tcg-marge-api',
+    apiVersion: 1,
+    imageUploadFormats: ['image/jpeg', 'image/png', 'image/webp'],
+    convexUrl: env.CONVEX_URL,
+    publicSiteUrl: env.PUBLIC_SITE_URL ?? env.WEB_ORIGIN,
+  }),
+);
 app.route('/api/v1/auth', authRoutes(repo));
 app.route('/', catalogueRoutes());
+app.route(
+  '/',
+  cardCatalogRoutes(undefined, (event) =>
+    console.info(JSON.stringify({ kind: 'catalog-query', ...event })),
+  ),
+);
+app.route(
+  '/api/v1',
+  marketCaptureRoutes(repo, undefined, (event) =>
+    console.info(JSON.stringify({ kind: 'market-capture', ...event })),
+  ),
+);
 app.route('/', publicCardRoutes());
 app.route('/api/v1/receipts', receiptRoutes(repo));
 app.route('/api/v1', marketPriceRoutes(repo));

@@ -18,7 +18,12 @@ export const consignmentSchema = z
     reference: z.string().trim().min(1).max(200),
     notes: z.string().trim().max(5000).optional(),
     flowVersion: z.literal(2).optional(),
-    contractTerms: z.object({ version: z.string().trim().min(1).max(100), text: z.string().trim().min(1).max(10000) }).optional(),
+    contractTerms: z
+      .object({
+        version: z.string().trim().min(1).max(100),
+        text: z.string().trim().min(1).max(10000),
+      })
+      .optional(),
     dueAt: timestamp.optional(),
     items: z
       .array(
@@ -30,9 +35,29 @@ export const consignmentSchema = z
           tcg: z.enum(['pokemon', 'riftbound', 'other']).optional(),
           series: z.string().trim().max(300).optional(),
           identifier: z.string().trim().max(200).optional(),
-        catalogueReference: CatalogueReferenceSchema.optional(),
+          catalogueReference: CatalogueReferenceSchema.optional(),
           catalogueImageUrl: z.string().url().optional(),
-          language: z.enum(['fr', 'en', 'ja', 'zh']).optional(),
+          language: z
+            .enum([
+              'fr',
+              'en',
+              'ja',
+              'zh',
+              'zh-Hans',
+              'zh-Hant',
+              'ko',
+              'th',
+              'id',
+              'de',
+              'it',
+              'es',
+              'pt',
+              'es-419',
+              'nl',
+              'ru',
+              'pl',
+            ])
+            .optional(),
           condition: z.enum(['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO']).optional(),
           gradingCompany: z.string().trim().min(1).max(100).optional(),
           gradingGrade: z.string().trim().max(32).optional(),
@@ -45,8 +70,23 @@ export const consignmentSchema = z
       .min(1)
       .max(200),
   })
-  .superRefine((value, ctx) => { value.items.forEach((item,index) => { try { assertCatalogueBusinessLanguage(item.catalogueReference,item.language); } catch(error) { ctx.addIssue({code:'custom',path:['items',index,'catalogueReference'],message:(error as Error).message}); } }); })
-  .refine((value) => value.flowVersion !== 2 || !!value.contractTerms, { message: 'Les conditions du contrat sont requises.', path: ['contractTerms'] })
+  .superRefine((value, ctx) => {
+    value.items.forEach((item, index) => {
+      try {
+        assertCatalogueBusinessLanguage(item.catalogueReference, item.language);
+      } catch (error) {
+        ctx.addIssue({
+          code: 'custom',
+          path: ['items', index, 'catalogueReference'],
+          message: (error as Error).message,
+        });
+      }
+    });
+  })
+  .refine((value) => value.flowVersion !== 2 || !!value.contractTerms, {
+    message: 'Les conditions du contrat sont requises.',
+    path: ['contractTerms'],
+  })
   .refine((value) => value.dueAt === undefined || value.dueAt >= value.occurredAt, {
     message: 'L’échéance ne peut pas précéder le dépôt.',
     path: ['dueAt'],
