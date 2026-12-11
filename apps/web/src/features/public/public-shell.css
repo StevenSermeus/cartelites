@@ -366,11 +366,19 @@
 .public-shell .social-links {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 8px;
 }
 .public-shell .social-links a {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  box-sizing: border-box;
   min-height: 40px;
-  padding: 0 14px;
+  padding: 0 16px;
+  line-height: 1;
+  white-space: nowrap;
   border-radius: 999px;
   border: 1px solid var(--public-hairline);
   background: color-mix(in srgb, var(--public-card-solid) 70%, transparent);
@@ -384,8 +392,14 @@
   color: var(--primary);
 }
 .public-shell .social-links svg {
-  width: 14px;
-  height: 14px;
+  display: block;
+  width: 18px;
+  height: 18px;
+  flex: 0 0 18px;
+  color: var(--primary);
+}
+.public-shell .social-links a:hover svg {
+  color: inherit;
 }
 
 /* Loading, error and empty states */
