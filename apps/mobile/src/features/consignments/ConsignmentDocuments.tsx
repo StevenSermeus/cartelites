@@ -1,4 +1,5 @@
 import { documentVersion } from '../../data/documentVersion';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { MotionModal as Modal } from '../shared/MotionModal';
 import { captureAccountScope, getSessionScope } from '../../auth/session';
 import { shopDay, shopDayTimestamp } from '../../data/shopCalendar';
@@ -6,7 +7,6 @@ import { DateField } from '../shared/DateField';
 import { shopTimezone } from '../../theme/shopFormatting';
 import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import { useTheme } from '../../theme/useFeatureTheme';
 import {
@@ -218,7 +218,7 @@ export function ConsignmentDocuments({
         presentationStyle="fullScreen"
         onRequestClose={() => setReturnOpen(false)}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <BackdropSafeArea>
           <View
             style={{
               height: 51,
@@ -276,7 +276,7 @@ export function ConsignmentDocuments({
               !selected.length || !notes.trim(),
             )}
           </View>
-        </SafeAreaView>
+        </BackdropSafeArea>
       </Modal>
       {viewPdf && pdf && (
         <ReceiptPdfViewer

@@ -1,3 +1,4 @@
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import {
   manualCatalogLanguages,
   catalogLanguageName,
@@ -28,7 +29,6 @@ import {
   ActionSheetIOS,
   Alert,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field } from '../shared/Field';
 import { PurchaseValuation } from './PurchaseValuation';
 import { purchaseValuation } from '../../data/purchaseValuation';
@@ -670,7 +670,7 @@ export function PurchaseEditor({
         setExpanded(null);
       }}
     >
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <BackdropSafeArea>
         <View style={s.nav}>
           <Pressable
             accessibilityRole="button"
@@ -726,7 +726,7 @@ export function PurchaseEditor({
             </View>
           )}
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </BackdropSafeArea>
     </Modal>
   );
 }

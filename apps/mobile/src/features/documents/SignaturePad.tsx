@@ -1,4 +1,5 @@
 import { MotionModal as Modal } from '../shared/MotionModal';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { useTheme } from '../../theme/useFeatureTheme';
 import { useMemo, useRef, useState } from 'react';
 import {
@@ -8,7 +9,6 @@ import {
   useWindowDimensions,
   type GestureResponderEvent,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { validSignature } from '../../../../../packages/domain/src/signature';
 import type { Signature } from '../../../../../packages/domain/src/signature';
 function SignatureCanvas({
@@ -234,7 +234,7 @@ export function SignaturePad({
         supportedOrientations={['portrait', 'landscape-left', 'landscape-right']}
         onRequestClose={() => setOpen(false)}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <BackdropSafeArea>
           <View
             style={{
               minHeight: 51,
@@ -321,7 +321,7 @@ export function SignaturePad({
               </Text>
             </Pressable>
           </View>
-        </SafeAreaView>
+        </BackdropSafeArea>
       </Modal>
     </View>
   );

@@ -1,4 +1,5 @@
 import { SignatureSubmission } from '../../../../../packages/domain/src/signatureSubmission';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { useOpenPage } from '../../navigation/useOpenPage';
 import { captureAccountScope, getSessionScope } from '../../auth/session';
 import { documentVersion } from '../../data/documentVersion';
@@ -17,7 +18,6 @@ import {
   useWindowDimensions,
   ActivityIndicator,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import type { SignatoryProfile } from '../../../../../packages/domain/src/consignmentReceipt';
 import { validSignature, type Signature } from '../../../../../packages/domain/src/signature';
 import { request, sharePdfFile } from '../../data/apiRepository';
@@ -487,7 +487,7 @@ export function ReceiptSigning({
         {preview ? (
           <ReceiptPdfViewer embedded base64={preview} onClose={() => setPreview(null)} />
         ) : (
-          <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+          <BackdropSafeArea>
             <View
               style={{
                 minHeight: landscape ? 44 : 51,
@@ -1136,7 +1136,7 @@ export function ReceiptSigning({
                 {button('Terminer', close, false, true)}
               </View>
             )}
-          </SafeAreaView>
+          </BackdropSafeArea>
         )}
       </Modal>
     </View>

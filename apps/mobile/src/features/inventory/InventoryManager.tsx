@@ -1,3 +1,4 @@
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import {
   manualCatalogLanguages,
   catalogLanguageName,
@@ -24,7 +25,6 @@ import {
   Platform,
   Keyboard,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import * as Crypto from 'expo-crypto';
 import { useTheme } from '../../theme/useFeatureTheme';
 import { Field } from '../shared/Field';
@@ -800,7 +800,7 @@ export function InventoryManager({
         presentationStyle="fullScreen"
         onRequestClose={goBack}
       >
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <BackdropSafeArea>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1741,7 +1741,7 @@ export function InventoryManager({
               </View>
             )}
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </BackdropSafeArea>
       </Modal>
     </>
   );

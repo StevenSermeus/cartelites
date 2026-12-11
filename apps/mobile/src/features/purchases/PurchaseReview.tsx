@@ -1,17 +1,20 @@
 import { useOpenPage } from '../../navigation/useOpenPage';
 import { useState } from 'react';
-import { Text } from 'react-native';
+import { Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from 'heroui-native/button';
 import type { RootStack } from '../../navigation/types';
 import { PurchaseLayout } from '../../layouts/PurchaseLayout';
-import { PageHeading } from '../../components/workspace/PageHeading';
+import { PageHeading, SectionTitle } from '../../components/workspace/PageHeading';
 import { FormField } from '../../components/forms/FormField';
+import { FormSection } from '../../components/forms/FormSection';
 import { FinancialFeedback } from '../../components/forms/FinancialFeedback';
 import { LoadState } from '../../components/workspace/LoadState';
 import { RecordCard } from '../../components/workspace/RecordCard';
+import { ResultCard } from '../../components/flow/ResultCard';
+import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
 import { usePurchaseDraft, purchaseEntry } from './PurchaseDraftProvider';
 import {
   purchaseEntriesTotal,
@@ -20,10 +23,12 @@ import {
 } from '../../../../../packages/domain/src/purchaseEntry';
 import { useFinancialOperation } from '../../hooks/useFinancialOperation';
 import { shopDayTimestamp } from '../../data/shopCalendar';
-import { formatShopMoney } from '../../theme/shopFormatting';
+import { formatShopDate, formatShopMoney } from '../../theme/shopFormatting';
 import { usePalette } from '../../theme/usePalette';
 import type { Seller } from '../../data/apiRepository';
 import { useResource } from '../../hooks/useResource';
+import { purchaseValuation } from '../../data/purchaseValuation';
+const money = (cents: number) => formatShopMoney(cents / 100);
 export function PurchaseReview() {
   const open = useOpenPage();
   const drafts = usePurchaseDraft(),
@@ -35,7 +40,10 @@ export function PurchaseReview() {
     client = useResource<Seller>(
       draft.clientId ? `/sellers/${encodeURIComponent(draft.clientId)}` : null,
     );
-  const total = purchaseEntriesTotal(draft.rows.map(purchaseEntry));
+  const total = purchaseEntriesTotal(draft.rows.map(purchaseEntry)),
+    valuation = purchaseValuation(draft.rows),
+    incomplete = draft.rows.filter((row) => !purchaseEntryValue(row)).length,
+    occurredAt = shopDayTimestamp(draft.date);
   async function submit() {
     setError('');
     try {
@@ -43,7 +51,6 @@ export function PurchaseReview() {
       const existing = operation.attempt;
       if (existing) payload = JSON.parse(existing.body);
       else {
-        const occurredAt = shopDayTimestamp(draft.date);
         if (occurredAt === undefined || !draft.clientId || !draft.rows.length || !client.data)
           throw new Error('Choisissez un contact, une date et au moins une carte.');
         payload = {
@@ -83,6 +90,7 @@ export function PurchaseReview() {
       setError(reason instanceof Error ? reason.message : 'Création impossible.');
     }
   }
+  const sellerName = client.data?.name ?? draft.clientName ?? 'Vendeur à choisir';
   return (
     <PurchaseLayout
       id="purchaseReview"
@@ -106,52 +114,86 @@ export function PurchaseReview() {
       }
     >
       <PageHeading
-        title="Vérifier le rachat"
-        description={client.data?.name ?? draft.clientName ?? 'Contact à choisir'}
+        title="Tout est bon ?"
+        description="Vérifiez le montant avant de créer le dossier."
       />
       <LoadState loading={client.loading} error={client.error} retry={client.reload} />
-      {draft.rows.map((row) => (
-        <RecordCard
-          key={row.key}
-          title={row.name.trim() || 'Carte à compléter'}
-          onPress={
-            operation.attempt
-              ? undefined
-              : () => {
-                  drafts.updateCardsUi({ editing: row.key });
-                  open('purchaseCards');
-                }
-          }
-          description={
-            [row.series, row.identifier].filter(Boolean).join(' · ') ||
-            'Touchez pour compléter cette carte'
-          }
-          value={
-            purchaseEntryValue(row)
-              ? `${formatShopMoney(purchaseEntryValue(row)!.purchaseCents / 100)} · ${row.discountPercent} % de la cote`
-              : 'Prix à corriger'
-          }
-        />
-      ))}
-      <Text style={{ color: colors.foreground, fontSize: 24, fontWeight: '600' }}>
-        À verser : {total === null ? 'Prix à corriger' : formatShopMoney(total / 100)}
-      </Text>
-      <FormField
-        label="Note acheteur"
-        editable={!operation.frozen}
-        value={draft.buyerNote ?? ''}
-        onChangeText={drafts.setBuyerNote}
+      <ResultCard
+        label="À verser au vendeur"
+        value={total === null ? 'Prix à corriger' : money(total)}
+        rows={[
+          ['Vendeur', sellerName],
+          ['Date', occurredAt === undefined ? '—' : formatShopDate(occurredAt)],
+          ['Cartes', String(draft.rows.length)],
+          ...(valuation
+            ? ([['Gain théorique', money(valuation.theoreticalGainCents)]] as [string, string][])
+            : []),
+        ]}
+        note="Le dossier sera créé en attente. Signatures, justificatifs et validation se font depuis son détail."
       />
-      <FormField
-        label="Note vendeur"
-        editable={!operation.frozen}
-        value={draft.sellerNote ?? ''}
-        onChangeText={drafts.setSellerNote}
-      />
-      <Text style={{ color: colors.muted }}>
-        Le dossier sera créé en attente. Les signatures, justificatifs et la validation sont
-        accessibles depuis son détail.
-      </Text>
+      {incomplete > 0 && (
+        <Text accessibilityRole="alert" style={{ color: colors.primary, fontWeight: '600' }}>
+          {incomplete === 1
+            ? '1 carte n’a pas de prix valide : touchez-la pour la corriger.'
+            : `${incomplete} cartes n’ont pas de prix valide : touchez-les pour les corriger.`}
+        </Text>
+      )}
+      <SectionTitle label={`Cartes (${draft.rows.length})`} />
+      {draft.rows.map((row) => {
+        const value = purchaseEntryValue(row);
+        return (
+          <RecordCard
+            key={row.key}
+            leading={
+              <CatalogueThumbnail
+                image={row.catalogueImageUrl || undefined}
+                name={row.name}
+                size="small"
+              />
+            }
+            title={row.name.trim() || 'Carte à compléter'}
+            onPress={
+              operation.attempt
+                ? undefined
+                : () => {
+                    drafts.updateCardsUi({ editing: row.key });
+                    open('purchaseCards');
+                  }
+            }
+            description={
+              [row.series, row.identifier, value && `${row.discountPercent} % de la cote`]
+                .filter(Boolean)
+                .join(' · ') || 'Touchez pour compléter cette carte'
+            }
+            value={value ? money(value.purchaseCents) : 'Prix à corriger'}
+          />
+        );
+      })}
+      <View>
+        <FormSection
+          title="Notes"
+          summary={
+            [draft.buyerNote && 'Note acheteur', draft.sellerNote && 'Note vendeur']
+              .filter(Boolean)
+              .join(' · ') || 'Aucune note'
+          }
+        >
+          <View style={{ gap: 12 }}>
+            <FormField
+              label="Note acheteur"
+              editable={!operation.frozen}
+              value={draft.buyerNote ?? ''}
+              onChangeText={drafts.setBuyerNote}
+            />
+            <FormField
+              label="Note vendeur"
+              editable={!operation.frozen}
+              value={draft.sellerNote ?? ''}
+              onChangeText={drafts.setSellerNote}
+            />
+          </View>
+        </FormSection>
+      </View>
       <LoadState error={error} />
       <FinancialFeedback
         attempt={operation.attempt}

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { Alert, Pressable, ScrollView, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { MotionModal } from './MotionModal';
 import { captureAccountScope, onSessionInvalidated } from '../../auth/session';
 import { type SubmittedAttempt, type AttemptScope } from '../../data/submittedAttempt';
@@ -143,7 +143,7 @@ export function FinancialRecovery({
     <>
       {rows.length > 0 && button(`Opérations à vérifier · ${rows.length}`, () => setOpen(true))}
       <MotionModal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <BackdropSafeArea>
           <ScrollView contentContainerStyle={{ padding: 20, gap: 16 }}>
             {button('Fermer', () => setOpen(false))}
             <Text
@@ -299,7 +299,7 @@ export function FinancialRecovery({
               );
             })}
           </ScrollView>
-        </SafeAreaView>
+        </BackdropSafeArea>
       </MotionModal>
     </>
   );

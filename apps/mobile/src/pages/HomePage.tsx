@@ -10,8 +10,7 @@ import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import type { RootStack } from '../navigation/types';
 import { Text, View } from 'react-native';
 import { ScreenLayout } from '../layouts/ScreenLayout';
-import { PageHeading } from '../components/workspace/PageHeading';
-import { DestinationCard } from '../components/workspace/DestinationCard';
+import { SectionTitle } from '../components/workspace/PageHeading';
 import { RecordCard } from '../components/workspace/RecordCard';
 import { LoadState } from '../components/workspace/LoadState';
 import { useResource } from '../hooks/useResource';
@@ -47,7 +46,6 @@ export function HomePage() {
   );
   return (
     <ScreenLayout>
-      <PageHeading title="Aujourd’hui" description="Votre boutique, en un coup d’œil." />
       <FinancialRecovery
         onRecovered={(attempt) => {
           if (attempt.context.purchaseDraftId) drafts.remove(attempt.context.purchaseDraftId);
@@ -59,12 +57,7 @@ export function HomePage() {
             navigation.navigate('salesHistory');
         }}
       />
-      <DestinationCard id="sell" />
-      <DestinationCard id="purchaseContact" />
       <LoadState loading={data.loading} error={data.error} retry={data.reload} />
-      <Text style={{ color: colors.muted }}>
-        Tout l’historique · résultat avant frais, après coûts vendus et dons.
-      </Text>
       {metrics && (
         <>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -79,29 +72,39 @@ export function HomePage() {
                 style={{
                   width: '48%',
                   flexGrow: 1,
-                  padding: 12,
+                  padding: 14,
                   gap: 6,
-                  borderRadius: 14,
-                  backgroundColor: colors.surface,
+                  borderRadius: 18,
+                  backgroundColor: colors.card,
                   borderWidth: 1,
-                  borderColor: colors.border,
+                  borderColor: colors.hairline,
                 }}
               >
                 <Text style={{ color: colors.muted, fontSize: 13 }}>{String(label)}</Text>
-                <Text style={{ color: colors.foreground, fontSize: 20, fontWeight: '700' }}>
+                <Text
+                  adjustsFontSizeToFit
+                  numberOfLines={1}
+                  style={{
+                    color: colors.foreground,
+                    fontSize: 22,
+                    fontWeight: '700',
+                    letterSpacing: -0.4,
+                  }}
+                >
                   {formatShopMoney(Number(value) / 100)}
                 </Text>
               </View>
             ))}
           </View>
-          {!!(metrics.unknownCostCount || metrics.unknownGiftCostCount) && (
-            <Text style={{ color: colors.muted }}>
-              Certains coûts ne sont pas renseignés : le résultat est partiel.
-            </Text>
-          )}
+          <Text style={{ color: colors.muted, fontSize: 12, lineHeight: 17 }}>
+            Tout l’historique · résultat avant frais, après coûts vendus et dons.
+            {metrics.unknownCostCount || metrics.unknownGiftCostCount
+              ? ' Certains coûts ne sont pas renseignés : le résultat est partiel.'
+              : ''}
+          </Text>
         </>
       )}
-      <PageHeading title="Rachats à terminer" description="Reprenez les dossiers en attente." />
+      <SectionTitle label="Rachats à terminer" />
       <LoadState
         loading={pending.loading}
         error={pending.error}
@@ -118,10 +121,7 @@ export function HomePage() {
           onPress={() => navigation.navigate('PurchaseDetail', { id: row._id })}
         />
       ))}
-      <PageHeading
-        title="Dernières ventes et rachats"
-        description="Vos opérations les plus récentes."
-      />
+      <SectionTitle label="Récemment" />
       <LoadState
         loading={recentSales.loading || recentPurchases.loading}
         error={recentSales.error || recentPurchases.error}
@@ -148,9 +148,6 @@ export function HomePage() {
           }
         />
       ))}
-      <DestinationCard id="purchases" />
-      <DestinationCard id="newDeposit" />
-      <DestinationCard id="activity" />
     </ScreenLayout>
   );
 }

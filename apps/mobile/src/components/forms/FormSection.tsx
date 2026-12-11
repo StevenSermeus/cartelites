@@ -17,14 +17,23 @@ export function FormSection({
   const { colors } = useTheme();
   const Chevron = expanded ? ChevronDown : ChevronRight;
   return (
-    <View style={{ borderTopWidth: 1, borderColor: colors.border, marginTop: 12 }}>
+    <View
+      style={{
+        borderWidth: 1,
+        borderColor: colors.border,
+        borderRadius: 16,
+        paddingHorizontal: 14,
+        marginTop: 12,
+        backgroundColor: colors.surface,
+      }}
+    >
       <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         accessibilityLabel={`${title}. ${summary}`}
         onPress={() => setExpanded((value) => !value)}
         style={{
-          minHeight: 64,
+          minHeight: 60,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,

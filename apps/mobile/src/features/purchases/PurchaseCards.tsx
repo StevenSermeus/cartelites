@@ -13,7 +13,8 @@ import {
 import type { CatalogueReference } from '../../../../../packages/domain/src/cardCatalogue';
 import { catalog } from '../../data/catalogClient';
 import { useEffect, useRef, useState, type ComponentRef } from 'react';
-import { ScrollView, Text, View } from 'react-native';
+import { KeyboardAvoidingView, Platform, ScrollView, Text, View } from 'react-native';
+import { ScanLine } from 'lucide-react-native';
 import * as Crypto from 'expo-crypto';
 import { Button } from 'heroui-native/button';
 import type { PurchaseDraft } from '../../data/apiRepository';
@@ -21,7 +22,15 @@ import { emptyDraft } from '../../data/newPurchaseDraft';
 import { usePurchaseDraft } from './PurchaseDraftProvider';
 import { PurchaseLineForm } from './PurchaseLineForm';
 import { PurchaseValuation } from './PurchaseValuation';
-import { FormField } from '../../components/forms/FormField';
+import { SearchField } from '../../components/forms/SearchField';
+import { SegmentedControl } from '../../components/workspace/SegmentedControl';
+import { SectionTitle } from '../../components/workspace/PageHeading';
+import { Pagination } from '../../components/workspace/Pagination';
+import { SheetHeader } from '../../components/flow/SheetHeader';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
+import { MotionModal } from '../shared/MotionModal';
+import { purchaseEntryValue } from '../../../../../packages/domain/src/purchaseEntry';
+import { formatShopMoney } from '../../theme/shopFormatting';
 import { LoadState } from '../../components/workspace/LoadState';
 import { RecordCard } from '../../components/workspace/RecordCard';
 import { PurchaseLayout } from '../../layouts/PurchaseLayout';
@@ -99,10 +108,7 @@ export function PurchaseCards() {
     drafts.updateCardsUi((previous) => ({
       page: typeof page === 'function' ? page(previous.page) : page,
     }));
-  const setEditing = (editing: string) => {
-    drafts.updateCardsUi({ editing });
-    scroll.current?.scrollTo({ y: 0, animated: false });
-  };
+  const setEditing = (editing: string) => drafts.updateCardsUi({ editing });
   const selectedRow = drafts.active.rows.find((row) => row.key === editing);
   const key = JSON.stringify([query, tcg, language, page]),
     [state, setState] = useState<{
@@ -186,100 +192,114 @@ export function PurchaseCards() {
     drafts.setRows((rows) => [...rows, row]);
     setEditing(row.key);
   }
-  const editor = (row: PurchaseDraft) => (
-    <PurchaseLineForm
-      key={row.key}
-      row={row}
-      onChange={(next) =>
-        drafts.setRows((rows) => rows.map((value) => (value.key === row.key ? next : value)))
-      }
-      onRemove={() => drafts.setRows((rows) => rows.filter((value) => value.key !== row.key))}
-    />
+  const thumbnail = (row: PurchaseDraft) => (
+    <CatalogueThumbnail image={row.catalogueImageUrl || undefined} name={row.name} size="small" />
   );
-  return (
-    <PurchaseLayout
-      id="purchaseCards"
-      scrollRef={scroll}
-      search={
-        <FormField
-          label="Rechercher une carte"
-          value={query}
-          onChangeText={(value) => {
-            setQuery(value);
+  const rowsSection = !!drafts.active.rows.length && (
+    <>
+      <SectionTitle label={`Dans ce rachat (${drafts.active.rows.length})`} />
+      {drafts.active.rows.map((row) => {
+        const value = purchaseEntryValue(row);
+        return (
+          <RecordCard
+            key={row.key}
+            leading={thumbnail(row)}
+            title={row.name.trim() || 'Carte à compléter'}
+            description={
+              [row.series, row.identifier, value && `${row.discountPercent} % de la cote`]
+                .filter(Boolean)
+                .join(' · ') || 'Touchez pour compléter'
+            }
+            value={value ? formatShopMoney(value.purchaseCents / 100) : 'Prix à compléter'}
+            onPress={() => setEditing(row.key)}
+          />
+        );
+      })}
+      <PurchaseValuation rows={drafts.active.rows} setRows={drafts.setRows} />
+    </>
+  );
+  const searching = !!query.trim() && tcg !== 'other';
+  const resultsSection = (
+    <>
+      <SectionTitle label="Ajouter des cartes" />
+      <SegmentedControl
+        value={tcg}
+        options={[
+          { id: 'pokemon', label: 'Pokémon' },
+          { id: 'riftbound', label: 'Riftbound' },
+          { id: 'other', label: 'Saisie libre' },
+        ]}
+        onChange={(value) => {
+          setTcg(value);
+          setPage(1);
+          setCursors([undefined]);
+        }}
+      />
+      {tcg !== 'other' && (
+        <SelectionField
+          label="Langue du catalogue"
+          value={language}
+          options={Array.from(
+            new Set([language, ...(games.find((item) => item.id === tcg)?.languages ?? [])]),
+          ).map((value) => ({ value, label: catalogLanguageName(value) }))}
+          onChange={(value) => {
+            setLanguage(value as typeof language);
             setPage(1);
             setCursors([undefined]);
           }}
         />
-      }
-      actions={
-        <Button isDisabled={!drafts.active.rows.length} onPress={() => open('purchaseReview')}>
-          <Button.Label>Vérifier le rachat</Button.Label>
-        </Button>
-      }
-    >
-      <Button variant="secondary" isDisabled={!drafts.ready} onPress={openScanner}>
-        <Button.Label>Scanner une carte</Button.Label>
-      </Button>
-      {selectedRow && editor(selectedRow)}
-      {!!drafts.active.rows.length && !selectedRow && (
-        <PurchaseValuation rows={drafts.active.rows} setRows={drafts.setRows} />
       )}
-      {!!drafts.active.rows.length && (
-        <Text accessibilityRole="header" style={{ fontWeight: '600', color: colors.foreground }}>
-          Cartes du rachat ({drafts.active.rows.length})
-        </Text>
+      <LoadState
+        loading={state.busy}
+        error={state.error}
+        retry={() => setRetry((value) => value + 1)}
+        empty={
+          searching && !state.busy && !state.error && state.key === key && !results.length
+            ? state.more
+              ? 'Aucune carte dans cette tranche du catalogue. Passez à la page suivante pour poursuivre la recherche.'
+              : 'Aucune carte trouvée. Essayez un autre nom ou ajoutez-la manuellement.'
+            : undefined
+        }
+      />
+      {state.key === key && !!state.message && (
+        <Text style={{ color: colors.muted }}>{state.message}</Text>
       )}
-      {drafts.active.rows.map((row) => (
+      {results.map((card) => (
         <RecordCard
-          key={row.key}
-          title={row.name.trim() || 'Carte à compléter'}
-          description={[row.series, row.identifier].filter(Boolean).join(' · ')}
-          value={row.key === editing ? 'En cours de modification' : 'Modifier cette carte'}
-          onPress={() => setEditing(row.key)}
+          key={card.id}
+          leading={<CatalogueThumbnail image={card.image} name={card.name} size="small" />}
+          title={card.name}
+          description={[card.series, card.number, card.imageLabel].filter(Boolean).join(' · ')}
+          value="Ajouter"
+          onPress={() => add(card)}
         />
       ))}
-      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
-        <View style={{ flex: 1, minWidth: 130 }}>
-          <SelectionField
-            label="Jeu"
-            value={tcg}
-            options={[
-              { value: 'pokemon', label: 'Pokémon' },
-              { value: 'riftbound', label: 'Riftbound' },
-              { value: 'other', label: 'Manuel' },
-            ]}
-            onChange={(value) => {
-              setTcg(value as typeof tcg);
-              setPage(1);
-              setCursors([undefined]);
-            }}
-          />
-        </View>
-        <View style={{ flex: 1, minWidth: 130 }}>
-          <SelectionField
-            label="Langue"
-            value={language}
-            options={Array.from(
-              new Set([language, ...(games.find((item) => item.id === tcg)?.languages ?? [])]),
-            ).map((value) => ({ value, label: catalogLanguageName(value) }))}
-            onChange={(value) => {
-              setLanguage(value as typeof language);
-              setPage(1);
-              setCursors([undefined]);
-            }}
-          />
-        </View>
-      </View>
-      <Button variant="secondary" onPress={() => add()}>
-        <Button.Label>Ajouter manuellement</Button.Label>
-      </Button>
-      {tcg !== 'other' && (
-        <Button variant="secondary" onPress={() => setBrowsing((value) => !value)}>
-          <Button.Label>
-            {browsing ? 'Fermer les collections' : 'Explorer les collections'}
-          </Button.Label>
-        </Button>
+      {(results.length > 0 || state.more || page > 1) && (
+        <Pagination
+          page={page}
+          hasPrevious={page > 1}
+          hasNext={state.more}
+          busy={state.busy}
+          previous={() => setPage((value) => value - 1)}
+          next={() => setPage((value) => value + 1)}
+        />
       )}
+      <View style={{ flexDirection: 'row', gap: 8 }}>
+        <View style={{ flex: 1 }}>
+          <Button variant="secondary" onPress={() => add()}>
+            <Button.Label>
+              {query.trim() ? `Ajouter « ${query.trim()} »` : 'Saisie manuelle'}
+            </Button.Label>
+          </Button>
+        </View>
+        {tcg !== 'other' && (
+          <View style={{ flex: 1 }}>
+            <Button variant="secondary" onPress={() => setBrowsing((value) => !value)}>
+              <Button.Label>{browsing ? 'Fermer' : 'Collections'}</Button.Label>
+            </Button>
+          </View>
+        )}
+      </View>
       {browsing && tcg !== 'other' && (
         <CatalogBrowse
           key={`${tcg}:${language}`}
@@ -298,42 +318,82 @@ export function PurchaseCards() {
           }
         />
       )}
-      <LoadState
-        loading={state.busy}
-        error={state.error}
-        retry={() => setRetry((value) => value + 1)}
-      />
-      {state.key === key && !!state.message && (
-        <Text style={{ color: colors.foreground }}>{state.message}</Text>
-      )}
-      {results.map((card) => (
-        <RecordCard
-          key={card.id}
-          leading={<CatalogueThumbnail image={card.image} name={card.name} />}
-          title={card.name}
-          description={[card.series, card.number, card.imageLabel].filter(Boolean).join(' · ')}
-          value="Ajouter"
-          onPress={() => add(card)}
+    </>
+  );
+  return (
+    <PurchaseLayout
+      id="purchaseCards"
+      scrollRef={scroll}
+      search={
+        <SearchField
+          label="Nom, série ou numéro de carte"
+          value={query}
+          onChangeText={(value) => {
+            setQuery(value);
+            setPage(1);
+            setCursors([undefined]);
+          }}
+          trailing={
+            <Button
+              isIconOnly
+              accessibilityLabel="Scanner une carte"
+              isDisabled={!drafts.ready}
+              onPress={openScanner}
+              style={{ width: 48, height: 48 }}
+            >
+              <ScanLine size={22} color={colors.onPrimary} />
+            </Button>
+          }
         />
-      ))}
-      {(results.length > 0 || state.more || page > 1) && (
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <Button
-            variant="secondary"
-            isDisabled={page === 1 || state.busy}
-            onPress={() => setPage((value) => value - 1)}
+      }
+      actions={
+        <Button isDisabled={!drafts.active.rows.length} onPress={() => open('purchaseReview')}>
+          <Button.Label>Vérifier le rachat</Button.Label>
+        </Button>
+      }
+    >
+      {searching ? resultsSection : rowsSection}
+      {searching ? rowsSection : resultsSection}
+      <MotionModal
+        visible={!!selectedRow}
+        animationType="slide"
+        presentationStyle="pageSheet"
+        onRequestClose={() => drafts.updateCardsUi({ editing: '' })}
+      >
+        <BackdropSafeArea>
+          <SheetHeader
+            title="Carte du rachat"
+            backLabel="Fermer"
+            onBack={() => drafts.updateCardsUi({ editing: '' })}
+            action={{ label: 'OK', onPress: () => drafts.updateCardsUi({ editing: '' }) }}
+          />
+          <KeyboardAvoidingView
+            style={{ flex: 1 }}
+            behavior={Platform.OS === 'ios' ? 'padding' : undefined}
           >
-            <Button.Label>Précédent</Button.Label>
-          </Button>
-          <Button
-            variant="secondary"
-            isDisabled={!state.more || state.busy}
-            onPress={() => setPage((value) => value + 1)}
-          >
-            <Button.Label>Suivant</Button.Label>
-          </Button>
-        </View>
-      )}
+            <ScrollView
+              keyboardShouldPersistTaps="handled"
+              keyboardDismissMode="on-drag"
+              contentContainerStyle={{ padding: 20, paddingBottom: 40 }}
+            >
+              {selectedRow && (
+                <PurchaseLineForm
+                  key={selectedRow.key}
+                  row={selectedRow}
+                  onChange={(next) =>
+                    drafts.setRows((rows) =>
+                      rows.map((value) => (value.key === selectedRow.key ? next : value)),
+                    )
+                  }
+                  onRemove={() =>
+                    drafts.setRows((rows) => rows.filter((value) => value.key !== selectedRow.key))
+                  }
+                />
+              )}
+            </ScrollView>
+          </KeyboardAvoidingView>
+        </BackdropSafeArea>
+      </MotionModal>
     </PurchaseLayout>
   );
 }

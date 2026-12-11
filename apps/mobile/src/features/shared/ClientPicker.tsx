@@ -1,4 +1,5 @@
 import { getSessionScope } from '../../auth/session';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { lookupSelectedContact } from '../../data/selectedContact';
 import { MotionModal as Modal } from './MotionModal';
 import { useTheme, type ThemeColors } from '../../theme/useFeatureTheme';
@@ -18,7 +19,6 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import type { Seller } from '../../data/apiRepository';
 
 export function ClientPicker({
@@ -127,7 +127,7 @@ export function ClientPicker({
             if (!saving) setCreating(false);
           }}
         >
-          <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+          <BackdropSafeArea>
             <View style={{ padding: 16 }}>
               <Pressable
                 accessibilityRole="button"
@@ -219,7 +219,7 @@ export function ClientPicker({
                 </Pressable>
               </View>
             </KeyboardAvoidingView>
-          </SafeAreaView>
+          </BackdropSafeArea>
         </Modal>
       ) : selected ? (
         <View style={styles.selected}>

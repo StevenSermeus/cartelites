@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import {
   KeyboardAvoidingView,
   Linking,
@@ -8,7 +9,6 @@ import {
   View,
   StyleSheet,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Button } from 'heroui-native/button';
 import { Input } from 'heroui-native/input';
 import { useAuth } from '../../providers/AuthProvider';
@@ -101,7 +101,7 @@ export function AuthPage() {
             : 'Se connecter';
   const secondary = mode === 'login' ? 'Mot de passe oublié' : 'Revenir à la connexion';
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <BackdropSafeArea>
       <KeyboardAvoidingView
         style={{ flex: 1 }}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -216,7 +216,7 @@ export function AuthPage() {
           </View>
         </ScrollView>
       </KeyboardAvoidingView>
-    </SafeAreaView>
+    </BackdropSafeArea>
   );
 }
 const styles = StyleSheet.create({

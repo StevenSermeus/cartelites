@@ -1,8 +1,8 @@
 import { MotionModal as Modal } from '../shared/MotionModal';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { useTheme } from '../../theme/useFeatureTheme';
 import { useEffect, useMemo, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import Pdf from 'react-native-pdf';
 
 export function ReceiptPdfPreview({
@@ -62,7 +62,7 @@ export function ReceiptPdfViewer({
   const [error, setError] = useState(false);
   useEffect(() => setError(false), [base64]);
   const content = (
-    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+    <BackdropSafeArea>
       <View
         style={{
           paddingHorizontal: 18,
@@ -101,7 +101,7 @@ export function ReceiptPdfViewer({
           onError={() => setError(true)}
         />
       )}
-    </SafeAreaView>
+    </BackdropSafeArea>
   );
   return embedded ? (
     content

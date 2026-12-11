@@ -1,4 +1,5 @@
 import { SeriesField } from '../shared/SeriesField';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { MotionModal as Modal } from '../shared/MotionModal';
 import { AttributeEditor } from './AttributeEditor';
 import {
@@ -23,7 +24,6 @@ import {
   TextInput,
   View,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { request, type Item } from '../../data/apiRepository';
 import { parsePriceInput } from '../../data/productProfit';
 import { useTheme } from '../../theme/useFeatureTheme';
@@ -218,7 +218,7 @@ export function ProductEditor({
   }
   return (
     <Modal visible animationType="slide" onRequestClose={close}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <BackdropSafeArea>
         <KeyboardAvoidingView
           style={{ flex: 1 }}
           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -558,7 +558,7 @@ export function ProductEditor({
             </Pressable>
           </View>
         </KeyboardAvoidingView>
-      </SafeAreaView>
+      </BackdropSafeArea>
     </Modal>
   );
 }

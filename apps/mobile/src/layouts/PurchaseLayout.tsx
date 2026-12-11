@@ -2,11 +2,13 @@ import { usePurchaseDraft, purchaseEntry } from '../features/purchases/PurchaseD
 import { purchaseEntriesTotal } from '../../../../packages/domain/src/purchaseEntry';
 import { formatShopMoney } from '../theme/shopFormatting';
 import type { ReactNode, Ref, ComponentRef } from 'react';
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
+import { View, type ScrollView } from 'react-native';
 import { purchaseSteps, type PageId } from '@tcg-marge/navigation';
 import { ScreenLayout } from './ScreenLayout';
 import { useOpenPage } from '../navigation/useOpenPage';
-import { usePalette } from '../theme/usePalette';
+import { StepProgress } from '../components/flow/StepProgress';
+import { FlowFooter } from '../components/flow/FlowFooter';
+const stepLabels = ['Vendeur', 'Cartes', 'Vérifier'];
 export function PurchaseLayout({
   id,
   search,
@@ -21,60 +23,47 @@ export function PurchaseLayout({
   scrollRef?: Ref<ComponentRef<typeof ScrollView>>;
 }) {
   const drafts = usePurchaseDraft(),
-    total = purchaseEntriesTotal(drafts.active.rows.map(purchaseEntry));
-  const open = useOpenPage(),
-    colors = usePalette();
+    rows = drafts.active.rows,
+    total = purchaseEntriesTotal(rows.map(purchaseEntry)),
+    open = useOpenPage(),
+    current = purchaseSteps.indexOf(id);
   return (
     <ScreenLayout
       scrollRef={scrollRef}
-      search={search}
-      footer={
-        <View style={styles.footer}>
-          <Text style={{ color: colors.muted, fontSize: 12 }}>
-            {drafts.active.rows.length} carte(s) ·{' '}
-            {total === null ? 'Prix à compléter' : formatShopMoney(total / 100)} ·{' '}
-            {drafts.error || (drafts.saving ? 'Sauvegarde…' : 'Brouillon sauvegardé')}
-          </Text>
-          {actions}
+      search={
+        <View style={{ gap: 8 }}>
+          <StepProgress
+            steps={stepLabels}
+            current={current}
+            onSelect={(index) => open(purchaseSteps[index])}
+          />
+          {search}
         </View>
       }
+      footer={
+        <FlowFooter
+          summary={[
+            { label: 'Cartes', value: String(rows.length) },
+            {
+              label: 'À verser',
+              value: !rows.length
+                ? '—'
+                : total === null
+                  ? 'À compléter'
+                  : formatShopMoney(total / 100),
+              strong: true,
+            },
+          ]}
+          status={
+            drafts.error ||
+            (drafts.saving ? 'Sauvegarde…' : 'Brouillon sauvegardé sur cet appareil')
+          }
+        >
+          {actions}
+        </FlowFooter>
+      }
     >
-      <View style={styles.steps}>
-        {purchaseSteps.map((step, index) => (
-          <Pressable
-            key={step}
-            onPress={() => open(step)}
-            accessibilityRole="button"
-            accessibilityState={{ selected: step === id }}
-            accessibilityLabel={`Étape ${index + 1} : ${['Contact', 'Cartes et estimation', 'Vérification'][index]}`}
-            style={[
-              styles.step,
-              {
-                backgroundColor: step === id ? colors.surface : colors.background,
-                borderColor: step === id ? colors.border : 'transparent',
-              },
-            ]}
-          >
-            <Text style={{ color: colors.foreground, fontWeight: step === id ? '700' : '400' }}>
-              {index + 1}. {['Contact', 'Cartes', 'Vérifier'][index]}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
       {children}
     </ScreenLayout>
   );
 }
-const styles = StyleSheet.create({
-  steps: { flexDirection: 'row', gap: 4 },
-  step: {
-    flex: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-    minHeight: 48,
-    padding: 6,
-    borderWidth: 1,
-    borderRadius: 12,
-  },
-  footer: { gap: 12 },
-});

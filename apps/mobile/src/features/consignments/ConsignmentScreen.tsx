@@ -45,6 +45,16 @@ import {
   View,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
+import { SheetHeader } from '../../components/flow/SheetHeader';
+import { StepProgress } from '../../components/flow/StepProgress';
+import { FlowFooter } from '../../components/flow/FlowFooter';
+import { PercentChips } from '../../components/flow/PercentChips';
+import { ResultCard } from '../../components/flow/ResultCard';
+import { PageHeading, SectionTitle } from '../../components/workspace/PageHeading';
+import { RecordCard } from '../../components/workspace/RecordCard';
+import { SegmentedControl } from '../../components/workspace/SegmentedControl';
+
 import { ClientPicker } from '../shared/ClientPicker';
 import { Field } from '../shared/Field';
 import { Pagination } from '../shared/Pagination';
@@ -622,6 +632,22 @@ export function ConsignmentScreen({
       setMessage(e instanceof Error ? e.message : 'Vérifiez les informations.');
     }
   }
+  function backTo(target: number) {
+    setStep(target);
+    setMessage('');
+    creationScroll.current?.scrollTo({ y: 0, animated: false });
+  }
+  const totals = rows.reduce(
+    (sum, r) => {
+      const price = Math.round(Number(r.price.replace(',', '.')) * 100) || 0,
+        commission = Math.round((price * Number(r.commission.replace(',', '.'))) / 100) || 0;
+      return {
+        priceCents: sum.priceCents + price,
+        depositorCents: sum.depositorCents + price - commission,
+      };
+    },
+    { priceCents: 0, depositorCents: 0 },
+  );
   const pick = () => pickAttachment(true);
   const shareReceipt = (deposit: Consignment) =>
     shareConsignmentReceipt(
@@ -797,32 +823,24 @@ export function ConsignmentScreen({
             presentationStyle="fullScreen"
             onRequestClose={backCreation}
           >
-            <SafeAreaView style={styles.screen}>
+            <BackdropSafeArea>
               <KeyboardAvoidingView
                 style={{ flex: 1 }}
                 behavior={Platform.OS === 'ios' ? 'padding' : undefined}
               >
-                <View style={styles.header}>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={backCreation}
-                    accessibilityLabel={
-                      step > 0 ? 'Retour à l’étape précédente' : 'Retour aux dépôts'
-                    }
-                    style={styles.chip}
-                  >
-                    <Text style={[{ color: colors.text }, styles.chipText]}>‹ Retour</Text>
-                  </Pressable>
-                  <Text style={[{ color: colors.text, flex: 1 }, styles.title]}>Nouveau dépôt</Text>
-                  <Pressable
-                    accessibilityRole="button"
-                    disabled={busy}
-                    onPress={closeCreation}
-                    style={{ minHeight: 44, justifyContent: 'center', paddingHorizontal: 8 }}
-                  >
-                    <Text style={{ color: colors.accent }}>Fermer</Text>
-                  </Pressable>
+                <SheetHeader
+                  title="Nouveau dépôt"
+                  backLabel={step > 0 ? 'Retour' : 'Dépôts'}
+                  onBack={backCreation}
+                  disabled={busy}
+                  action={{ label: 'Fermer', onPress: closeCreation }}
+                />
+                <View style={{ paddingHorizontal: 16, paddingTop: 6 }}>
+                  <StepProgress
+                    steps={['Déposant', 'Articles', 'Conditions', 'Vérifier']}
+                    current={step}
+                    onSelect={(index) => (index < step ? backTo(index) : advance(index))}
+                  />
                 </View>
                 <ScrollView
                   ref={creationScroll}
@@ -837,19 +855,14 @@ export function ConsignmentScreen({
                       {message}
                     </Text>
                   )}
-                  <PageTransition transitionKey={step} style={styles.card}>
-                    <Choices
-                      value={String(step)}
-                      onChange={(value) => advance(Number(value))}
-                      values={[
-                        ['0', 'Déposant'],
-                        ['1', 'Articles'],
-                        ['2', 'Conditions'],
-                        ['3', 'Vérifier'],
-                      ]}
-                    />
+                  <PageTransition transitionKey={step}>
                     <View style={step === 0 ? undefined : { display: 'none' }}>
-                      <Text style={[{ color: colors.text }, styles.step]}>01 · DÉPOSANT</Text>
+                      <View style={{ marginBottom: 16 }}>
+                        <PageHeading
+                          title="Qui dépose ?"
+                          description="Le déposant, la référence et les dates du dépôt."
+                        />
+                      </View>
                       <ClientPicker
                         clients={sellers}
                         value={sellerId}
@@ -893,37 +906,38 @@ export function ConsignmentScreen({
                       />
                     </View>
                     <View style={step === 1 ? undefined : { display: 'none' }}>
-                      <Text style={[{ color: colors.text }, styles.step]}>
-                        02 · ARTICLES CONFIÉS
-                      </Text>
-                      <Button
-                        label="Scanner une carte"
-                        secondary
-                        disabled={busy}
-                        onPress={openCardScanner}
-                      />
+                      <View style={{ marginBottom: 16 }}>
+                        <PageHeading
+                          title="Articles confiés"
+                          description="Le prix convenu et la commission de chaque article."
+                        />
+                      </View>
                       {rows.map((r, index) => (
                         <View key={r.key}>
-                          <Pressable
-                            accessibilityRole="button"
-                            style={styles.listRow}
-                            onPress={() => {
-                              setMessage('');
-                              setEditingDraft(r.key);
-                            }}
-                          >
-                            <View style={{ flex: 1 }}>
-                              <Text style={[{ color: colors.text }, styles.title]}>
-                                {r.name || `Article ${index + 1}`}
-                              </Text>
-                              <Text style={[{ color: colors.text }, styles.hint]}>
-                                {r.price
-                                  ? `${r.price} ${shopCurrency()} · Commission ${r.commission} %`
-                                  : 'Compléter les informations'}
-                              </Text>
-                            </View>
-                            <Text style={[{ color: colors.text }, styles.chipText]}>›</Text>
-                          </Pressable>
+                          <View style={{ marginBottom: 10 }}>
+                            <RecordCard
+                              leading={
+                                r.catalogueImageUrl ? (
+                                  <CatalogueThumbnail
+                                    image={r.catalogueImageUrl}
+                                    name={r.name}
+                                    size="small"
+                                  />
+                                ) : undefined
+                              }
+                              title={r.name || `Article ${index + 1}`}
+                              description={
+                                r.price
+                                  ? `Commission ${r.commission} % · ${{ sealed: 'Scellé', card: 'Carte', other: 'Autre' }[r.productType]}`
+                                  : 'Touchez pour compléter'
+                              }
+                              value={r.price ? `${r.price} ${shopCurrency()}` : 'À compléter'}
+                              onPress={() => {
+                                setMessage('');
+                                setEditingDraft(r.key);
+                              }}
+                            />
+                          </View>
                           {editingDraft === r.key && (
                             <Modal
                               visible
@@ -931,25 +945,17 @@ export function ConsignmentScreen({
                               presentationStyle="fullScreen"
                               onRequestClose={() => setEditingDraft(null)}
                             >
-                              <SafeAreaView style={styles.screen}>
+                              <BackdropSafeArea>
                                 <KeyboardAvoidingView
                                   style={{ flex: 1 }}
                                   behavior={Platform.OS === 'ios' ? 'padding' : undefined}
                                 >
-                                  <View style={styles.header}>
-                                    <Pressable
-                                      accessibilityRole="button"
-                                      style={styles.chip}
-                                      onPress={() => setEditingDraft(null)}
-                                    >
-                                      <Text style={[{ color: colors.text }, styles.chipText]}>
-                                        ‹ Articles
-                                      </Text>
-                                    </Pressable>
-                                    <Text style={[{ color: colors.text }, styles.title]}>
-                                      Article {index + 1}
-                                    </Text>
-                                  </View>
+                                  <SheetHeader
+                                    title={r.name.trim() || `Article ${index + 1}`}
+                                    backLabel="Articles"
+                                    onBack={() => setEditingDraft(null)}
+                                    action={{ label: 'OK', onPress: () => finishArticle(r) }}
+                                  />
                                   <ScrollView
                                     keyboardShouldPersistTaps="handled"
                                     contentContainerStyle={{ padding: 20 }}
@@ -962,20 +968,20 @@ export function ConsignmentScreen({
                                         {message}
                                       </Text>
                                     )}
-                                    <Text style={[{ color: colors.text }, styles.title]}>
-                                      Article confié
-                                    </Text>
-                                    <Choices
-                                      value={r.productType}
-                                      onChange={(productType) => patch(r.key, { productType })}
-                                      values={[
-                                        ['sealed', 'Scellé'],
-                                        ['card', 'Carte'],
-                                        ['other', 'Autre'],
-                                      ]}
-                                    />
+                                    <View style={{ marginBottom: 14 }}>
+                                      <SegmentedControl
+                                        value={r.productType}
+                                        onChange={(productType) => patch(r.key, { productType })}
+                                        options={[
+                                          { id: 'sealed', label: 'Scellé' },
+                                          { id: 'card', label: 'Carte' },
+                                          { id: 'other', label: 'Autre' },
+                                        ]}
+                                      />
+                                    </View>
                                     <Field
-                                      label="Nom de l’article (obligatoire)"
+                                      label="Nom de l’article"
+                                      placeholder="Ex. Display Évolutions Prismatiques"
                                       value={r.name}
                                       onChangeText={(name) => {
                                         patch(r.key, { name });
@@ -987,31 +993,58 @@ export function ConsignmentScreen({
                                           );
                                       }}
                                     />
-                                    <Field
-                                      label={`Prix de vente convenu (${shopCurrency()})`}
-                                      value={r.price}
-                                      onChangeText={(price) => patch(r.key, { price })}
-                                      keyboardType="decimal-pad"
-                                    />
-                                    <Field
-                                      label="Commission convenue (%) · repère 15–30 %"
-                                      value={r.commission}
-                                      onChangeText={(commission) => patch(r.key, { commission })}
-                                      keyboardType="decimal-pad"
-                                    />
+                                    <View style={{ flexDirection: 'row', gap: 12 }}>
+                                      <View style={{ flex: 1 }}>
+                                        <Field
+                                          label={`Prix convenu (${shopCurrency()})`}
+                                          placeholder="0,00"
+                                          value={r.price}
+                                          onChangeText={(price) => patch(r.key, { price })}
+                                          keyboardType="decimal-pad"
+                                        />
+                                      </View>
+                                      <View style={{ flex: 1 }}>
+                                        <Field
+                                          label="Commission (%)"
+                                          value={r.commission}
+                                          onChangeText={(commission) =>
+                                            patch(r.key, { commission })
+                                          }
+                                          keyboardType="decimal-pad"
+                                        />
+                                      </View>
+                                    </View>
+                                    <View style={{ marginBottom: 14 }}>
+                                      <PercentChips
+                                        label="Commission"
+                                        values={[15, 20, 25, 30, 35]}
+                                        value={r.commission}
+                                        onChange={(commission) => patch(r.key, { commission })}
+                                      />
+                                    </View>
                                     {(() => {
                                       try {
                                         const price = amount(r.price, 'Prix');
                                         const rate = amount(r.commission, 'Commission', 10000);
                                         const commission = Math.round((price * rate) / 10000);
                                         return (
-                                          <Text style={[{ color: colors.text }, styles.hint]}>
-                                            Commission : {money(commission)} · Déposant :{' '}
-                                            {money(price - commission)}
-                                          </Text>
+                                          <ResultCard
+                                            label="Part du déposant"
+                                            value={money(price - commission)}
+                                            rows={[
+                                              ['Prix convenu', money(price)],
+                                              ['Commission boutique', money(commission)],
+                                            ]}
+                                            note="Repère courant : 15 à 30 % du prix de vente."
+                                          />
                                         );
                                       } catch {
-                                        return null;
+                                        return (
+                                          <Text style={[{ color: colors.text }, styles.hint]}>
+                                            Saisissez le prix et la commission pour voir la part du
+                                            déposant.
+                                          </Text>
+                                        );
                                       }
                                     })()}
                                     <FormSection
@@ -1161,6 +1194,7 @@ export function ConsignmentScreen({
                                     {rows.length > 1 && (
                                       <Button
                                         label="Retirer cet article"
+                                        secondary
                                         onPress={() => {
                                           setRows((current) =>
                                             current.filter((item) => item.key !== r.key),
@@ -1177,20 +1211,32 @@ export function ConsignmentScreen({
                                     />
                                   </View>
                                 </KeyboardAvoidingView>
-                              </SafeAreaView>
+                              </BackdropSafeArea>
                             </Modal>
                           )}
                         </View>
                       ))}
-                      <Button
-                        label="Ajouter un article"
-                        secondary
-                        onPress={() => {
-                          const row = fresh();
-                          setRows((current) => [...current, row]);
-                          setEditingDraft(row.key);
-                        }}
-                      />
+                      <View style={{ flexDirection: 'row', gap: 10 }}>
+                        <View style={{ flex: 1 }}>
+                          <Button
+                            label="Scanner une carte"
+                            secondary
+                            disabled={busy}
+                            onPress={openCardScanner}
+                          />
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <Button
+                            label="Ajouter un article"
+                            secondary
+                            onPress={() => {
+                              const row = fresh();
+                              setRows((current) => [...current, row]);
+                              setEditingDraft(row.key);
+                            }}
+                          />
+                        </View>
+                      </View>
                     </View>
                     <View style={step === 2 ? undefined : { display: 'none' }}>
                       <ConsignmentTerms
@@ -1214,73 +1260,88 @@ export function ConsignmentScreen({
                         }}
                       />
                     </View>
-                    <View style={step === 3 ? undefined : { display: 'none' }}>
-                      <Text style={[{ color: colors.text }, styles.title]}>
-                        Vérifier le contrat
-                      </Text>
-                      <Text style={[{ color: colors.text }, styles.hint]}>
-                        {sellers.find((s) => s._id === sellerId)?.name || 'Déposant sélectionné'} ·{' '}
-                        {reference}
-                      </Text>
-                      <Text style={[{ color: colors.text }, styles.hint]}>
-                        Dépôt : {draftDateLabel(date)}
-                        {due ? ` · Échéance : ${draftDateLabel(due)}` : ''}
-                      </Text>
+                    <View style={step === 3 ? { gap: 12 } : { display: 'none' }}>
+                      <PageHeading
+                        title="Tout est bon ?"
+                        description="Vérifiez le contrat avant de le préparer."
+                      />
+                      <ResultCard
+                        label="Part prévisionnelle du déposant"
+                        value={money(totals.depositorCents)}
+                        rows={[
+                          [
+                            'Déposant',
+                            sellers.find((s) => s._id === sellerId)?.name || 'Déposant sélectionné',
+                          ],
+                          ['Référence', reference || '—'],
+                          [
+                            'Dépôt',
+                            `${draftDateLabel(date)}${due ? ` · échéance ${draftDateLabel(due)}` : ''}`,
+                          ],
+                          ['Prix convenus', money(totals.priceCents)],
+                          ['Commission boutique', money(totals.priceCents - totals.depositorCents)],
+                        ]}
+                        note="La commission porte sur le prix de vente. Aucun versement n’est attesté : après enregistrement, lecture du contrat, signatures puis mise en vente."
+                      />
+                      <SectionTitle label={`Articles (${rows.length})`} />
                       {rows.map((row) => (
-                        <Text key={row.key} style={{ color: colors.text }}>
-                          {row.name} ·{' '}
-                          {money(Math.round(Number(row.price.replace(',', '.')) * 100 || 0))} ·{' '}
-                          {row.commission} %
-                        </Text>
+                        <RecordCard
+                          key={row.key}
+                          leading={
+                            row.catalogueImageUrl ? (
+                              <CatalogueThumbnail
+                                image={row.catalogueImageUrl}
+                                name={row.name}
+                                size="small"
+                              />
+                            ) : undefined
+                          }
+                          title={row.name}
+                          description={`Commission ${row.commission} %`}
+                          value={money(Math.round(Number(row.price.replace(',', '.')) * 100 || 0))}
+                          onPress={() => {
+                            setStep(1);
+                            setEditingDraft(row.key);
+                          }}
+                        />
                       ))}
-                      <Text style={[{ color: colors.text }, styles.hint]}>
-                        La commission porte sur le prix de vente. Les articles restent distincts des
-                        rachats à la marge.
-                      </Text>
-                      <Text style={[{ color: colors.text }, styles.title]}>
-                        Prix convenus :{' '}
-                        {money(
-                          rows.reduce(
-                            (sum, r) =>
-                              sum + Math.round(Number(r.price.replace(',', '.')) * 100 || 0),
-                            0,
-                          ),
-                        )}
-                      </Text>
-                      <Text style={[{ color: colors.text }, styles.hint]}>
-                        Part prévisionnelle déposant :{' '}
-                        {money(
-                          rows.reduce((sum, r) => {
-                            const price = Math.round(Number(r.price.replace(',', '.')) * 100 || 0);
-                            return (
-                              sum +
-                              price -
-                              Math.round((price * Number(r.commission.replace(',', '.'))) / 100)
-                            );
-                          }, 0),
-                        )}
-                      </Text>
-                      <Text style={styles.hint}>
-                        Conditions version {contractVersion} : {contractTerms}
-                      </Text>
-                      <Text style={styles.hint}>
-                        Aucun versement n’est attesté. Après enregistrement : lecture du contrat,
-                        signatures, puis mise en vente.
+                      <SectionTitle label={`Conditions · version ${contractVersion}`} />
+                      <Text numberOfLines={6} style={[{ color: colors.text }, styles.hint]}>
+                        {contractTerms}
                       </Text>
                     </View>
                   </PageTransition>
                 </ScrollView>
                 <View style={styles.footer}>
-                  <Button
-                    label={
-                      busy ? 'Enregistrement…' : step === 3 ? 'Préparer le contrat' : 'Continuer'
-                    }
-                    disabled={busy}
-                    onPress={() => (step === 3 ? void submit() : advance(step + 1))}
-                  />
+                  <FlowFooter
+                    summary={[
+                      {
+                        label: 'Articles',
+                        value: String(rows.filter((r) => r.name || r.price).length),
+                      },
+                      { label: 'Prix convenus', value: money(totals.priceCents) },
+                      { label: 'Part déposant', value: money(totals.depositorCents), strong: true },
+                    ]}
+                  >
+                    <Button
+                      label={
+                        busy
+                          ? 'Enregistrement…'
+                          : step === 3
+                            ? 'Préparer le contrat'
+                            : [
+                                'Continuer vers les articles',
+                                'Continuer vers les conditions',
+                                'Vérifier le dépôt',
+                              ][step]
+                      }
+                      disabled={busy}
+                      onPress={() => (step === 3 ? void submit() : advance(step + 1))}
+                    />
+                  </FlowFooter>
                 </View>
               </KeyboardAvoidingView>
-            </SafeAreaView>
+            </BackdropSafeArea>
           </Modal>
         )}
         {tab === 'history' && (
@@ -1366,7 +1427,7 @@ export function ConsignmentScreen({
                       title={d.reference}
                       onClose={() => setFocusedDeposit(null)}
                     >
-                      <SafeAreaView style={styles.screen}>
+                      <BackdropSafeArea>
                         <KeyboardAvoidingView
                           style={{ flex: 1 }}
                           behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -1692,7 +1753,7 @@ export function ConsignmentScreen({
                             />
                           </View>
                         </KeyboardAvoidingView>
-                      </SafeAreaView>
+                      </BackdropSafeArea>
                     </NativeDetail>
                   ),
                 )}

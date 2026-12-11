@@ -41,6 +41,9 @@ export function RootNavigator() {
           headerShadowVisible: false,
           statusBarStyle: colors.dark ? 'light' : 'dark',
           headerBackTitle: 'Retour',
+          headerStyle: { backgroundColor: colors.backdrop },
+          headerTintColor: colors.primary,
+          headerTitleStyle: { color: colors.foreground, fontWeight: '600' },
           contentStyle: { backgroundColor: colors.background },
         }}
       >

@@ -1,8 +1,8 @@
 import { useIsFocused } from '@react-navigation/native';
+import { BackdropSafeArea } from './BackdropSafeArea';
 import type { ReactNode } from 'react';
-import { Modal, View, Text } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
-import { Button } from 'heroui-native/button';
+import { Modal, Pressable, View, Text } from 'react-native';
+import { ChevronLeft } from 'lucide-react-native';
 import { usePalette } from '../../theme/usePalette';
 export function NativeDetail({
   title,
@@ -19,20 +19,43 @@ export function NativeDetail({
   if (!focused) return null;
   return (
     <Modal visible animationType="none" presentationStyle="pageSheet" onRequestClose={onClose}>
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
-        <View style={{ padding: 16, flexDirection: 'row', alignItems: 'center', gap: 12 }}>
-          <Button variant="secondary" onPress={onClose}>
-            <Button.Label>Retour</Button.Label>
-          </Button>
+      <BackdropSafeArea>
+        <View
+          style={{
+            paddingHorizontal: 8,
+            paddingVertical: 8,
+            flexDirection: 'row',
+            alignItems: 'center',
+            borderBottomWidth: 1,
+            borderColor: colors.hairline,
+          }}
+        >
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Retour"
+            onPress={onClose}
+            style={{ minWidth: 96, minHeight: 44, flexDirection: 'row', alignItems: 'center' }}
+          >
+            <ChevronLeft size={24} color={colors.primary} />
+            <Text style={{ color: colors.primary, fontSize: 16 }}>Retour</Text>
+          </Pressable>
           <Text
             accessibilityRole="header"
-            style={{ flex: 1, color: colors.foreground, fontSize: 18, fontWeight: '600' }}
+            numberOfLines={1}
+            style={{
+              flex: 1,
+              textAlign: 'center',
+              color: colors.foreground,
+              fontSize: 17,
+              fontWeight: '600',
+            }}
           >
             {title}
           </Text>
+          <View style={{ minWidth: 96 }} />
         </View>
         {children}
-      </SafeAreaView>
+      </BackdropSafeArea>
     </Modal>
   );
 }

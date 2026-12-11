@@ -6,7 +6,6 @@ import { useState } from 'react';
 import { Text, View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { Button } from 'heroui-native/button';
 import type { RootStack } from '../navigation/types';
 import type { Item } from '../data/apiRepository';
 import { usePagedData } from '../data/usePagedData';
@@ -45,12 +44,6 @@ function StockList() {
       <PageHeading title="Stock" description="Les articles disponibles dans votre boutique." />
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <StockFilters value={filters} onChange={setFilters} />
-        <Button variant="secondary" onPress={() => navigation.navigate('inventory')}>
-          <Button.Label>Entrée stock</Button.Label>
-        </Button>
-        <Button variant="secondary" onPress={() => navigation.navigate('labels')}>
-          <Button.Label>Étiquettes</Button.Label>
-        </Button>
       </View>
       <BulkVisibility items={data.items} onSaved={data.reload} />
       <LoadState

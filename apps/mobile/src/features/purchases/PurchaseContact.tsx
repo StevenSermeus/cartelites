@@ -1,4 +1,6 @@
 import { FormField } from '../../components/forms/FormField';
+import { FormSection } from '../../components/forms/FormSection';
+import { View } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { Button } from 'heroui-native/button';
@@ -12,7 +14,8 @@ import { usePurchaseDraft } from './PurchaseDraftProvider';
 export function PurchaseContact() {
   const drafts = usePurchaseDraft(),
     open = useOpenPage(),
-    navigation = useNavigation<NativeStackNavigationProp<RootStack>>();
+    navigation = useNavigation<NativeStackNavigationProp<RootStack>>(),
+    { buyerNote, sellerNote } = drafts.active;
   return (
     <PurchaseLayout
       id="purchaseContact"
@@ -21,11 +24,14 @@ export function PurchaseContact() {
           isDisabled={!drafts.active.clientId || !drafts.active.date}
           onPress={() => open('purchaseCards')}
         >
-          <Button.Label>Choisir les cartes</Button.Label>
+          <Button.Label>Continuer vers les cartes</Button.Label>
         </Button>
       }
     >
-      <PageHeading title="Nouveau rachat" description="Commencez par le contact et la date." />
+      <PageHeading
+        title="Qui vous vend ?"
+        description="Choisissez le vendeur et la date du rachat."
+      />
       <ClientPicker
         clients={[]}
         value={drafts.active.clientId}
@@ -34,17 +40,28 @@ export function PurchaseContact() {
         onResolved={(client) => drafts.setClientName(client.name)}
         onCreate={() => navigation.navigate('ContactEditor', { purchaseDraftId: drafts.active.id })}
       />
-      <FormField
-        label="Note de l’acheteur (facultative)"
-        value={drafts.active.buyerNote}
-        onChangeText={drafts.setBuyerNote}
-      />
-      <FormField
-        label="Note du vendeur (facultative)"
-        value={drafts.active.sellerNote}
-        onChangeText={drafts.setSellerNote}
-      />
       <DateField label="Date du rachat" value={drafts.active.date} onChange={drafts.setDate} />
+      <FormSection
+        title="Notes (facultatif)"
+        summary={
+          [buyerNote && 'Note acheteur', sellerNote && 'Note vendeur']
+            .filter(Boolean)
+            .join(' · ') || 'Ajoutées au dossier de rachat'
+        }
+      >
+        <View style={{ gap: 12 }}>
+          <FormField
+            label="Note de l’acheteur"
+            value={buyerNote}
+            onChangeText={drafts.setBuyerNote}
+          />
+          <FormField
+            label="Note du vendeur"
+            value={sellerNote}
+            onChangeText={drafts.setSellerNote}
+          />
+        </View>
+      </FormSection>
     </PurchaseLayout>
   );
 }

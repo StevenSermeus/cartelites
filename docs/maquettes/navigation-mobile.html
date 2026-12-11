@@ -1,0 +1,256 @@
+<!doctype html>
+<html lang="fr">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Cartélites — maquette navigation mobile</title>
+<style>
+  :root {
+    --bg: #191a1d; --bg-top: #2a2419; --surface: #24262b; --surface-2: #2c2e34;
+    --fg: #f4f3ef; --muted: #b1b5bf; --border: #3c3e45;
+    --primary: #e2bd7f; --on-primary: #271c0c; --selected: #3d3324;
+  }
+  * { box-sizing: border-box; margin: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "Inter", sans-serif;
+    background: #0f1012; color: var(--fg); padding: 40px 24px 60px;
+  }
+  header.doc { max-width: 1500px; margin: 0 auto 32px; }
+  header.doc h1 { font-size: 26px; letter-spacing: -0.5px; }
+  header.doc p { color: var(--muted); margin-top: 8px; max-width: 860px; line-height: 1.5; }
+  .row { display: flex; flex-wrap: wrap; gap: 40px; justify-content: center; }
+  figure { display: flex; flex-direction: column; gap: 14px; align-items: center; }
+  figcaption { color: var(--muted); font-size: 14px; max-width: 340px; text-align: center; line-height: 1.45; }
+  figcaption b { color: var(--fg); display: block; margin-bottom: 2px; }
+
+  .phone {
+    width: 360px; height: 760px; border-radius: 48px; overflow: hidden; position: relative;
+    border: 10px solid #000; box-shadow: 0 30px 80px rgba(0,0,0,.6);
+    background: linear-gradient(180deg, var(--bg-top) 0%, var(--bg) 38%);
+  }
+  .status { height: 44px; display: flex; justify-content: space-between; align-items: center; padding: 0 26px; font-size: 14px; font-weight: 600; }
+  .appbar { display: flex; align-items: center; gap: 10px; padding: 8px 16px 12px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .logo { width: 30px; height: 30px; border-radius: 9px; background: var(--primary); color: var(--on-primary); display: grid; place-items: center; font-weight: 800; font-size: 15px; }
+  .hello { flex: 1; font-size: 15px; }
+  .hello small { display: block; color: var(--muted); font-size: 12px; }
+  .icon-btn { width: 38px; height: 38px; display: grid; place-items: center; border-radius: 19px; }
+  .avatar { width: 34px; height: 34px; border-radius: 17px; background: var(--selected); color: var(--primary); display: grid; place-items: center; font-weight: 700; border: 1px solid rgba(226,189,127,.35); }
+  .content { padding: 14px 16px 120px; display: flex; flex-direction: column; gap: 12px; height: calc(100% - 100px); overflow: hidden; }
+
+  .segmented { display: flex; background: var(--surface); border-radius: 14px; padding: 4px; border: 1px solid rgba(255,255,255,.04); }
+  .segmented span { flex: 1; text-align: center; font-size: 13px; padding: 8px 4px; border-radius: 10px; color: var(--muted); white-space: nowrap; }
+  .segmented span.on { background: linear-gradient(180deg, #f0d39e, var(--primary)); color: var(--on-primary); font-weight: 600; }
+  .search { display: flex; align-items: center; gap: 10px; background: var(--surface); border-radius: 14px; padding: 12px 14px; color: var(--muted); font-size: 14px; }
+  .meta { display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+  .meta a { color: var(--primary); text-decoration: none; }
+  .chips { display: flex; background: var(--surface); border-radius: 999px; padding: 3px; }
+  .chips span { font-size: 12px; padding: 5px 10px; border-radius: 999px; color: var(--muted); }
+  .chips span.on { background: var(--selected); color: var(--primary); font-weight: 600; }
+
+  .card { display: flex; align-items: center; gap: 12px; padding: 12px; background: rgba(36,38,43,.85); border: 1px solid rgba(255,255,255,.05); border-radius: 16px; }
+  .thumb { width: 42px; height: 58px; border-radius: 6px; background: linear-gradient(135deg, #5b4a2c, #2d2a24); flex: none; }
+  .thumb.round { width: 40px; height: 40px; border-radius: 12px; display: grid; place-items: center; background: var(--selected); }
+  .card .t { flex: 1; min-width: 0; }
+  .card .t b { display: block; font-size: 15px; font-weight: 600; }
+  .card .t small { color: var(--muted); font-size: 12px; }
+  .card .v { font-weight: 700; font-size: 14px; }
+  .chev { color: var(--muted); }
+
+  .kpis { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .kpi { background: var(--surface); border-radius: 16px; padding: 12px; }
+  .kpi small { color: var(--muted); font-size: 12px; }
+  .kpi b { display: block; font-size: 20px; margin-top: 4px; }
+  .section-title { font-size: 13px; color: var(--muted); text-transform: uppercase; letter-spacing: .6px; margin-top: 6px; }
+  .quick { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+  .quick div { background: var(--surface); border-radius: 16px; padding: 14px 12px; display: flex; flex-direction: column; gap: 10px; font-size: 14px; font-weight: 600; }
+
+  .tabbar {
+    position: absolute; left: 12px; right: 12px; bottom: 20px; height: 70px; border-radius: 35px;
+    background: rgba(36,38,43,.82); backdrop-filter: blur(18px); -webkit-backdrop-filter: blur(18px);
+    border: 1px solid rgba(255,255,255,.09); display: flex; align-items: center; justify-content: space-around; padding: 0 6px;
+    box-shadow: 0 10px 30px rgba(0,0,0,.45);
+  }
+  .tab { display: flex; flex-direction: column; align-items: center; gap: 4px; font-size: 10.5px; color: var(--muted); width: 58px; position: relative; }
+  .tab.on { color: var(--fg); font-weight: 700; }
+  .tab.on::after { content: ""; width: 4px; height: 4px; border-radius: 2px; background: var(--primary); position: absolute; bottom: -8px; }
+  .badge { position: absolute; top: -4px; right: 10px; background: var(--primary); color: var(--on-primary); font-size: 10px; font-weight: 700; min-width: 16px; height: 16px; border-radius: 8px; display: grid; place-items: center; padding: 0 4px; }
+  .plus { width: 54px; height: 54px; border-radius: 27px; background: linear-gradient(180deg, #f0d39e, var(--primary)); color: var(--on-primary); display: grid; place-items: center; box-shadow: 0 6px 18px rgba(226,189,127,.35); }
+
+  .scrim { position: absolute; inset: 0; background: rgba(0,0,0,.55); }
+  .sheet { position: absolute; left: 0; right: 0; bottom: 0; background: linear-gradient(180deg, #2a2620, var(--bg)); border-radius: 26px 26px 0 0; border-top: 1px solid rgba(255,255,255,.08); padding-bottom: 34px; }
+  .sheet .grab { width: 38px; height: 5px; border-radius: 3px; background: var(--border); margin: 8px auto 0; }
+  .sheet h3 { text-align: center; font-size: 16px; font-weight: 600; padding: 14px 0 16px; border-bottom: 1px solid rgba(255,255,255,.06); }
+  .sheet .item { display: flex; align-items: center; gap: 14px; margin: 0 22px; padding: 16px 2px; border-bottom: 1px solid rgba(255,255,255,.07); font-size: 15px; }
+  .sheet .item small { display: block; color: var(--muted); font-size: 12px; margin-top: 2px; }
+  .sheet .item:last-child { border-bottom: 0; }
+  .ic { color: var(--primary); width: 22px; display: grid; place-items: center; }
+
+  .back { display: flex; align-items: center; gap: 6px; padding: 8px 12px 12px; font-size: 16px; color: var(--primary); }
+  .back b { color: var(--fg); flex: 1; text-align: center; margin-right: 40px; }
+  .group { background: var(--surface); border-radius: 16px; overflow: hidden; }
+  .group .item { display: flex; align-items: center; gap: 12px; padding: 14px; border-bottom: 1px solid rgba(255,255,255,.06); font-size: 15px; }
+  .group .item:last-child { border-bottom: 0; }
+  .group .item span { flex: 1; }
+  .profile { display: flex; align-items: center; gap: 12px; padding: 4px 2px 6px; }
+  .profile .avatar { width: 52px; height: 52px; border-radius: 26px; font-size: 20px; }
+  .profile small { color: var(--muted); display: block; font-size: 13px; }
+
+  .notes { max-width: 1100px; margin: 50px auto 0; display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+  .note { background: #17181b; border: 1px solid #2a2c31; border-radius: 16px; padding: 18px; font-size: 14px; line-height: 1.55; color: var(--muted); }
+  .note h4 { color: var(--fg); font-size: 15px; margin-bottom: 8px; }
+  svg { display: block; }
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute">
+  <defs>
+    <symbol id="i-home" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 10.5 12 3l9 7.5V20a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"/></symbol>
+    <symbol id="i-bag" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 2 3 6v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V6l-3-4z"/><path d="M3 6h18M16 10a4 4 0 0 1-8 0"/></symbol>
+    <symbol id="i-box" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m21 8-9-5-9 5v8l9 5 9-5z"/><path d="m3 8 9 5 9-5M12 13v8"/></symbol>
+    <symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="9"/><path d="M12 7v5l3 2"/></symbol>
+    <symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></symbol>
+    <symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+    <symbol id="i-scan" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M3 7V5a2 2 0 0 1 2-2h2M17 3h2a2 2 0 0 1 2 2v2M21 17v2a2 2 0 0 1-2 2h-2M7 21H5a2 2 0 0 1-2-2v-2M7 12h10"/></symbol>
+    <symbol id="i-coins" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="9" cy="9" r="6"/><path d="M15.5 9.3A6 6 0 1 1 9.3 15.5"/></symbol>
+    <symbol id="i-hands" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m11 17 2 2a1 1 0 1 0 3-3"/><path d="m14 14 2.5 2.5a1 1 0 1 0 3-3l-3.9-3.9a3 3 0 0 0-4.2 0l-.9.9a1 1 0 1 1-3-3l2.8-2.8a5 5 0 0 1 6.1-.8l.5.3a2 2 0 0 0 1.4.2L21 4"/><path d="m21 3 1 11h-2M3 3 2 14l6.5 6.5a1 1 0 1 0 3-3M3 4h8"/></symbol>
+    <symbol id="i-arrows" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m3 16 4 4 4-4M7 20V4M21 8l-4-4-4 4M17 4v16"/></symbol>
+    <symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21a8 8 0 0 1 16 0"/></symbol>
+    <symbol id="i-chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="m9 6 6 6-6 6"/></symbol>
+    <symbol id="i-back" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="m15 6-6 6 6 6"/></symbol>
+    <symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="9" cy="8" r="4"/><path d="M2 21a7 7 0 0 1 14 0M16 3.5a4 4 0 0 1 0 9M22 21a7 7 0 0 0-4-6.3"/></symbol>
+    <symbol id="i-files" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round"><path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/></symbol>
+    <symbol id="i-dl" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><path d="M12 3v12m-5-5 5 5 5-5M4 21h16"/></symbol>
+    <symbol id="i-gear" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></symbol>
+  </defs>
+</svg>
+
+<header class="doc">
+  <h1>Cartélites — nouvelle navigation mobile</h1>
+  <p>Maquette inspirée de la navigation de référence : un en-tête court (salutation, recherche, avatar), une barre d’onglets flottante en pilule avec un bouton <b>+</b> central, une feuille « Nouvel ajout » et des contrôles segmentés pour les sous-pages de chaque onglet. Les couleurs restent celles de Cartélites (or sur anthracite).</p>
+</header>
+
+<div class="row">
+  <!-- 1. Accueil -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>08:33</span><span>●●● 76%</span></div>
+      <div class="appbar">
+        <div class="logo">C</div>
+        <div class="hello"><small>Bonjour,</small>Cartélites Lyon</div>
+        <div class="icon-btn"><svg width="21" height="21"><use href="#i-search"/></svg></div>
+        <div class="avatar">C</div>
+      </div>
+      <div class="content">
+        <div class="kpis">
+          <div class="kpi"><small>Ventes encaissées</small><b>12 480 €</b></div>
+          <div class="kpi"><small>Résultat brut</small><b>3 912 €</b></div>
+          <div class="kpi"><small>À encaisser</small><b>240 €</b></div>
+          <div class="kpi"><small>À reverser</small><b>615 €</b></div>
+        </div>
+        <div class="section-title">Rachats à terminer</div>
+        <div class="card"><div class="thumb round"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-coins"/></svg></div><div class="t"><b>Julien M.</b><small>R-2026-0142 · 14 cartes</small></div><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+        <div class="section-title">Récemment</div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Dracaufeu ex 199/165</b><small>Vente · aujourd'hui 10:12</small></div><div class="v">320 €</div></div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Lot Écarlate et Violet</b><small>Rachat · hier</small></div><div class="v">85 €</div></div>
+      </div>
+      <nav class="tabbar">
+        <div class="tab on"><svg width="22" height="22"><use href="#i-home"/></svg>Accueil</div>
+        <div class="tab"><svg width="22" height="22"><use href="#i-bag"/></svg>Vendre<span class="badge">2</span></div>
+        <div class="plus"><svg width="26" height="26"><use href="#i-plus"/></svg></div>
+        <div class="tab"><svg width="22" height="22"><use href="#i-box"/></svg>Stock</div>
+        <div class="tab"><svg width="22" height="22"><use href="#i-clock"/></svg>Activité</div>
+      </nav>
+    </div>
+    <figcaption><b>Accueil</b>La salutation et l’avatar remplacent le titre « Cartélites » et les icônes panier et réglages. Les chiffres clés et ce qui demande une action passent en premier.</figcaption>
+  </figure>
+
+  <!-- 2. Stock -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>08:33</span><span>●●● 76%</span></div>
+      <div class="appbar">
+        <div class="logo">C</div>
+        <div class="hello"><small>Bonjour,</small>Cartélites Lyon</div>
+        <div class="icon-btn"><svg width="21" height="21"><use href="#i-search"/></svg></div>
+        <div class="avatar">C</div>
+      </div>
+      <div class="content">
+        <div class="segmented"><span class="on">Articles</span><span>Entrées / sorties</span><span>Étiquettes</span></div>
+        <div class="search"><svg width="18" height="18"><use href="#i-search"/></svg>Nom, série ou numéro…</div>
+        <div class="meta"><a href="#">Filtres</a><div class="chips"><span class="on">En stock</span><span>Tous</span></div></div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Dracaufeu ex</b><small>Flammes Obsidiennes · 199/197</small></div><div class="v">320 €</div></div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Pikachu illustrateur</b><small>Promo · PSA 9</small></div><div class="v">1 900 €</div></div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Display Évolutions Prismatiques</b><small>Scellé · ×4</small></div><div class="v">210 €</div></div>
+        <div class="card"><div class="thumb"></div><div class="t"><b>Mew ex 232/091</b><small>Destinées de Paldea</small></div><div class="v">95 €</div></div>
+      </div>
+      <nav class="tabbar">
+        <div class="tab"><svg width="22" height="22"><use href="#i-home"/></svg>Accueil</div>
+        <div class="tab"><svg width="22" height="22"><use href="#i-bag"/></svg>Vendre<span class="badge">2</span></div>
+        <div class="plus"><svg width="26" height="26"><use href="#i-plus"/></svg></div>
+        <div class="tab on"><svg width="22" height="22"><use href="#i-box"/></svg>Stock</div>
+        <div class="tab"><svg width="22" height="22"><use href="#i-clock"/></svg>Activité</div>
+      </nav>
+    </div>
+    <figcaption><b>Stock (et chaque onglet avec sous-pages)</b>Un contrôle segmenté en haut remplace les grandes cartes de liens et les boutons supplémentaires. Activité : <i>Tout · Ventes · Rachats · À régulariser</i> ; Vendre : <i>Articles · Panier</i>.</figcaption>
+  </figure>
+
+  <!-- 3. Nouvel ajout -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>08:33</span><span>●●● 76%</span></div>
+      <div class="appbar">
+        <div class="logo">C</div>
+        <div class="hello"><small>Bonjour,</small>Cartélites Lyon</div>
+        <div class="icon-btn"><svg width="21" height="21"><use href="#i-search"/></svg></div>
+        <div class="avatar">C</div>
+      </div>
+      <div class="content">
+        <div class="kpis">
+          <div class="kpi"><small>Ventes encaissées</small><b>12 480 €</b></div>
+          <div class="kpi"><small>Résultat brut</small><b>3 912 €</b></div>
+        </div>
+      </div>
+      <div class="scrim"></div>
+      <div class="sheet">
+        <div class="grab"></div>
+        <h3>Nouvel ajout</h3>
+        <div class="item"><span class="ic"><svg width="20" height="20"><use href="#i-scan"/></svg></span><div>Scanner une carte<small>Reconnaître une carte avec l'appareil photo</small></div></div>
+        <div class="item"><span class="ic"><svg width="20" height="20"><use href="#i-coins"/></svg></span><div>Nouveau rachat<small>Choisir le vendeur puis estimer les cartes</small></div></div>
+        <div class="item"><span class="ic"><svg width="20" height="20"><use href="#i-hands"/></svg></span><div>Nouveau dépôt-vente<small>Préparer un accord avec un déposant</small></div></div>
+        <div class="item"><span class="ic"><svg width="20" height="20"><use href="#i-arrows"/></svg></span><div>Entrée de stock<small>Réception fournisseur, don ou ajustement</small></div></div>
+        <div class="item"><span class="ic"><svg width="20" height="20"><use href="#i-user"/></svg></span><div>Nouveau contact<small>Client, vendeur ou fournisseur</small></div></div>
+      </div>
+    </div>
+    <figcaption><b>Le bouton + ouvre « Nouvel ajout »</b>Toutes les créations sont réunies dans une feuille, à un geste de n’importe quel onglet. La vente garde son onglet car elle commence par le choix des articles.</figcaption>
+  </figure>
+
+  <!-- 4. Avatar → Boutique -->
+  <figure>
+    <div class="phone">
+      <div class="status"><span>08:33</span><span>●●● 76%</span></div>
+      <div class="back"><svg width="22" height="22"><use href="#i-back"/></svg>Retour<b>Boutique</b></div>
+      <div class="content" style="padding-top:6px">
+        <div class="profile"><div class="avatar">C</div><div><b>Cartélites Lyon</b><small>Compte et réglages de la boutique</small></div></div>
+        <div class="group">
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-coins"/></svg><span>Rachats</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-hands"/></svg><span>Dépôts-ventes</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-users"/></svg><span>Contacts</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-files"/></svg><span>Documents</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-dl"/></svg><span>Exports</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+        </div>
+        <div class="group">
+          <div class="item"><svg width="20" height="20" style="color:var(--primary)"><use href="#i-gear"/></svg><span>Réglages</span><svg class="chev" width="16" height="16"><use href="#i-chev"/></svg></div>
+        </div>
+      </div>
+    </div>
+    <figcaption><b>L’avatar ouvre « Boutique »</b>Il remplace l’onglet « Plus ». Les pages moins fréquentes sont regroupées dans une liste courte au lieu de grandes cartes.</figcaption>
+  </figure>
+</div>
+
+<section class="notes">
+  <div class="note"><h4>Quatre onglets et une action</h4>Accueil · Vendre · <b>+</b> · Stock · Activité. La barre flotte au-dessus du contenu, légèrement translucide, avec un point sous l’onglet actif. L’onglet Vendre affiche le nombre d’articles du panier.</div>
+  <div class="note"><h4>Un seul en-tête</h4>Logo, « Bonjour, <i>boutique</i> », recherche (ouvre la recherche du stock) et avatar (Boutique et réglages). Les anciennes icônes panier et réglages disparaissent.</div>
+  <div class="note"><h4>Ce qui ne change pas</h4>Les fiches détail (vente, rachat, article, contact), le parcours de rachat, le scanner et les liens web restent identiques. Seule la structure de navigation de l’app évolue.</div>
+</section>
+</body>
+</html>

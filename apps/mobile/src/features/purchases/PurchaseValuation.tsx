@@ -1,4 +1,5 @@
 import { MotionModal as Modal } from '../shared/MotionModal';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import { formatShopMoney } from '../../theme/shopFormatting';
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import {
@@ -10,8 +11,8 @@ import {
   KeyboardAvoidingView,
   Platform,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { Field } from '../shared/Field';
+import { ResultCard } from '../../components/flow/ResultCard';
 import { useTheme } from '../../theme/useFeatureTheme';
 import { purchaseValuation, applyPurchasePercent } from '../../data/purchaseValuation';
 import type { PurchaseDraft } from '../../data/apiRepository';
@@ -44,7 +45,7 @@ export function PurchaseValuation({
       style={{
         minHeight: 48,
         padding: 12,
-        borderRadius: 12,
+        borderRadius: 24,
         backgroundColor: colors.accentSoft,
         justifyContent: 'center',
         opacity: disabled ? 0.5 : 1,
@@ -54,32 +55,24 @@ export function PurchaseValuation({
     </Pressable>
   );
   return (
-    <View style={{ gap: 10, padding: 16, borderRadius: 16, backgroundColor: colors.surface }}>
-      <Text style={{ color: colors.text, fontWeight: '600', fontSize: 18 }}>
-        Estimation du rachat
-      </Text>
+    <View style={{ gap: 10 }}>
       {totals ? (
-        <>
-          <Text style={{ color: colors.text }}>
-            Valeur estimée des cartes : {money(totals.marketCents)}
-          </Text>
-          <Text style={{ color: colors.text }}>
-            Total de reprise : {money(totals.purchaseCents)}
-          </Text>
-          <Text style={{ color: colors.success, fontWeight: '700', fontSize: 23 }}>
-            Gain théorique : {money(totals.theoreticalGainCents)}
-          </Text>
-        </>
+        <ResultCard
+          label="Total à verser"
+          value={money(totals.purchaseCents)}
+          rows={[
+            ['Valeur estimée des cartes', money(totals.marketCents)],
+            ['Gain théorique', money(totals.theoreticalGainCents)],
+          ]}
+          note="Si toutes les cartes sont revendues à leur valeur estimée. Avant TVA, frais et commissions."
+        />
       ) : (
         <Text style={{ color: colors.secondary }}>
-          Complétez les valeurs et pourcentages pour calculer le total.
+          Complétez les cotes et pourcentages pour calculer le total.
         </Text>
       )}
-      <Text style={{ color: colors.secondary, fontSize: 13 }}>
-        Si toutes les cartes sont revendues à leur valeur estimée. Avant TVA, frais et commissions.
-      </Text>
       {button(
-        'Modifier les % en lot',
+        'Appliquer un % à plusieurs cartes',
         () => {
           setKeys(included.map((r) => r.key));
           setError('');
@@ -88,7 +81,7 @@ export function PurchaseValuation({
         !included.length,
       )}
       <Modal visible={open} animationType="slide" onRequestClose={() => setOpen(false)}>
-        <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+        <BackdropSafeArea>
           <KeyboardAvoidingView
             style={{ flex: 1 }}
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
@@ -166,7 +159,7 @@ export function PurchaseValuation({
               {button('Annuler', () => setOpen(false))}
             </View>
           </KeyboardAvoidingView>
-        </SafeAreaView>
+        </BackdropSafeArea>
       </Modal>
     </View>
   );

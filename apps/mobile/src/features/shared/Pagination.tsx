@@ -61,7 +61,7 @@ const createStyles = (colors: ThemeColors) =>
       justifyContent: 'center',
       borderWidth: 1,
       borderColor: colors.border,
-      borderRadius: 12,
+      borderRadius: 22,
       backgroundColor: colors.surface,
     },
     label: { color: colors.accent, fontSize: 15, fontWeight: '600' },

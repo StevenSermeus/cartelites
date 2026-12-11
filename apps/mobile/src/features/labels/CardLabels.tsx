@@ -1,4 +1,5 @@
 import * as Clipboard from 'expo-clipboard';
+import { BackdropSafeArea } from '../../components/workspace/BackdropSafeArea';
 import * as Crypto from 'expo-crypto';
 import { useEffect, useRef, useState } from 'react';
 import {
@@ -310,7 +311,7 @@ export function LabelPrintSheet({
         if (phase !== 'saving' && phase !== 'printing') onClose();
       }}
     >
-      <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
+      <BackdropSafeArea>
         <ScrollView contentContainerStyle={{ padding: 20, gap: 12 }}>
           <Text style={styles.title}>{title}</Text>
 
@@ -458,7 +459,7 @@ export function LabelPrintSheet({
             </>
           )}
         </ScrollView>
-      </SafeAreaView>
+      </BackdropSafeArea>
     </Modal>
   );
 }

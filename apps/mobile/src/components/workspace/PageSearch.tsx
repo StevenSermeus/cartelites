@@ -7,8 +7,8 @@ export function PageSearch({ id, label }: { id: PageId; label: string }) {
   const { query, setQuery } = usePageSearch(id),
     colors = usePalette();
   return (
-    <View style={[styles.root, { borderColor: colors.border, backgroundColor: colors.surface }]}>
-      <Search size={20} color={colors.muted} />
+    <View style={[styles.root, { borderColor: colors.hairline, backgroundColor: colors.card }]}>
+      <Search size={18} color={colors.muted} />
       <TextInput
         style={[styles.input, { color: colors.foreground }]}
         placeholderTextColor={colors.muted}
@@ -37,10 +37,18 @@ const styles = StyleSheet.create({
   root: {
     flexDirection: 'row',
     alignItems: 'center',
+    gap: 8,
     borderWidth: 1,
-    borderRadius: 16,
+    borderRadius: 14,
     paddingLeft: 14,
   },
-  input: { flex: 1, minWidth: 0, minHeight: 48, borderWidth: 0, backgroundColor: 'transparent' },
+  input: {
+    flex: 1,
+    minWidth: 0,
+    minHeight: 48,
+    fontSize: 15,
+    borderWidth: 0,
+    backgroundColor: 'transparent',
+  },
   clear: { minHeight: 48, minWidth: 44, alignItems: 'center', justifyContent: 'center' },
 });
