@@ -29,6 +29,10 @@ function words(value: string) {
     ) ?? []
   );
 }
+/** Separator-free form of a printed number/code ('003/094' -> '394'), as indexed by terms(). */
+function compactTerm(value: string) {
+  return normalizeCatalog(value).replace(/[^\p{L}\p{N}]/gu, '');
+}
 function terms(record: CatalogRecord) {
   const found = new Set<string>();
   for (const word of words(
@@ -41,7 +45,7 @@ function terms(record: CatalogRecord) {
       for (let n = 2; n < Math.min(word.length, 41); n++) found.add(word.slice(0, n));
   }
   // Printed promo separators are formatting, not identity (203-XYP == 203/XY-P).
-  for(const value of [record.code,record.number])if(value)found.add(normalizeCatalog(value).replace(/[^\p{L}\p{N}]/gu,''));
+  for(const value of [record.code,record.number])if(value)found.add(compactTerm(value));
   for (const dex of record.speciesIds ?? []) found.add('species:' + dex);
   if (found.size > 400) throw Error('CATALOG_TOO_MANY_SEARCH_TERMS');
   return [...found];
@@ -788,44 +792,94 @@ function compareCardIds(a:string,b:string){
   }
   return i<a.length?1:j<b.length?-1:0;
 }
-function allLanguageCursor(args:any,source:any){
-  const scope=sha256Text(JSON.stringify({format:'all-language-v1',generation:source.publishedGeneration,version:source.publishedVersion,query:args.query??'',setId:args.setId??null,category:args.category??null,speciesId:args.speciesId??null}));
-  let last:string|undefined;
+function allLanguageCursor(args:any,source:any,single=false){
+  const prefix=single?'catalog-term-v1:':'catalog-all-v1:';
+  const scope=sha256Text(JSON.stringify({format:single?'term-v1':'all-language-v1',generation:source.publishedGeneration,version:source.publishedVersion,query:args.query??'',setId:args.setId??null,category:args.category??null,speciesId:args.speciesId??null,...(single?{gameId:args.gameId,language:args.language}:{})}));
+  let last:string|undefined,driver:string|undefined;
   if(args.cursor){
     try{
-      if(!args.cursor.startsWith('catalog-all-v1:'))throw Error();
-      const cursor=JSON.parse(decodeURIComponent(args.cursor.slice('catalog-all-v1:'.length)));
+      if(!args.cursor.startsWith(prefix))throw Error();
+      const cursor=JSON.parse(decodeURIComponent(args.cursor.slice(prefix.length)));
       if(cursor.scope!==scope||typeof cursor.last!=='string'||!cursor.last||cursor.last.length>700||cursor.last.includes('\0'))throw Error();
-      last=cursor.last;
+      if(cursor.driver!==undefined&&(typeof cursor.driver!=='string'||cursor.driver.length>700))throw Error();
+      last=cursor.last;driver=cursor.driver;
     }catch{throw Error('CATALOG_INVALID_CURSOR');}
   }
-  return {scope,last};
+  return {scope,last,driver,prefix};
 }
-/** Merge bounded per-language index slices. Set-filtered searches use collectorPage. */
-async function allLanguagePage(ctx:any,args:any,source:any,tokens:string[],size:number){
-  const languages=[...new Set<string>(source.languages)];
+/** Separator-joined printed numbers in a query ('003/094', 'TG03/TG30', '203-XYP') as compact index terms. */
+function separatedNumbers(query:string){
+  const found=new Set<string>();
+  for(const chunk of query.match(/[\p{L}\p{N}]+(?:[-/][\p{L}\p{N}]+)+/gu)??[]){
+    const compact=/\d/.test(chunk)?compactTerm(chunk):'';
+    if(compact&&compact.length<=700)found.add(compact);
+  }
+  return [...found].slice(0,5);
+}
+/** Every token is required, so any one can drive the index: prefer species, then long and non-numeric ones. */
+function rankTokens(tokens:string[]){
+  const weight=(token:string)=>token.startsWith('species:')?1000:token.length+(/^\d+$/.test(token)?0:0.5);
+  return [...tokens].sort((a,b)=>weight(b)-weight(a));
+}
+const TERM_SCAN_BATCH=48,TERM_SCAN_ROUNDS=6;
+/**
+ * Merge bounded per-language index slices; never build another global posting index.
+ * Set-filtered searches use collectorPage.
+ * The index is read in keyed batches and filtered in memory until the page is full or
+ * a bounded read budget is spent, so selective filters do not yield empty pages.
+ * The cursor is the last index key actually consumed, plus the term that drove the scan.
+ */
+async function allLanguagePage(ctx:any,args:any,source:any,tokens:string[],size:number,single=false,compacts:string[]=[]){
+  const languages=single?[args.language as string]:[...new Set<string>(source.languages)];
   if(languages.length>100)throw Error('CATALOG_LANGUAGE_LIMIT');
-  const {scope,last}=allLanguageCursor(args,source);
-  const term=tokens[0];
-  const pages=await Promise.all(languages.map(language=>{
+  const {scope,last:start,driver:cursorDriver,prefix}=allLanguageCursor(args,source,single);
+  const slice=(language:string,term:string|undefined,last:string|undefined,count:number)=>{
     const index=term?'by_term':'by_language';
     return ctx.db.query(term?'catalogSearchTerms':'catalogCards').withIndex(index,(q:any)=>{
       let x=q.eq('generation',source.publishedGeneration).eq('language',language);
       if(term)x=x.eq('term',term);
       return last===undefined?x:x.gt(term?'cardId':'id',last);
-    }).take(size+1);
-  }));
-  const key=(row:any)=>term?row.cardId:row.id;
-  const unique=[...new Map(pages.flat().map((row:any)=>[key(row),row])).values()];
-  unique.sort((a:any,b:any)=>compareCardIds(key(a),key(b)));
-  const candidates=unique.slice(0,size),hasMore=unique.length>size;
-  const rows=[];
-  for(const candidate of candidates){
-    const row=term?await lookup(ctx,'card',source.publishedGeneration,candidate.cardId):candidate;
-    if(row&&tokens.every(token=>terms(row).includes(token)))rows.push(row);
+    }).take(count);
+  };
+  let term:string|undefined;
+  if(tokens.length){
+    if(cursorDriver!==undefined){
+      if(!tokens.includes(cursorDriver)&&!compacts.includes(cursorDriver))throw Error('CATALOG_INVALID_CURSOR');
+      term=cursorDriver;
+    }else{
+      // A printed number ('003/094') is far more selective than its parts ('3', '94'), but is
+      // only a heuristic: use it when indexed, otherwise fall back to the best single token.
+      for(const compact of compacts){
+        if((await Promise.all(languages.map(language=>slice(language,compact,undefined,1)))).some(rows=>rows.length)){term=compact;break;}
+      }
+      term??=rankTokens(tokens)[0];
+    }
   }
-  const next=hasMore?'catalog-all-v1:'+encodeURIComponent(JSON.stringify({scope,last:key(candidates[candidates.length-1])})):null;
-  return {page:rows,isDone:!hasMore,continueCursor:next};
+  const key=(row:any)=>term?row.cardId:row.id;
+  const wanted=new Set(tokens);
+  const rows:any[]=[];
+  let last=start,done=false;
+  for(let round=0;round<TERM_SCAN_ROUNDS&&!done&&rows.length<size;round++){
+    const batch=Math.max(size,TERM_SCAN_BATCH);
+    const pages=await Promise.all(languages.map(language=>slice(language,term,last,batch+1)));
+    const unique=[...new Map(pages.flat().map((row:any)=>[key(row),row])).values()];
+    unique.sort((a:any,b:any)=>compareCardIds(key(a),key(b)));
+    const candidates=unique.slice(0,batch),more=unique.length>batch;
+    let full=false;
+    for(let i=0;i<candidates.length;i++){
+      const candidate=candidates[i];
+      last=key(candidate);
+      const row=term?await lookup(ctx,'card',source.publishedGeneration,candidate.cardId):candidate;
+      if(row&&(!args.category||row.category===args.category)){
+        const present=wanted.size?new Set(terms(row)):wanted;
+        if([...wanted].every(token=>present.has(token)))rows.push(row);
+      }
+      if(rows.length>=size){full=true;done=!more&&i===candidates.length-1;break;}
+    }
+    if(!full)done=!more;
+  }
+  const next=done?null:prefix+encodeURIComponent(JSON.stringify({scope,last,...(term?{driver:term}:{})}));
+  return {page:rows,isDone:done,continueCursor:next};
 }
 function collectorCursor(args:any,source:any){
   const scope=sha256Text(JSON.stringify({format:'collector-v1',generation:source.publishedGeneration,version:source.publishedVersion,language:args.language,setId:args.setId,query:args.query??'',category:args.category??null,speciesId:args.speciesId??null}));
@@ -881,6 +935,7 @@ export const searchDefinition = {
     }
     const tokens = [...new Set(words(resolution.remaining))];
     if(resolution.match)tokens.unshift('species:'+resolution.match.id);
+    const compacts=separatedNumbers(args.query??'');
     if(args.query?.trim()&&!tokens.length)return envelope('empty',source);
     if (tokens.length > 30) throw Error('CATALOG_QUERY_TOO_COMPLEX');
     const all=args.language==='all';
@@ -888,8 +943,11 @@ export const searchDefinition = {
     if(args.setId){
       page=await collectorPage(ctx,args,source,tokens,pagination.numItems);
     } else if(all){
-      page=await allLanguagePage(ctx,args,source,tokens,pagination.numItems);
+      page=await allLanguagePage(ctx,args,source,tokens,pagination.numItems,false,compacts);
+    } else if (tokens.length && (!args.cursor || args.cursor.startsWith('catalog-term-v1:'))) {
+      page=await allLanguagePage(ctx,args,source,tokens,pagination.numItems,true,compacts);
     } else if (tokens.length) {
+      // Cursor issued by an earlier release (Convex pagination cursor): keep it resumable.
       const term = tokens[0];
       const index='by_term';
       page = await ctx.db.query('catalogSearchTerms').withIndex(index, (q:any)=>{

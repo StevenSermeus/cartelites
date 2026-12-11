@@ -488,3 +488,119 @@ test('checksum mismatch refuses validated publication even with exact manifest c
   await assert.rejects(() => validate(t, importId), /CHECKSUM_MISMATCH/);
   assert.equal((await t.query(q('games'), {})).status, 'not_initialized');
 });
+
+function numberedCard(id: string, number: string, name = 'Decoy') {
+  return {
+    kind: 'card',
+    id,
+    gameId: 'pokemon',
+    language: 'en',
+    name,
+    setId: 'set:en',
+    setName: 'Promo Collection',
+    number,
+  };
+}
+for (const [label, schema, mods] of [
+  ['legacy', legacySchema, modules],
+  ['canonical', canonicalSchema, canonicalModules],
+] as const) {
+  async function seedNumbered(version: string, extra: Record<string, unknown>[]) {
+    const t = convexTest(schema, mods);
+    const data = [...records, ...extra];
+    const { importId } = await t.mutation(m('begin'), {
+      ...manifest(version),
+      checksum: catalogPlanDigest(data),
+      expectedRecords: data.length,
+      expectedBatches: Math.ceil(data.length / 8),
+    });
+    await batch(t, importId, data);
+    await publish(t, importId);
+    return t;
+  }
+  type Page = { status: string; items: { id: string }[]; nextCursor: string | null };
+  const search = (t: ReturnType<typeof convexTest>, args: Record<string, unknown>): Promise<Page> =>
+    t.query(q('search'), { gameId: 'pokemon', language: 'en', ...args });
+  const target = numberedCard('zz:target', '003/094', 'Zubat');
+  // 70 cards share term '3' and sort before the target; the 39/4 decoy shares only the compact '394'.
+  const crowd = [
+    ...Array.from({ length: 70 }, (_, i) =>
+      numberedCard('decoy:3:' + String(i).padStart(2, '0'), `3/${100 + i}`),
+    ),
+    numberedCard('decoy:39-4', '39/4'),
+    target,
+  ];
+
+  test(`${label} printed number search finds the card when many cards share its leading number`, async () => {
+    const t = await seedNumbered('number-crowd', crowd);
+    for (const query of ['003/094', '3/94', '03/094', '003/094 ', 'Zubat 003/094']) {
+      const result = await search(t, { query });
+      assert.deepEqual(
+        result.items.map((row: { id: string }) => row.id),
+        ['zz:target'],
+        query,
+      );
+    }
+    // The compact form of 39/4 equals 3/94's ('394') but its numbers differ.
+    const other = await search(t, { query: '39/4' });
+    assert.deepEqual(
+      other.items.map((row: { id: string }) => row.id),
+      ['decoy:39-4'],
+    );
+    // All-language path shares the fix.
+    const all = await search(t, { query: '003/094', language: 'all' });
+    assert.deepEqual(
+      all.items.map((row: { id: string }) => row.id),
+      ['zz:target'],
+    );
+    // Name search and plain pagination keep working.
+    assert.deepEqual(
+      (await search(t, { query: 'Zubat' })).items.map((row: { id: string }) => row.id),
+      ['zz:target'],
+    );
+    const ids: string[] = [];
+    let cursor: string | null = null;
+    let requests = 0;
+    do {
+      const page: Page = await search(t, { query: 'Decoy', size: 24, cursor });
+      assert.ok(page.items.length <= 24);
+      ids.push(...page.items.map((row: { id: string }) => row.id));
+      cursor = page.nextCursor;
+      assert.ok(++requests < 20);
+    } while (cursor);
+    assert.equal(ids.length, 71);
+    assert.equal(new Set(ids).size, 71);
+  });
+
+  test(`${label} search scans past empty index pages and keeps its cursor valid`, async () => {
+    // Without a separator the number tokens are '3' and '94': '94' drives the scan and the
+    // 300 earlier cards sharing it must be skipped (more than the per-call read budget).
+    const decoys = Array.from({ length: 300 }, (_, i) =>
+      numberedCard('decoy:94:' + String(i).padStart(3, '0'), `${i + 4}/94`),
+    );
+    const t = await seedNumbered('number-budget', [...decoys, target]);
+    const first = await search(t, { query: '3 94' });
+    assert.equal(first.status, 'ok');
+    assert.equal(first.items.length, 0);
+    assert.ok(first.nextCursor, 'empty page must expose a continuation cursor');
+    const found: string[] = [];
+    let cursor: string | null = first.nextCursor;
+    let requests = 0;
+    while (cursor) {
+      const page: Page = await search(t, { query: '3 94', cursor });
+      found.push(...page.items.map((row: { id: string }) => row.id));
+      cursor = page.nextCursor;
+      assert.ok(++requests < 10);
+    }
+    assert.deepEqual(found, ['zz:target']);
+    await assert.rejects(
+      search(t, { query: '4 94', cursor: first.nextCursor }),
+      /CATALOG_INVALID_CURSOR/,
+    );
+    const direct = await search(t, { query: '3/94' });
+    assert.deepEqual(
+      direct.items.map((row: { id: string }) => row.id),
+      ['zz:target'],
+    );
+  });
+}
