@@ -60,7 +60,7 @@ export function CatalogueCard({ card, query }: { card: PublicCard; query: string
           <strong>
             {card.salePriceCents == null ? 'Prix sur demande' : formatMoney(card.salePriceCents)}
           </strong>
-          <ArrowUpRight size={18} aria-hidden />
+          <ArrowUpRight className="catalogue-card__arrow" size={18} aria-hidden />
         </div>
       </div>
     </Link>

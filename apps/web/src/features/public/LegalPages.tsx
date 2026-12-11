@@ -1,5 +1,8 @@
+import { Mail, MapPin, Phone } from 'lucide-react';
 import { useEffect } from 'react';
+import { Link } from 'react-router';
 import { brand } from '../../brand';
+import { siteLogoSource } from '../../lib/labelLogo';
 import { legal, legalReady } from '../../lib/shopLegal';
 import { SocialLinks } from './SocialLinks';
 
@@ -35,34 +38,77 @@ const legalSections: Record<LegalPath, [string, string][]> = {
 
 const information = (value: string) => value.trim() || 'À renseigner par l’exploitant.';
 
+const footerLinks = [
+  ['/convention', 'Catalogue'],
+  ['/sets', 'Extensions'],
+  ['/rachat', 'Rachat'],
+  ['/depot-vente', 'Dépôt-vente'],
+  ['/boutique', 'La boutique'],
+] as const;
+
 export function SiteFooter() {
   return (
     <footer className="site-footer">
       <div className="site-footer-inner">
-        <div>
-          <strong>{brand.name}</strong>
+        <div className="site-footer-brand">
+          <img src={siteLogoSource()} alt={brand.name} width={132} height={88} loading="lazy" />
+          {brand.tagline && <p>{brand.tagline}</p>}
           {legal.companyName && legal.companyName !== brand.name && (
             <p>Une enseigne de {legal.companyName}</p>
           )}
+          <SocialLinks />
+        </div>
+        <div className="site-footer-column">
+          <h2 className="site-footer-title">Explorer</h2>
+          <nav aria-label="Navigation du pied de page">
+            {footerLinks.map(([path, title]) => (
+              <Link key={path} to={path}>
+                {title}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className="site-footer-column">
+          <h2 className="site-footer-title">Contact</h2>
+          {legal.email ? (
+            <a href={`mailto:${legal.email}`}>
+              <Mail aria-hidden="true" />
+              {legal.email}
+            </a>
+          ) : (
+            <Link to="/mentions-legales#contact">Contact</Link>
+          )}
+          {legal.phone && (
+            <a href={`tel:${legal.phone.replace(/[^+0-9]/g, '')}`}>
+              <Phone aria-hidden="true" />
+              {legal.phone}
+            </a>
+          )}
+          {legal.country && (
+            <span className="site-footer-line">
+              <MapPin aria-hidden="true" />
+              {legal.country}
+            </span>
+          )}
+        </div>
+        <div className="site-footer-column">
+          <h2 className="site-footer-title">Informations légales</h2>
+          <nav aria-label="Informations légales">
+            {Object.entries(legalPages).map(([path, title]) => (
+              <Link key={path} to={path}>
+                {title}
+              </Link>
+            ))}
+          </nav>
+        </div>
+        <div className="site-footer-bottom">
           <p>
             © {new Date().getFullYear()} {legal.companyName || brand.name}
           </p>
-          <SocialLinks />
+          {!legalReady && (
+            <p className="legal-pending">Informations légales en cours de finalisation.</p>
+          )}
         </div>
-        <nav aria-label="Informations et contact">
-          <a href="/rachat">Rachat</a>
-          <a href="/depot-vente">Dépôt-vente</a>
-          <a href="/boutique">La boutique</a>
-          {Object.entries(legalPages).map(([path, title]) => (
-            <a key={path} href={path}>
-              {title}
-            </a>
-          ))}
-          <a href={legal.email ? `mailto:${legal.email}` : '/mentions-legales#contact'}>Contact</a>
-        </nav>
-        {!legalReady && (
-          <p className="legal-pending">Informations légales en cours de finalisation.</p>
-        )}
       </div>
     </footer>
   );
@@ -299,41 +345,48 @@ export function LegalPage({ path }: { path: LegalPath }) {
   }, [path]);
   return (
     <section className="legal-page">
-      <a href="/convention">← Retour au catalogue</a>
-      <span aria-hidden="true"> · </span>
-      <a href="/boutique">Contacter la boutique</a>
-      <h1>{legalPages[path]}</h1>
-      {legal.updatedAt && <p>Dernière mise à jour : {legal.updatedAt}</p>}
-      {!legalReady && (
-        <p className="legal-draft" role="note">
-          Document en cours de préparation : les informations de l’exploitant et les modalités du
-          déploiement doivent être complétées et vérifiées avant la mise en ligne publique.
-        </p>
-      )}
-      <nav className="legal-contents" aria-label="Sommaire de cette page">
-        <p>Dans cette page</p>
-        <ol>
-          {legalSections[path].map(([id, title]) => (
-            <li key={id}>
-              <a href={`#${id}`}>{title}</a>
-            </li>
-          ))}
-          {path === '/mentions-legales' && legal.additionalDisclosures && (
-            <li>
-              <a href="#complement">Informations complémentaires</a>
-            </li>
-          )}
-        </ol>
-      </nav>
-      <article className="panel">
-        {path === '/mentions-legales' ? (
-          <LegalNotice />
-        ) : path === '/confidentialite' ? (
-          <PrivacyNotice />
-        ) : (
-          <CookieNotice />
+      <header className="legal-heading">
+        <div className="legal-links">
+          <Link to="/convention">← Retour au catalogue</Link>
+          <Link to="/boutique">Contacter la boutique</Link>
+        </div>
+        <h1>{legalPages[path]}</h1>
+        {legal.updatedAt && (
+          <p className="legal-updated">Dernière mise à jour : {legal.updatedAt}</p>
         )}
-      </article>
+        {!legalReady && (
+          <p className="legal-draft" role="note">
+            Document en cours de préparation : les informations de l’exploitant et les modalités du
+            déploiement doivent être complétées et vérifiées avant la mise en ligne publique.
+          </p>
+        )}
+      </header>
+      <div className="legal-layout">
+        <nav className="legal-contents" aria-label="Sommaire de cette page">
+          <p>Dans cette page</p>
+          <ol>
+            {legalSections[path].map(([id, title]) => (
+              <li key={id}>
+                <a href={`#${id}`}>{title}</a>
+              </li>
+            ))}
+            {path === '/mentions-legales' && legal.additionalDisclosures && (
+              <li>
+                <a href="#complement">Informations complémentaires</a>
+              </li>
+            )}
+          </ol>
+        </nav>
+        <article className="legal-article">
+          {path === '/mentions-legales' ? (
+            <LegalNotice />
+          ) : path === '/confidentialite' ? (
+            <PrivacyNotice />
+          ) : (
+            <CookieNotice />
+          )}
+        </article>
+      </div>
     </section>
   );
 }

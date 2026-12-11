@@ -22,6 +22,7 @@ import { CatalogStockList } from './CatalogStockList';
 import { appendCatalogPage } from './catalogPagination';
 
 const empty: CatalogPage = { status: 'empty', items: [], nextCursor: null };
+const skeletons = Array.from({ length: 8 }, (_, index) => `skeleton-${index}`);
 export function CardCatalogPage() {
   const [params, setParams] = useSearchParams();
   const setsView = true; // /collections remains a compatible alias for existing links.
@@ -519,6 +520,18 @@ export function CardCatalogPage() {
           <div className={cardId ? 'catalog-detail-layout' : undefined}>
             <div>
               <div className="card-catalog-grid">
+                {state.busy &&
+                  !visibleItems.length &&
+                  skeletons.map((id) => (
+                    <article
+                      key={id}
+                      className="card-catalog-tile card-catalog-tile--skeleton"
+                      aria-hidden="true"
+                    >
+                      <span className="catalog-skeleton-cover public-skeleton" />
+                      <span className="catalog-skeleton-line public-skeleton" />
+                    </article>
+                  ))}
                 {visibleItems.map((item, index) => (
                   <Fragment key={item.id}>
                     {groupedSets &&

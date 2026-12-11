@@ -88,7 +88,7 @@ export function PublicProductDetail({ id, onClose }: { id: string; onClose: () =
               <p role="status">Chargement de la fiche…</p>
             </div>
           ) : (
-            <div className="product-detail-grid">
+            <div className="product-detail-grid public-product-grid">
               <ProductGallery
                 publicView
                 key={id}
@@ -97,19 +97,25 @@ export function PublicProductDetail({ id, onClose }: { id: string; onClose: () =
                 referenceImages={product.catalogueImageUrl ? [product.catalogueImageUrl] : []}
               />
               <div>
-                <p className="product-detail-price">
-                  {product.salePriceCents === undefined
-                    ? 'Ouvert aux offres'
-                    : new Intl.NumberFormat('fr-BE', {
-                        style: 'currency',
-                        currency: shopCurrency,
-                      }).format(product.salePriceCents / 100)}
-                </p>
-                <p role="status">
-                  {product.quantity > 0
-                    ? `${product.quantity} disponible${product.quantity > 1 ? 's' : ''}`
-                    : 'Indisponible'}
-                </p>
+                <div className="public-product-buybox">
+                  <p className="product-detail-price">
+                    {product.salePriceCents === undefined
+                      ? 'Ouvert aux offres'
+                      : new Intl.NumberFormat('fr-BE', {
+                          style: 'currency',
+                          currency: shopCurrency,
+                        }).format(product.salePriceCents / 100)}
+                  </p>
+                  <p
+                    role="status"
+                    className="public-stock-chip"
+                    data-available={product.quantity > 0}
+                  >
+                    {product.quantity > 0
+                      ? `${product.quantity} disponible${product.quantity > 1 ? 's' : ''}`
+                      : 'Indisponible'}
+                  </p>
+                </div>
                 {product.description && (
                   <p className="product-description">{product.description}</p>
                 )}

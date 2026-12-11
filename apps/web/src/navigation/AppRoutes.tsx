@@ -3,6 +3,7 @@ import { DepositsPage } from '../pages/DepositsPage';
 import { CataloguePage } from '../pages/CataloguePage';
 import BuybackPage, { ShopPage } from '../features/public/BuybackPage';
 import { LegalPage, type LegalPath } from '../features/public/LegalPages';
+import { PublicNotFound } from '../features/public/PublicNotFound';
 import { SaleDetailPage } from '../pages/SaleDetailPage';
 import { PurchaseDetailPage } from '../pages/PurchaseDetailPage';
 import { SignaturePage } from '../pages/SignaturePage';
@@ -81,7 +82,7 @@ export function AppRoutes() {
             element={<LegalPage path={`/${path}` as LegalPath} />}
           />
         ))}
-        <Route path="*" element={<NotFoundPage />} />
+        <Route path="*" element={<PublicNotFound />} />
       </Route>
     </Routes>
   );

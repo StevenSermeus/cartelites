@@ -1,9 +1,11 @@
 import { languageLabel } from '../lib/cardLabels';
 import { catalogueGrades } from '../../../../packages/domain/src/catalogueFilters';
 import { CatalogueCard } from '../features/catalogue/CatalogueCard';
+import { ChipGroup } from '../features/catalogue/ChipGroup';
 import { PriceRange } from '../features/catalogue/PriceRange';
 import { Button } from '../components/ui/button';
 import '../features/catalogue/catalogue.css';
+import { SearchX } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { PublicCard } from '../models';
@@ -22,6 +24,7 @@ type Catalogue = {
   gradingCompanies: string[];
   priceRange?: { min: number; max: number };
 };
+const skeletons = Array.from({ length: 12 }, (_, index) => `skeleton-${index}`);
 export function CataloguePage() {
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [facets, setFacets] = useState<Catalogue>();
@@ -96,6 +99,19 @@ export function CataloguePage() {
       { replace: true },
     );
   }
+  function resetFilters() {
+    setParams(
+      (previous) => {
+        const next = new URLSearchParams();
+        for (const key of ['layout', 'size']) {
+          const value = previous.get(key);
+          if (value) next.set(key, value);
+        }
+        return next;
+      },
+      { replace: true },
+    );
+  }
   const ceiling = Math.max(
     1,
     Math.ceil((facets?.priceRange?.max ?? 100000) / 100),
@@ -131,56 +147,37 @@ export function CataloguePage() {
             ? ' · actifs'
             : ''}
         </Button>
-        <div className="filter-bar">
-          <label>
-            Jeu
-            <select
-              value={params.get('tcg') ?? 'all'}
-              onChange={(event) => change('tcg', event.target.value)}
-            >
-              <option value="all">Tous</option>
-              <option value="pokemon">Pokémon</option>
-              <option value="riftbound">Riftbound</option>
-              <option value="other">Autres</option>
-            </select>
-          </label>
-          <label>
-            Langue
-            <select
-              value={params.get('language') ?? ''}
-              onChange={(event) => change('language', event.target.value)}
-            >
-              <option value="">Toutes</option>
-              {['fr', 'en', 'ja', 'zh'].map((value) => (
-                <option key={value} value={value}>
-                  {languageLabel(value)}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Gradation
-            <select
-              value={params.get('gradingStatus') ?? 'all'}
-              onChange={(event) => change('gradingStatus', event.target.value)}
-            >
-              <option value="all">Toutes</option>
-              <option value="graded">Gradées</option>
-              <option value="ungraded">Non gradées</option>
-            </select>
-          </label>
-          <label>
-            Trier
-            <select
-              value={params.get('sort') ?? 'recent'}
-              onChange={(event) => change('sort', event.target.value)}
-            >
-              <option value="recent">Nouveautés</option>
-              <option value="name">Nom</option>
-              <option value="price-asc">Prix croissant</option>
-              <option value="price-desc">Prix décroissant</option>
-            </select>
-          </label>
+        <div className="catalogue-chips">
+          <ChipGroup
+            label="Jeu"
+            value={params.get('tcg') ?? 'all'}
+            options={[
+              ['all', 'Tous'],
+              ['pokemon', 'Pokémon'],
+              ['riftbound', 'Riftbound'],
+              ['other', 'Autres'],
+            ]}
+            onChange={(value) => change('tcg', value)}
+          />
+          <ChipGroup
+            label="Langue"
+            value={params.get('language') ?? ''}
+            options={[
+              ['', 'Toutes'],
+              ...['fr', 'en', 'ja', 'zh'].map((value) => [value, languageLabel(value)] as const),
+            ]}
+            onChange={(value) => change('language', value)}
+          />
+          <ChipGroup
+            label="Gradation"
+            value={params.get('gradingStatus') ?? 'all'}
+            options={[
+              ['all', 'Toutes'],
+              ['graded', 'Gradées'],
+              ['ungraded', 'Non gradées'],
+            ]}
+            onChange={(value) => change('gradingStatus', value)}
+          />
         </div>
         <details className="catalogue-advanced">
           <summary>Série, société et note de gradation</summary>
@@ -255,23 +252,7 @@ export function CataloguePage() {
             )
           }
         />
-        <Button
-          className="catalogue-reset"
-          variant="ghost"
-          onClick={() =>
-            setParams(
-              (previous) => {
-                const next = new URLSearchParams();
-                for (const key of ['layout', 'size']) {
-                  const value = previous.get(key);
-                  if (value) next.set(key, value);
-                }
-                return next;
-              },
-              { replace: true },
-            )
-          }
-        >
+        <Button className="catalogue-reset" variant="ghost" onClick={resetFilters}>
           Réinitialiser les filtres
         </Button>
         <Button
@@ -287,10 +268,8 @@ export function CataloguePage() {
         </Button>
       </div>
       <LoadState
-        loading={busy}
         error={state.key === requestKey ? state.error : undefined}
         retry={() => setRetry((value) => value + 1)}
-        empty={data && !data.page.length ? 'Aucun article ne correspond à ces filtres.' : undefined}
       />
       <div className="catalogue-results-toolbar">
         <p aria-live="polite">
@@ -299,6 +278,18 @@ export function CataloguePage() {
             : `${data?.totalCount ?? 0} article${(data?.totalCount ?? 0) > 1 ? 's disponibles' : ' disponible'}`}
         </p>
         <div className="filter-bar">
+          <label>
+            Trier
+            <select
+              value={params.get('sort') ?? 'recent'}
+              onChange={(event) => change('sort', event.target.value)}
+            >
+              <option value="recent">Nouveautés</option>
+              <option value="name">Nom</option>
+              <option value="price-asc">Prix croissant</option>
+              <option value="price-desc">Prix décroissant</option>
+            </select>
+          </label>
           <label>
             Présentation
             <select
@@ -333,7 +324,36 @@ export function CataloguePage() {
         {data?.page.map((card) => (
           <CatalogueCard key={card.id} card={card} query={params.toString()} />
         ))}
+        {busy &&
+          !state.error &&
+          skeletons.slice(0, Math.min(Number(params.get('size')) || 12, 12)).map((id) => (
+            <div key={id} className="catalogue-card catalogue-card--skeleton" aria-hidden="true">
+              <div className="catalogue-card__media public-skeleton" />
+              <div className="catalogue-card__body">
+                <span className="public-skeleton" />
+                <span className="public-skeleton" />
+                <span className="public-skeleton" />
+              </div>
+            </div>
+          ))}
       </div>
+      {busy && !state.error && (
+        <p className="sr-only" role="status">
+          Chargement du catalogue…
+        </p>
+      )}
+      {data && !data.page.length && !state.error && (
+        <div className="catalogue-empty public-card">
+          <SearchX className="catalogue-empty__icon" aria-hidden="true" />
+          <h2>Aucun article ne correspond à ces filtres.</h2>
+          <p>
+            Modifiez votre recherche ou réinitialisez les filtres pour revoir tout le catalogue.
+          </p>
+          <Button variant="outline" onClick={resetFilters}>
+            Réinitialiser les filtres
+          </Button>
+        </div>
+      )}
       <Pagination
         page={cursors.length}
         previous={() => setNav({ key, cursors: cursors.slice(0, -1) })}

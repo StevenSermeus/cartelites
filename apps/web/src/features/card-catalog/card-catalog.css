@@ -73,13 +73,9 @@
 }
 
 /* PennySleeve's catalogue proportions, using Cartelite's existing design tokens. */
-.catalog-public-shell #public-main {
-  width: 100%;
-  max-width: none;
-}
 .card-catalog-page {
-  max-width: 1440px;
-  padding: 38px clamp(20px, 4vw, 64px) 100px;
+  max-width: none;
+  padding: clamp(20px, 4vw, 44px) 0 40px;
   color: var(--foreground);
 }
 .card-catalog-page > .catalog-heading {
@@ -739,3 +735,293 @@
 .catalog-variant-badge[data-finish="Holo"] { background: linear-gradient(110deg, #f8e6ff, #e1f4ff, #fff4d7); }
 .catalog-variant-badge[data-finish="Reverse"] { background: linear-gradient(110deg, #e0f6ef, #e8e4fa); }
 .catalog-variant-badges small { font-size: .7rem; color: #62656b; }
+
+/* Public redesign: translucent cards, pill controls, shared with the shop catalogue. */
+.card-catalog-page > .catalog-heading {
+  margin-bottom: 24px;
+}
+.catalog-heading .eyebrow {
+  display: inline-flex;
+  padding: 6px 12px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--public-card-solid) 62%, transparent);
+  font-size: 12px;
+  letter-spacing: 0.04em;
+  text-transform: none;
+}
+.catalog-heading h1 {
+  margin: 16px 0 16px;
+  font-size: clamp(38px, 6.4vw, 72px);
+  font-weight: 800;
+  line-height: 1.02;
+  letter-spacing: -0.05em;
+}
+.catalog-heading > p:last-of-type {
+  color: var(--public-muted);
+  font-size: clamp(16px, 2vw, 18px);
+}
+.catalog-language-pills {
+  margin: 0;
+  padding: 0 0 16px;
+  border: 0;
+}
+.catalog-heading .catalog-language-pills button {
+  min-height: 40px;
+  padding: 0 16px;
+  border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+  background: color-mix(in srgb, var(--public-card-solid) 72%, transparent);
+  font-weight: 550;
+  cursor: pointer;
+}
+.catalog-heading .catalog-language-pills button:hover {
+  border-color: var(--primary);
+  color: var(--primary);
+}
+.catalog-language-pills button[aria-pressed="true"] {
+  color: var(--primary-foreground);
+  background: var(--primary);
+  border-color: var(--primary);
+  font-weight: 650;
+}
+.catalog-view-tabs {
+  border-bottom: 0;
+  margin-top: 20px;
+}
+.catalog-view-tabs a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  padding: 0 18px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--public-card-solid) 72%, transparent);
+}
+.catalog-view-tabs a[aria-current] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+  border-color: color-mix(in srgb, var(--primary) 40%, transparent);
+}
+.card-catalog-page > .filter-bar {
+  margin: 0;
+  padding: 18px;
+  background: var(--public-card);
+  border: 1px solid var(--public-hairline);
+  border-radius: 24px;
+  box-shadow: var(--public-shadow);
+}
+.card-catalog-page input,
+.card-catalog-page select {
+  min-height: 46px;
+  border-radius: 999px;
+  border-color: color-mix(in srgb, var(--foreground) 14%, transparent);
+  background: var(--public-card-solid);
+  padding-inline: 16px;
+}
+.card-catalog-page input:focus-visible,
+.card-catalog-page select:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 2px;
+}
+.card-catalog-breadcrumb {
+  margin: 16px 0 24px;
+}
+.card-catalog-breadcrumb > a {
+  min-height: 44px;
+  display: inline-flex;
+  align-items: center;
+  color: var(--primary);
+  font-weight: 600;
+}
+.card-catalog-page > p[role="status"]:not(:empty) {
+  padding: 16px 20px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 18px;
+  background: var(--public-card);
+  color: var(--public-muted);
+}
+.catalog-browser {
+  border-top: 0;
+  padding-top: 8px;
+}
+.catalog-series-sidebar {
+  top: calc(var(--public-header-height) + 20px);
+  max-height: calc(100dvh - var(--public-header-height) - 40px);
+  padding: 14px 10px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 24px;
+  background: var(--public-card);
+  box-shadow: var(--public-shadow);
+}
+.catalog-series-sidebar .catalog-kicker {
+  margin-left: 10px;
+}
+.catalog-browser .catalog-series-sidebar button {
+  min-height: 40px;
+  border-radius: 14px;
+}
+.catalog-series-sidebar button[aria-current] {
+  background: var(--accent);
+  color: var(--accent-foreground);
+}
+.catalog-section-heading {
+  border-bottom: 1px solid var(--public-hairline);
+  padding-bottom: 14px;
+}
+.catalog-results .catalog-section-heading h2 {
+  font-size: clamp(24px, 3vw, 36px);
+  font-weight: 800;
+  letter-spacing: -0.045em;
+}
+.catalog-section-heading > span {
+  font-size: 12px;
+  color: var(--public-muted);
+}
+.catalog-mode-sets .card-catalog-tile,
+.catalog-mode-series .card-catalog-tile {
+  overflow: hidden;
+  border: 1px solid var(--public-hairline);
+  border-radius: 24px;
+  background: var(--public-card);
+  box-shadow: var(--public-shadow);
+  transition:
+    transform 0.2s,
+    box-shadow 0.2s,
+    border-color 0.2s;
+}
+.catalog-mode-sets .card-catalog-tile {
+  padding: 10px;
+}
+.catalog-mode-sets .card-catalog-tile:hover,
+.catalog-mode-series .card-catalog-tile:hover {
+  transform: translateY(-5px);
+  border-color: color-mix(in srgb, var(--primary) 45%, transparent);
+  box-shadow: var(--public-shadow-lift);
+}
+.catalog-mode-sets .catalog-tile-copy {
+  padding: 14px 8px 8px;
+}
+.catalog-mode-sets .catalog-results .card-catalog-grid {
+  gap: 16px;
+}
+.catalog-mode-sets .catalog-tile-copy > button,
+.catalog-mode-series .catalog-tile-copy > button {
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 999px;
+  background: var(--accent);
+  color: var(--accent-foreground);
+  font-size: 13px;
+  font-weight: 650;
+}
+.catalog-mode-sets .catalog-tile-copy > button:hover,
+.catalog-mode-series .catalog-tile-copy > button:hover {
+  background: var(--primary);
+  color: var(--primary-foreground);
+}
+.catalog-cover-sets {
+  border-radius: 16px;
+}
+.catalog-cover-arrow {
+  background: var(--public-card-solid);
+}
+.catalog-mode-cards .card-catalog-tile,
+.catalog-mode-printings .card-catalog-tile {
+  gap: 6px;
+}
+.card-catalog-tile .catalog-card-open .item-thumbnail {
+  border-radius: 16px;
+  border: 1px solid var(--public-hairline);
+  background:
+    radial-gradient(70% 55% at 50% 45%, color-mix(in srgb, var(--primary) 12%, transparent), transparent),
+    color-mix(in srgb, var(--primary) 5%, var(--public-card-solid));
+  transition:
+    transform 0.2s ease,
+    box-shadow 0.2s ease;
+}
+.catalog-card-open:hover .item-thumbnail {
+  box-shadow: var(--public-shadow-lift);
+}
+.card-catalog-tile .catalog-card-open h3 {
+  font-size: 14px;
+  font-weight: 600;
+}
+.catalog-card-meta {
+  color: var(--public-muted);
+}
+.catalog-stock-panel {
+  padding: 24px;
+  border: 1px solid var(--public-hairline);
+  border-radius: 24px;
+  background: var(--public-card);
+  box-shadow: var(--public-shadow);
+}
+.card-catalog-attribution {
+  display: block;
+  padding: 20px 0 0;
+  color: var(--public-muted);
+  border-top: 1px solid var(--public-hairline);
+}
+.card-catalog-tile--skeleton {
+  display: grid;
+  gap: 12px;
+  pointer-events: none;
+}
+.catalog-skeleton-cover {
+  display: block;
+  aspect-ratio: 63 / 88;
+  border-radius: 16px;
+}
+.catalog-mode-sets .catalog-skeleton-cover {
+  aspect-ratio: 4 / 3;
+}
+.catalog-mode-series .catalog-skeleton-cover {
+  aspect-ratio: 4 / 3;
+  border-radius: 0;
+}
+.catalog-skeleton-line {
+  display: block;
+  width: 60%;
+  height: 12px;
+  border-radius: 6px;
+}
+.catalog-mode-cards .card-catalog-tile--skeleton,
+.catalog-mode-printings .card-catalog-tile--skeleton {
+  padding: 0;
+}
+@media (max-width: 760px) {
+  .card-catalog-page {
+    padding-top: 20px;
+  }
+  .card-catalog-page > .filter-bar {
+    padding: 14px;
+    border-radius: 20px;
+  }
+  .catalog-series-sidebar {
+    padding: 0 0 12px;
+    border: 0;
+    border-radius: 0;
+    background: transparent;
+    box-shadow: none;
+  }
+  .catalog-series-sidebar button {
+    border-radius: 999px;
+    background: var(--public-card);
+    border: 1px solid var(--public-hairline);
+  }
+  .catalog-series-sidebar button[aria-current] {
+    background: var(--primary);
+    color: var(--primary-foreground);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .catalog-mode-sets .card-catalog-tile,
+  .catalog-mode-series .card-catalog-tile {
+    transition: none;
+  }
+  .catalog-mode-sets .card-catalog-tile:hover,
+  .catalog-mode-series .card-catalog-tile:hover {
+    transform: none;
+  }
+}
