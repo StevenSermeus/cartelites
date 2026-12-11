@@ -304,13 +304,17 @@ export const beginNativeSearchRecoveryDefinition = {
   },
 };
 export const recoverNativeSearchDefinition = {
-  args: { importId: v.string(), expectedVersion: v.string() },
-  handler: async (ctx: any, { importId, expectedVersion }: any) => {
+  args: { importId: v.string(), expectedVersion: v.string(), batchSize: v.optional(v.number()) },
+  handler: async (ctx: any, { importId, expectedVersion, batchSize = 6 }: any) => {
+    // A card can delete 799 duplicates and insert 399 missing terms.
+    // Six cards plus the checkpoint keep a conservative 7,200-write budget.
+    if (!Number.isSafeInteger(batchSize) || batchSize < 1 || batchSize > 6)
+      throw Error('CATALOG_SEARCH_RECOVERY_INVALID_BATCH_SIZE');
     const imp = await searchRecoveryImport(ctx, importId, expectedVersion);
     if (!imp.nativeSearchRecovery) throw Error('CATALOG_SEARCH_RECOVERY_NOT_STARTED');
     const state = { ...imp.nativeSearchRecovery, removedDuplicates: imp.nativeSearchRecovery.removedDuplicates ?? 0 };
     if (state.done) return state;
-    const page = await ctx.db.query('catalogCards').withIndex('by_generation_id', (q: any) => q.eq('generation', importId)).paginate({ numItems: 3, cursor: state.cursor });
+    const page = await ctx.db.query('catalogCards').withIndex('by_generation_id', (q: any) => q.eq('generation', importId)).paginate({ numItems: batchSize, cursor: state.cursor });
     for (const card of page.page) {
       if (card.id === state.lastCardId) throw Error('CATALOG_SEARCH_RECOVERY_DUPLICATE_CARD');
       validRecord(exposed(card), imp);
@@ -319,16 +323,24 @@ export const recoverNativeSearchDefinition = {
       const existing = await ctx.db.query('catalogSearchTerms').withIndex('by_generation_key', (q: any) => q.eq('generation', importId).eq('cardId', card.id)).take(801);
       if (existing.length > 800) throw Error('CATALOG_SEARCH_RECOVERY_TOO_MANY_TERMS');
       const seen = new Set<string>();
+      const duplicates: string[] = [];
       for (const hit of existing) {
         if (hit.language !== card.language || hit.setId !== card.setId || !expected.has(hit.term))
           throw Error('CATALOG_SEARCH_RECOVERY_CONFLICT');
-        if (seen.has(hit.term)) { await ctx.db.delete(hit._id); state.removedDuplicates++; }
+        if (seen.has(hit.term)) duplicates.push(hit._id);
         else seen.add(hit.term);
       }
-      for (const term of expected) if (!seen.has(term)) {
-        await ctx.db.insert('catalogSearchTerms', { generation: importId, cardId: card.id, term, language: card.language, setId: card.setId });
-        state.inserted++;
-      }
+      const missing = [...expected].filter(term => !seen.has(term));
+      // Independent writes share the same atomic transaction and checkpoint.
+      const writes = [
+        ...duplicates.map(id => () => ctx.db.delete(id)),
+        ...missing.map(term => () => ctx.db.insert('catalogSearchTerms', { generation: importId, cardId: card.id, term, language: card.language, setId: card.setId })),
+      ];
+      // Bound outstanding database operations even for highly duplicated cards.
+      for (let offset = 0; offset < writes.length; offset += 100)
+        await Promise.all(writes.slice(offset, offset + 100).map(write => write()));
+      state.removedDuplicates += duplicates.length;
+      state.inserted += missing.length;
       state.existing += seen.size;
       state.expectedTerms += expected.size;
       state.processedCards++;

@@ -24,6 +24,7 @@ function fixture(records=rows){
   for(const name of names)data[name].sort((a,b)=>{for(const key of name==='catalogSearchTerms'?['cardId','term','language','setId']:['id']){const c=Buffer.compare(Buffer.from(a[key]),Buffer.from(b[key]));if(c)return c;}return 0;});
   const tables=names.map(table=>({table,count:data[table].length,digest:data[table].reduce((d,row)=>catalogBatchDigest(d,[row]),emptyCatalogDigest)}));
   return {data,args:{sourceId:'pokemon',gameId:'pokemon',version:'native-fixture',checksum:catalogPlanDigest(records),expectedRecords:records.length,expectedBatches:Math.ceil(records.length/8),attribution:'Fixture',languages:['ja'],tables}};
+
 }
 async function insert(t:any,id:string,data:Record<string,any[]>){await t.run(async(ctx:any)=>{for(const [table,rows]of Object.entries(data))for(const row of rows)await ctx.db.insert(table,{...row,generation:id});});}
 async function audit(t:any,id:string){for(let i=0;i<100;i++)if((await t.mutation(m('nativeAudit'),{importId:id})).complete)return;throw Error('audit not complete');}
@@ -81,7 +82,7 @@ for(const [label,schema,path]of [['legacy',legacySchema,'../functions'],['canoni
   const args={importId,expectedVersion:f.args.version};
   await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
   await assert.rejects(t.mutation(m('publishNativePreview'),{...args,completedTables:f.args.tables}),/RECOVERY_PENDING/);
-  await t.mutation(m('recoverNativeSearch'),args);
+  await t.mutation(m('recoverNativeSearch'),{...args,batchSize:3});
   // Older saved recovery states may predate the optional duplicate counter.
   await t.run(async(ctx:any)=>{const imp=await ctx.db.get(importId);const state={...imp.nativeSearchRecovery};delete state.removedDuplicates;await ctx.db.patch(importId,{nativeSearchRecovery:state});});
   const resumed=await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
@@ -109,6 +110,43 @@ for(const [label,schema,path]of [['legacy',legacySchema,'../functions'],['canoni
   assert.equal((await t.query(q('status'),{importId})).nativeSearchRecovery.processedCards,0);
   await t.run(async(ctx:any)=>{const source=await ctx.db.query('catalogSources').first();await ctx.db.patch(source._id,{publishedGeneration:'existing-generation'});});
   await assert.rejects(t.mutation(m('recoverNativeSearch'),args),/ALREADY_PUBLISHED/);
+ });
+ test(`${label} recovery accepts bounded batches and rejects invalid sizes without progress`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await insert(t,importId,f.data);
+  const args={importId,expectedVersion:f.args.version};
+  await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  for(const batchSize of [0,-1,1.5,7,100])await assert.rejects(t.mutation(m('recoverNativeSearch'),{...args,batchSize}),/INVALID_BATCH_SIZE/);
+  assert.equal((await t.query(q('status'),{importId})).nativeSearchRecovery.processedCards,0);
+  let total=0;
+  for(const batchSize of [1,3,6]){total+=batchSize;assert.equal((await t.mutation(m('recoverNativeSearch'),{...args,batchSize})).processedCards,total);}
+  assert.equal((await t.mutation(m('recoverNativeSearch'),args)).processedCards,total+6);
+ });
+ test(`${label} enlarged recovery rolls back all writes on a late-card conflict`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  f.data.catalogSearchTerms.push({...f.data.catalogSearchTerms[0]});
+  await insert(t,importId,f.data);
+  const args={importId,expectedVersion:f.args.version};
+  await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  await t.run((ctx:any)=>ctx.db.insert('catalogSearchTerms',{generation:importId,cardId:'c005',setId:'set',language:'ja',term:'unexpected'}));
+  const before=await t.run((ctx:any)=>ctx.db.query('catalogSearchTerms').collect());
+  await assert.rejects(t.mutation(m('recoverNativeSearch'),args),/RECOVERY_CONFLICT/);
+  assert.equal((await t.query(q('status'),{importId})).nativeSearchRecovery.processedCards,0);
+  assert.deepEqual(await t.run((ctx:any)=>ctx.db.query('catalogSearchTerms').collect()),before);
+ });
+ test(`${label} recovery handles heavily duplicated cards with missing terms`,async()=>{
+  const records=rows.slice(0,8).map(r=>r.kind==='card'?{...r,name:Array.from({length:300},(_,i)=>String(i)).join(' ')}:r),t=convexTest(schema,modules),f=fixture(records),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  f.data.catalogSearchTerms=f.data.catalogCards.flatMap((card:any)=>{const first=f.data.catalogSearchTerms.find((r:any)=>r.cardId===card.id);return Array.from({length:800},()=>({...first}));});
+  await insert(t,importId,f.data);
+  const args={importId,expectedVersion:f.args.version};
+  await t.mutation(m('beginNativeSearchRecovery'),{...args,nativeJobId:'stopped-job',uploadStopped:true});
+  let state=await t.mutation(m('recoverNativeSearch'),args);
+  if(!state.done)state=await t.mutation(m('recoverNativeSearch'),args);
+  assert.equal(state.done,true);assert.equal(state.processedCards,6);assert.equal(state.removedDuplicates,6*799);
+  assert.equal(state.inserted,f.args.tables.at(-1)!.count-6);
+  const postings=await t.run((ctx:any)=>ctx.db.query('catalogSearchTerms').collect());
+  assert.equal(postings.length,f.args.tables.at(-1)!.count);
+  await audit(t,importId);
  });
 
 }
