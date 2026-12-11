@@ -37,3 +37,6 @@ export const browse = query(browseDefinition);
 export const detail = query(detailDefinition);
 export const games = query(gamesDefinition);
 export const resolve = query(resolveDefinition);
+
+import { compactDigestsDefinition } from '../shared/catalogDigestMaintenance';
+export const compactDigests = internalMutation(compactDigestsDefinition);

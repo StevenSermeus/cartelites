@@ -65,3 +65,15 @@ export function catalogPlanDigest(records: object[]) {
     digest = catalogBatchDigest(digest, records.slice(i, i + 8));
   return digest;
 }
+
+/** Compact storage identity; legacy JSON remains accepted for existing imports. */
+export const compactCatalogDigest = (legacy: string) => 'sha256:' + sha256Text(legacy);
+export const isCompactCatalogDigest = (digest: string) => /^sha256:[a-f0-9]{64}$/.test(digest);
+export const matchesCatalogDigest = (stored: string, legacy: string) =>
+  stored === legacy || stored === compactCatalogDigest(legacy);
+/** Native manifests retain their original wire representation across compaction. */
+export function nativeManifestRecord(document: Record<string, any>) {
+  if (!('kind' in document) || !('digest' in document) || !('sourceId' in document)) return document;
+  const { sourceId, digest, ...record } = document;
+  return { ...record, sourceId, digest: canonicalCatalogRecord(record) };
+}

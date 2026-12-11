@@ -1,6 +1,6 @@
 import { compareCollectorCards } from './catalogCollectorOrder';
 import { resolveSpeciesQuery } from './catalogSpecies';
-import { emptyCatalogDigest, catalogBatchDigest, sha256Text } from './catalogDigest';
+import { emptyCatalogDigest, catalogBatchDigest, sha256Text, compactCatalogDigest, matchesCatalogDigest } from './catalogDigest';
 import { v } from 'convex/values';
 import type { Infer } from 'convex/values';
 import {
@@ -63,9 +63,12 @@ function exposed(row: any) {
   return record;
 }
 async function write(ctx: any, generation: string, sourceId: string, record: CatalogRecord) {
-  const digest = canonical(record),
+  const legacyDigest = canonical(record), digest = compactCatalogDigest(legacyDigest),
     old = await lookup(ctx, record.kind, generation, record.id);
-  if (old?.digest === digest) return 'unchanged';
+  if (old && matchesCatalogDigest(old.digest, legacyDigest)) {
+    if (old.digest !== digest) await ctx.db.patch(old._id, { digest });
+    return 'unchanged';
+  }
   const data = { ...record, generation, sourceId, digest };
   if (old) await ctx.db.replace(old._id, data);
   else await ctx.db.insert(table(record.kind), data);
@@ -406,9 +409,11 @@ export const nativeAuditDefinition = {
           throw Error('CATALOG_NATIVE_INVALID_SEARCH_TERM');
       } else {
         const record = exposed(row);
-        if (row.sourceId !== imp.sourceId || table(row.kind) !== entry.table || row.digest !== canonical(record))
+        if (row.sourceId !== imp.sourceId || table(row.kind) !== entry.table || !matchesCatalogDigest(row.digest, canonical(record)))
           throw Error('CATALOG_NATIVE_INVALID_RECORD');
         validRecord(record, imp);
+        // Reconstruct the legacy wire payload so existing manifest chains stay valid.
+        payload.digest = canonical(record);
       }
       digest = catalogBatchDigest(digest, [payload]);
       count++;
@@ -462,7 +467,7 @@ export const batchDefinition = {
       JSON.stringify(args.records).length > 65536
     )
       throw Error('CATALOG_BATCH_LIMIT');
-    const digest = JSON.stringify(args.records.map(canonical));
+    const legacyDigest = JSON.stringify(args.records.map(canonical)), digest = compactCatalogDigest(legacyDigest);
     const prior = await ctx.db
       .query('catalogImportBatches')
       .withIndex('by_import_key', (q: any) =>
@@ -470,7 +475,7 @@ export const batchDefinition = {
       )
       .unique();
     if (prior) {
-      if (prior.digest !== digest) throw Error('CATALOG_BATCH_CONFLICT');
+      if (!matchesCatalogDigest(prior.digest, legacyDigest)) throw Error('CATALOG_BATCH_CONFLICT');
       return { replayed: true, count: prior.count };
     }
     if (imp.status !== 'staging') throw Error('CATALOG_IMPORT_NOT_STAGING');
@@ -484,14 +489,14 @@ export const batchDefinition = {
     let submittedRecords = imp.submittedRecords;
     const counts = { inserted: imp.inserted, updated: imp.updated, unchanged: imp.unchanged };
     for (const record of args.records) {
-      const digest = canonical(record);
+      const recordDigest = canonical(record), digest = compactCatalogDigest(recordDigest);
       const seen = await ctx.db
         .query('catalogImportRecords')
         .withIndex('by_import_record', (q: any) =>
           q.eq('importId', args.importId).eq('kind', record.kind).eq('id', record.id),
         )
         .unique();
-      if (seen && seen.digest !== digest) throw Error('CATALOG_DUPLICATE_CONFLICT');
+      if (seen && !matchesCatalogDigest(seen.digest, recordDigest)) throw Error('CATALOG_DUPLICATE_CONFLICT');
       counts[await write(ctx, args.importId, imp.sourceId, record)]++;
       if (!seen) {
         await ctx.db.insert('catalogImportRecords', {

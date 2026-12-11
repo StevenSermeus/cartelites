@@ -148,5 +148,26 @@ for(const [label,schema,path]of [['legacy',legacySchema,'../functions'],['canoni
   assert.equal(postings.length,f.args.tables.at(-1)!.count);
   await audit(t,importId);
  });
+ test(`${label} native audit survives mixed digests and compaction between audit pages`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await insert(t,importId,f.data);
+  for(let i=0;i<4;i++)await t.mutation(m('nativeAudit'),{importId});
+  const before=await t.query(q('status'),{importId});
+  for(const tableName of names.filter(n=>n!=='catalogSearchTerms')){
+   let cursor=null;for(let i=0;i<10;i++){const page=await t.mutation(m('compactDigests'),{tableName,cursor});cursor=page.cursor;if(page.done)break;}
+  }
+  assert.equal((await t.query(q('status'),{importId})).nativeDigest,before.nativeDigest);
+  assert.equal((await t.query(q('status'),{importId})).nativeCount,before.nativeCount);
+  const card=await t.run((ctx:any)=>ctx.db.query('catalogCards').first());assert.match(card.digest,/^sha256:[a-f0-9]{64}$/);
+  await audit(t,importId);await validate(t,importId);await t.mutation(m('publish'),{importId});
+  assert.equal((await t.query(q('status'),{importId})).currentlyPublished,true);
+ });
+ test(`${label} compact native digests still reject changed content`,async()=>{
+  const t=convexTest(schema,modules),f=fixture(),{importId}=await t.mutation(m('nativeBegin'),f.args);
+  await insert(t,importId,f.data);
+  await t.mutation(m('compactDigests'),{tableName:'catalogCards',cursor:null});
+  await t.run(async(ctx:any)=>{const card=await ctx.db.query('catalogCards').first();await ctx.db.patch(card._id,{name:'Tampered'});});
+  await assert.rejects(audit(t,importId),/INVALID_RECORD/);
+ });
 
 }

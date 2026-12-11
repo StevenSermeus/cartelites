@@ -7,7 +7,7 @@ import { resolve, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { catalogEntityTables, catalogKinds } from '../../../../convex/shared/catalogSchema';
 import { catalogSearchTerms } from '../../../../convex/shared/catalog';
-import { canonicalCatalogRecord, emptyCatalogDigest } from '../../../../convex/shared/catalogDigest';
+import { canonicalCatalogRecord, emptyCatalogDigest, nativeManifestRecord } from '../../../../convex/shared/catalogDigest';
 import type { pokemonPlan } from './pokemon';
 import type { riftboundPlan } from './riftbound';
 
@@ -30,7 +30,7 @@ export const nativeTables = [...catalogKinds.map(kind => catalogEntityTables[kin
 const compare = (a: string, b: string) => Buffer.compare(Buffer.from(a), Buffer.from(b));
 /** Same wire digest as catalogBatchDigest(previous, [document]), using native SHA for large files. */
 export function nativeDocumentDigest(previous: string, document: object) {
-  return createHash('sha256').update(previous + '\n' + JSON.stringify([canonicalCatalogRecord(document)])).digest('hex');
+  return createHash('sha256').update(previous + '\n' + JSON.stringify([canonicalCatalogRecord(nativeManifestRecord(document))])).digest('hex');
 }
 function* tableDocuments(plan: Plan, table: string): Generator<Record<string, any>> {
   const kind = table === searchTable ? 'card' : catalogKinds.find(kind => catalogEntityTables[kind] === table);
@@ -44,7 +44,7 @@ function* tableDocuments(plan: Plan, table: string): Generator<Record<string, an
       for (const term of catalogSearchTerms(row as any).sort(compare))
         yield { cardId: row.id, term, language: row.language, setId: row.setId };
     } else {
-      yield { ...row, sourceId: plan.sourceId, digest: canonicalCatalogRecord(row) };
+      yield { ...row, sourceId: plan.sourceId, digest: 'sha256:' + createHash('sha256').update(canonicalCatalogRecord(row)).digest('hex') };
     }
   }
 }

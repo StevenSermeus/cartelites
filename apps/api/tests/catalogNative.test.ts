@@ -4,7 +4,7 @@ import { mkdtemp, readFile, mkdir, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { executeNativePlan, nativeManifests, nativeDocumentDigest, nativeTables } from '../scripts/catalog/native';
-import { catalogBatchDigest, emptyCatalogDigest } from '../../../convex/shared/catalogDigest';
+import { catalogBatchDigest, emptyCatalogDigest, canonicalCatalogRecord, compactCatalogDigest } from '../../../convex/shared/catalogDigest';
 
 const target = { url: 'http://127.0.0.1:3210', adminKey: 'secret-never-written' };
 const plan: any = {
@@ -49,7 +49,7 @@ test('native JSONL contains only catalog rows, persists receipts without credent
       imported.push(table);
       const rows = (await readFile(file, 'utf8')).trim().split('\n').map(line => JSON.parse(line));
       assert.ok(rows.every(row => row.generation === 'generation-test'));
-      if (table !== 'catalogSearchTerms') assert.ok(rows.every(row => row.sourceId === plan.sourceId && row.digest));
+      if (table !== 'catalogSearchTerms') assert.ok(rows.every(row => row.sourceId === plan.sourceId && /^sha256:[a-f0-9]{64}$/.test(row.digest)));
       else assert.ok(rows.every(row => row.language === 'ja'));
     },
   });
@@ -108,4 +108,12 @@ test('native search terms follow UTF-8 index ordering for supplementary Han', as
     },
   });
   assert.deepEqual(terms, ['﨎', '𠀀']);
+});
+
+test('native compact documents preserve the legacy manifest wire digest',()=>{
+ const record=plan.records[0];
+ const legacy={...record,sourceId:plan.sourceId,digest:canonicalCatalogRecord(record)};
+ const compact={...legacy,digest:compactCatalogDigest(legacy.digest)};
+ assert.equal(nativeDocumentDigest(emptyCatalogDigest,compact),catalogBatchDigest(emptyCatalogDigest,[legacy]));
+ assert.equal(nativeDocumentDigest(emptyCatalogDigest,compact),nativeDocumentDigest(emptyCatalogDigest,legacy));
 });
