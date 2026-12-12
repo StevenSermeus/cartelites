@@ -67,8 +67,45 @@ for (const canonical of [false, true]) {
       })),
     });
     await user.mutation(m('operations:validatePurchase'), { purchaseId: purchase.purchaseId });
-    return { t, user, accountId, ...purchase };
+    return { t, user, accountId, sellerId, ...purchase };
   }
+  test(`${label} purchase creation saves payment atomically and replay never duplicates it`, async () => {
+    const { t, user, sellerId } = await setup();
+    const args = {
+      operationId: 'paid-purchase',
+      sellerId,
+      occurredAt,
+      reference: 'Paid',
+      payment: { day, cashCents: 2340, bankCents: 70000 },
+      items: [
+        { operationId: 'paid-item', name: 'Card', purchasePriceCents: 72340, vatRegime: 'margin' },
+      ],
+    };
+    const result = await user.mutation(m('operations:createPurchase'), args);
+    assert.deepEqual(await user.mutation(m('operations:createPurchase'), args), result);
+    const payments = await t.run((ctx: any) => ctx.db.query('purchaseSettlements').collect());
+    assert.equal(payments.length, 1);
+    assert.equal(payments[0].purchaseId, result.purchaseId);
+    assert.equal((await user.query(q, { day })).purchasesCashCents, 0);
+    await user.mutation(m('operations:validatePurchase'), { purchaseId: result.purchaseId });
+    const totals = await user.query(q, { day });
+    assert.equal(totals.purchasesCashCents, 2340);
+    assert.equal(totals.purchasesBankCents, 70000);
+    const before = await t.run((ctx: any) => ctx.db.query('purchases').collect());
+    await assert.rejects(
+      user.mutation(m('operations:createPurchase'), {
+        ...args,
+        operationId: 'invalid-payment',
+        payment: { ...args.payment, cashCents: 1 },
+      }),
+      /INVALID_PURCHASE_PAYMENT/,
+    );
+    assert.deepEqual(await t.run((ctx: any) => ctx.db.query('purchases').collect()), before);
+    assert.equal(
+      (await t.run((ctx: any) => ctx.db.query('purchaseSettlements').collect())).length,
+      1,
+    );
+  });
   test(`${label} cashbook uses receipt dates, mixed payments, opening float and adjustments`, async () => {
     const { t, user, purchaseId, itemIds } = await setup();
     const original = await user.query(q, { day });

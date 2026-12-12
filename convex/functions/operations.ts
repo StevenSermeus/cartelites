@@ -1,3 +1,4 @@
+import { purchasePaymentValidator, insertPurchasePayment } from '../shared/purchasePayment';
 import { assertCatalogLink } from '../shared/catalogLinks';
 import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
@@ -106,6 +107,7 @@ export const updateSeller = mutation({
 
 export const createPurchase = mutation({
   args: {
+    payment: v.optional(purchasePaymentValidator),
     buyerNote: v.optional(v.string()),
     sellerNote: v.optional(v.string()),
     operationId: v.string(),
@@ -247,6 +249,7 @@ export const createPurchase = mutation({
           createdAt: Date.now(),
         }),
       );
+    await insertPurchasePayment(ctx, purchaseId, ownerId, args.items.map(item => item.purchasePriceCents), args.payment);
     return { purchaseId, itemIds };
   },
 });

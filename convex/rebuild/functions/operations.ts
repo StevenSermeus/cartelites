@@ -1,3 +1,4 @@
+import { purchasePaymentValidator, insertPurchasePayment } from '../../shared/purchasePayment';
 import {catalogueReference,productCatalogue} from './catalogueReference';
 export {salePaymentHistory} from './paymentHistory';
 import {mutation} from './itemActivity';
@@ -19,7 +20,7 @@ export const updateSeller=mutation({args:{sellerId:v.id('contacts'),name:v.strin
  const {sellerId,expectedRevision,...fields}=args;if(!fields.name.trim())throw new Error('INVALID_SELLER_NAME');await ctx.db.patch(sellerId,{...fields,name:fields.name.trim(),revision:(prior.revision??1)+1,updatedAt:Date.now(),updatedBy:by});await audit(ctx,by,{table:'contacts',id:sellerId},'contact.updated',fields);return sellerId;
 }});
 const purchaseItem=v.object({operationId:v.string(),name:v.string(),tcg:text,series:text,identifier:text,serialNumber:text,catalogueImageUrl:text,catalogueCardId:text,catalogueSetId:text,catalogueReference:v.optional(catalogueReference),language:text,condition:text,gradingCompany:text,gradingGrade:text,gradingCertificate:text,gradingNotes:text,marketValueCents:v.optional(v.number()),discountPercent:v.optional(v.number()),purchasePriceCents:v.number(),askingPriceCents:v.optional(v.number()),vatRegime:v.union(v.literal('margin'),v.literal('other'))});
-export const createPurchase=mutation({args:{operationId:v.string(),sellerId:v.id('contacts'),occurredAt:v.number(),reference:v.string(),buyerNote:text,sellerNote:text,items:v.array(purchaseItem)},handler:async(ctx,args)=>{
+export const createPurchase=mutation({args:{payment:v.optional(purchasePaymentValidator),operationId:v.string(),sellerId:v.id('contacts'),occurredAt:v.number(),reference:v.string(),buyerNote:text,sellerNote:text,items:v.array(purchaseItem)},handler:async(ctx,args)=>{
  const by=await actor(ctx,true),compat=await operation(ctx,by,`${args.operationId}:compat`,'legacy-purchase',args);if(compat.previous)return {purchaseId:compat.previous.results[0].id,itemIds:compat.previous.results.slice(1).map(r=>r.id)};
  if(new Set(args.items.map(i=>i.operationId)).size!==args.items.length)throw new Error('INVALID_ITEM');
  for(const item of args.items)if(item.marketValueCents!==undefined&&item.discountPercent!==undefined&&Math.round(item.marketValueCents*item.discountPercent/100)!==item.purchasePriceCents)throw new Error('INVALID_ITEM');
@@ -30,6 +31,7 @@ export const createPurchase=mutation({args:{operationId:v.string(),sellerId:v.id
   const companyId=company?._id??await ctx.db.insert('gradingCompanies',{...metadata(by),name,normalizedName});
   await ctx.db.insert('itemGradings',{...metadata(by),stockItemId:result.itemIds[index] as Id<'stockItems'>,companyId,grade:input.gradingGrade.trim(),certificate:input.gradingCertificate,notes:input.gradingNotes});
  }
+ await insertPurchasePayment(ctx,result.purchaseId,by,args.items.map(item=>item.purchasePriceCents),args.payment);
  await compat.record([{table:'purchases',id:result.purchaseId as Id<'purchases'>},...result.itemIds.map(id=>({table:'stockItems' as const,id:id as Id<'stockItems'>}))]);return result;
 }});
 export const validatePurchase=transactions.validatePurchase;

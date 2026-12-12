@@ -1,3 +1,5 @@
+import { PurchasePaymentFields } from './PurchasePaymentFields';
+import { purchasePaymentPayload } from '../../data/purchasePayment';
 import { useOpenPage } from '../../navigation/useOpenPage';
 import { useState } from 'react';
 import { Text, View } from 'react-native';
@@ -44,6 +46,7 @@ export function PurchaseReview() {
     valuation = purchaseValuation(draft.rows),
     incomplete = draft.rows.filter((row) => !purchaseEntryValue(row)).length,
     occurredAt = shopDayTimestamp(draft.date);
+  const paymentDraft = draft.payment ?? { mode: '' as const, cash: '', day: draft.date };
   async function submit() {
     setError('');
     try {
@@ -60,6 +63,7 @@ export function PurchaseReview() {
           reference: `R-${Date.now()}`,
           buyerNote: draft.buyerNote,
           sellerNote: draft.sellerNote,
+          payment: purchasePaymentPayload(paymentDraft, total),
           items: draft.rows.map((row) => ({
             ...purchaseEntryPayload(purchaseEntry(row)),
             operationId: Crypto.randomUUID(),
@@ -130,6 +134,12 @@ export function PurchaseReview() {
             : []),
         ]}
         note="Le dossier sera créé en attente. Signatures, justificatifs et validation se font depuis son détail."
+      />
+      <PurchasePaymentFields
+        value={paymentDraft}
+        onChange={drafts.setPayment}
+        total={total}
+        disabled={operation.frozen}
       />
       {incomplete > 0 && (
         <Text accessibilityRole="alert" style={{ color: colors.primary, fontWeight: '600' }}>

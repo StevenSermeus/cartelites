@@ -42,3 +42,11 @@ test('corrupt or unsupported snapshots are rejected rather than silently cleared
   assert.throws(() => readPurchaseSnapshot(JSON.stringify({ version: 2, revision: 1, state: { drafts: [] } })));
   assert.throws(() => readPurchaseSnapshot(JSON.stringify({ version: 1, revision: 1, state: { drafts: [{ id: 'broken' }] } })));
 });
+test('payment choices survive restart independently for each purchase draft', () => {
+  let state: LocalPurchaseState = { activeId: 'a', drafts: [draft('a', 'alice'), draft('b', 'bob')] };
+  const payment = { mode: 'mixed' as const, cash: '23,40', day: '2026-12-12' };
+  state = updateLocalPurchase(state, 'payment', payment);
+  const restored = readPurchaseSnapshot(JSON.stringify({ version: 1, revision: 1, state: purchaseSnapshot(state) }));
+  assert.deepEqual(restored.state.drafts[0].payment, payment);
+  assert.equal(restored.state.drafts[1].payment, undefined);
+});

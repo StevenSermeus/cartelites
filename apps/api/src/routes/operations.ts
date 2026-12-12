@@ -22,6 +22,7 @@ const seller = z.object({
   address: z.string().optional(),
 });
 const purchase = z.object({
+  payment: z.object({ day: z.string().date(), cashCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), bankCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }).optional(),
   buyerNote: z.string().max(2000).optional(),
   sellerNote: z.string().max(2000).optional(),
   operationId: z.string().uuid(),
@@ -536,8 +537,13 @@ export function operationRoutes(repo: ConvexAccountRepository) {
     async (c) => {
       const client = new ConvexHttpClient(env.CONVEX_URL);
       client.setAuth(c.get('accessToken'));
-      const result = await client.mutation(createPurchaseMutation, c.req.valid('json') as never);
-      return c.json(result as never, 201);
+      try {
+        const result = await client.mutation(createPurchaseMutation, c.req.valid('json') as never);
+        return c.json(result as never, 201);
+      } catch (error) {
+        if (/INVALID_PURCHASE_PAYMENT/.test(String(error))) return c.json({ error: 'INVALID_PURCHASE_PAYMENT' }, 400);
+        throw error;
+      }
     },
   );
   app.openapi(

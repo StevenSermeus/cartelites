@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { generateKeyPairSync } from 'node:crypto';
+import { generateKeyPairSync, randomUUID } from 'node:crypto';
 import test from 'node:test';
 import { ConvexHttpClient } from 'convex/browser';
 import { getFunctionName } from 'convex/server';
@@ -91,4 +91,38 @@ test('cashbook reads relay the chosen day and payment conflicts return 409', asy
     ).status,
     409,
   );
+});
+
+test('purchase creation forwards payment and rejects invalid payment dates', async (t) => {
+  const mutation = t.mock.method(ConvexHttpClient.prototype, 'mutation', async () => ({
+    purchaseId: 'created',
+    itemIds: [],
+  }));
+  const body = {
+    operationId: randomUUID(),
+    sellerId: 'seller',
+    occurredAt: 1000,
+    reference: 'R',
+    items: [
+      { operationId: randomUUID(), name: 'Card', purchasePriceCents: 1000, vatRegime: 'margin' },
+    ],
+    payment: { day: '2026-12-12', cashCents: 400, bankCents: 600 },
+  };
+  assert.equal((await app().request('/purchases', post(body))).status, 201);
+  assert.equal(getFunctionName(mutation.mock.calls[0].arguments[0]), 'operations:createPurchase');
+  assert.deepEqual((mutation.mock.calls[0].arguments[1] as any).payment, body.payment);
+  assert.equal(
+    (
+      await app().request(
+        '/purchases',
+        post({ ...body, payment: { ...body.payment, day: '2026-02-30' } }),
+      )
+    ).status,
+    400,
+  );
+  assert.equal(mutation.mock.callCount(), 1);
+  mutation.mock.mockImplementation(async () => {
+    throw Error('INVALID_PURCHASE_PAYMENT');
+  });
+  assert.equal((await app().request('/purchases', post(body))).status, 400);
 });

@@ -1,6 +1,8 @@
+import type { PurchasePaymentDraft } from './purchasePayment';
 import type { PurchaseDraft } from './apiRepository';
 
 export type LocalPurchaseDraft = {
+  payment?: PurchasePaymentDraft;
   buyerNote?: string;
   sellerNote?: string;
   id: string;
@@ -13,7 +15,7 @@ export type LocalPurchaseDraft = {
 };
 export type LocalPurchaseState = { activeId: string; drafts: LocalPurchaseDraft[] };
 export function hasPurchaseContent(draft: LocalPurchaseDraft) {
-  return !!draft.buyerNote?.trim() || !!draft.sellerNote?.trim() || !!draft.clientId || draft.rows.some(row => !!(row.name.trim() || row.cardSearch.trim() || row.photo || row.marketValue.trim()));
+  return !!draft.payment?.mode || !!draft.buyerNote?.trim() || !!draft.sellerNote?.trim() || !!draft.clientId || draft.rows.some(row => !!(row.name.trim() || row.cardSearch.trim() || row.photo || row.marketValue.trim()));
 }
 export function purchaseSnapshot(state: LocalPurchaseState) {
   return {
@@ -24,7 +26,7 @@ export function purchaseSnapshot(state: LocalPurchaseState) {
     })),
   };
 }
-export function updateLocalPurchase<K extends 'clientId' | 'clientName' | 'date' | 'step' | 'rows' | 'buyerNote' | 'sellerNote'>(
+export function updateLocalPurchase<K extends 'clientId' | 'clientName' | 'date' | 'step' | 'rows' | 'buyerNote' | 'sellerNote' | 'payment'>(
   state: LocalPurchaseState, key: K,
   value: LocalPurchaseDraft[K] | ((previous: LocalPurchaseDraft[K]) => LocalPurchaseDraft[K]),
 ): LocalPurchaseState {
