@@ -5,6 +5,7 @@ import {
   correctionDraft,
   correctionLine,
   correctionPlan,
+  correctionPricePatch,
   correctionPurchaseCents,
   newCorrectionDraft,
   type CorrectionSnapshot,
@@ -132,6 +133,26 @@ test('only an explicit valuation change recalculates the recorded acquisition co
   draft.marketInput = '010,00';
   draft.percentInput = '70.0';
   assert.equal(correctionPlan(data, [draft]).afterCents, 701 + 999);
+});
+test('an explicit purchase price overrides the valuation and keeps the share consistent', () => {
+  const data = snapshot();
+  let draft = correctionDraft(data.items[0]);
+  draft = { ...draft, ...correctionPricePatch(draft, { purchaseInput: '5,00' }) };
+  assert.equal(draft.percentInput, '50');
+  let plan = correctionPlan(data, [draft]);
+  assert.equal(plan.items[0].purchasePriceCents, 500);
+  assert.equal(plan.items[0].discountPercent, 50);
+  assert.equal(plan.afterCents, 500 + 999);
+  draft = { ...draft, ...correctionPricePatch(draft, { marketInput: '15.00' }) };
+  assert.equal(draft.percentInput, '33.33');
+  plan = correctionPlan(data, [draft]);
+  assert.equal(correctionPurchaseCents(plan.items[0], data.items[0]), 500);
+  draft = { ...draft, ...correctionPricePatch(draft, { purchaseInput: '20.00' }) };
+  assert.equal(draft.percentInput, '33.33');
+  assert.equal(correctionPlan(data, [draft]).afterCents, 2000 + 999);
+  draft = { ...draft, ...correctionPricePatch(draft, { percentInput: '70' }) };
+  assert.equal(draft.purchaseInput, '');
+  assert.equal(correctionPlan(data, [draft]).afterCents, 1050 + 999);
 });
 test('metadata edits preserve acquisition cost when legacy market valuation is absent', () => {
   const data = snapshot();

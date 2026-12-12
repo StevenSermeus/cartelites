@@ -6,6 +6,7 @@ import {
   correctionDraft,
   correctionPlan,
   correctionError,
+  correctionPricePatch,
   newCorrectionDraft,
   type CorrectionDraft,
   type CorrectionSnapshot,
@@ -53,7 +54,11 @@ export function PurchaseCorrection({
     }
   }, [data.data]);
   function patch(key: string, changes: Partial<CorrectionDraft>) {
-    setRows((previous) => previous.map((row) => (row.key === key ? { ...row, ...changes } : row)));
+    setRows((previous) =>
+      previous.map((row) =>
+        row.key === key ? { ...row, ...correctionPricePatch(row, changes) } : row,
+      ),
+    );
   }
   function check() {
     try {
@@ -137,6 +142,13 @@ export function PurchaseCorrection({
                 keyboardType="decimal-pad"
                 value={row.percentInput}
                 onChangeText={(percentInput) => patch(row.key, { percentInput })}
+              />
+              <FormField
+                label="Prix d’achat"
+                keyboardType="decimal-pad"
+                placeholder="Vide = cote × part reversée"
+                value={row.purchaseInput ?? ''}
+                onChangeText={(purchaseInput) => patch(row.key, { purchaseInput })}
               />
               <FormField
                 label="Prix de revente"

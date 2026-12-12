@@ -31,6 +31,7 @@ import {
   correctionError,
   correctionLine,
   correctionPlan,
+  correctionPricePatch,
   correctionPurchaseCents,
   newCorrectionDraft,
   type CorrectionDraft,
@@ -177,7 +178,11 @@ function Editor({
     if (stage === 'review') heading.current?.focus({ preventScroll: true });
   }, [stage]);
   function patch(key: string, change: Partial<CorrectionDraft>) {
-    setRows((values) => values.map((row) => (row.key === key ? { ...row, ...change } : row)));
+    setRows((values) =>
+      values.map((row) =>
+        row.key === key ? { ...row, ...correctionPricePatch(row, change) } : row,
+      ),
+    );
   }
   function review() {
     if (gradingBusy.size) return;
@@ -496,10 +501,12 @@ function Editor({
                         );
                         amount = formatMoney(payoutCents);
                         calculation =
-                          payoutCents ===
-                          Math.round((line.marketValueCents * line.discountPercent) / 100)
-                            ? `${formatMoney(line.marketValueCents)} × ${String(line.discountPercent).replace('.', ',')} % = ${amount}`
-                            : `Coût enregistré conservé : ${amount}. Modifiez la valeur du marché ou la part reversée pour le recalculer.`;
+                          line.purchasePriceCents !== undefined
+                            ? `Prix d’achat saisi : ${amount}. Videz ce champ ou modifiez la part reversée pour revenir au calcul.`
+                            : payoutCents ===
+                                Math.round((line.marketValueCents * line.discountPercent) / 100)
+                              ? `${formatMoney(line.marketValueCents)} × ${String(line.discountPercent).replace('.', ',')} % = ${amount}`
+                              : `Coût enregistré conservé : ${amount}. Modifiez le prix d’achat, la valeur du marché ou la part reversée pour le changer.`;
                       } catch {
                         amount = 'À compléter';
                       }
@@ -557,6 +564,17 @@ function Editor({
                                   value={row.percentInput}
                                   onChange={(event) =>
                                     patch(row.key, { percentInput: event.target.value })
+                                  }
+                                />
+                              </label>
+                              <label>
+                                Prix d’achat ({currencySymbol})
+                                <Input
+                                  inputMode="decimal"
+                                  placeholder={amount === 'À compléter' ? 'Calculé' : amount}
+                                  value={row.purchaseInput ?? ''}
+                                  onChange={(event) =>
+                                    patch(row.key, { purchaseInput: event.target.value })
                                   }
                                 />
                               </label>

@@ -86,6 +86,7 @@ const line = v.object({
   marketValueCents: v.number(),
   discountPercent: v.number(),
   askingPriceCents: v.optional(v.number()),
+  purchasePriceCents: v.optional(v.number()),
 });
 export const save = mutation({
   args: {
@@ -166,6 +167,7 @@ export const save = mutation({
           (sourceLine.buybackRateBps === null ? 100 : sourceLine.buybackRateBps / 100)
       )
         cost = sourceLine.costCents;
+      if (input.purchasePriceCents !== undefined) cost = integer(input.purchasePriceCents, 'COST');
       const oldProduct = oldItem ? await ctx.db.get(oldItem.productId) : null;
       input.catalogueReference ??= restoredCatalogueReference(oldProduct?.catalogue);
       await assertCatalogLink(ctx, input);

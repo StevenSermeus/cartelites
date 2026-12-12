@@ -158,6 +158,15 @@ test('metadata corrections preserve historical acquisition cents until valuation
     removedIds: [],
   });
   assert.equal((await t.run((ctx) => ctx.db.get(itemIds[0])))!.purchasePriceCents, 1400);
+  detail = await user.query(api.purchaseEditing.detail, { purchaseId });
+  await user.mutation(api.purchaseEditing.save, {
+    operationId: 'explicit-price',
+    purchaseId,
+    expectedDigest: detail.expectedDigest,
+    items: [{ ...line, marketValueCents: 2000, discountPercent: 62.5, purchasePriceCents: 1250 }],
+    removedIds: [],
+  });
+  assert.equal((await t.run((ctx) => ctx.db.get(itemIds[0])))!.purchasePriceCents, 1250);
 });
 
 test('product editor loaded before purchase correction cannot overwrite corrected fields', async () => {

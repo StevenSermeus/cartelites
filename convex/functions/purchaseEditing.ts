@@ -58,6 +58,7 @@ const line = v.object({
   marketValueCents: v.number(),
   discountPercent: v.number(),
   askingPriceCents: v.optional(v.number()),
+  purchasePriceCents: v.optional(v.number()),
 });
 export const save = mutation({
   args: {
@@ -135,6 +136,7 @@ export const save = mutation({
         throw new Error('INVALID_PURCHASE');
       integer(Math.round((item.marketValueCents * item.discountPercent) / 100));
       if (item.askingPriceCents !== undefined) integer(item.askingPriceCents);
+      if (item.purchasePriceCents !== undefined) integer(item.purchasePriceCents);
     }
     const itemIds: Id<'items'>[] = [];
     for (const { itemId, operationId, ...item } of args.items) {
@@ -153,9 +155,11 @@ export const save = mutation({
         gradingCertificate: item.gradingCompany ? item.gradingCertificate : undefined,
         gradingNotes: item.gradingCompany ? item.gradingNotes : undefined,
         name: item.name.trim(),
-        purchasePriceCents: sameValuation
-          ? original.purchasePriceCents
-          : Math.round((item.marketValueCents * item.discountPercent) / 100),
+        purchasePriceCents:
+          item.purchasePriceCents ??
+          (sameValuation
+            ? original.purchasePriceCents
+            : Math.round((item.marketValueCents * item.discountPercent) / 100)),
       };
       if (itemId) {
         await ctx.db.patch(itemId, { ...values, revision: (original?.revision ?? 0) + 1 });

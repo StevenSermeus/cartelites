@@ -34,10 +34,12 @@ export type CorrectionLine = {
   marketValueCents: number;
   discountPercent: number;
   askingPriceCents?: number;
+  /** Explicit acquisition cost; when absent the cost derives from market value and share. */
+  purchasePriceCents?: number;
 };
 export type CorrectionItem = Omit<
   CorrectionLine,
-  'itemId' | 'operationId' | 'marketValueCents' | 'discountPercent'
+  'itemId' | 'operationId' | 'marketValueCents' | 'discountPercent' | 'purchasePriceCents'
 > & {
   _id: string;
   operationId?: string;
@@ -51,6 +53,7 @@ export type CorrectionDraft = CorrectionLine & {
   marketInput: string;
   percentInput: string;
   askingInput: string;
+  purchaseInput?: string;
 };
 export type CorrectionSnapshot = {
   purchase: { _id: string; reference: string; status: string; sellerName?: string };
@@ -107,6 +110,7 @@ export function correctionDraft(
     marketInput: correctionAmount(market),
     percentInput: String(percent),
     askingInput: item.askingPriceCents === undefined ? '' : correctionAmount(item.askingPriceCents),
+    purchaseInput: '',
   };
 }
 export function newCorrectionDraft(
@@ -124,7 +128,29 @@ export function newCorrectionDraft(
     marketInput: '',
     percentInput: '70',
     askingInput: '',
+    purchaseInput: '',
   };
+}
+/**
+ * An explicit purchase price stays fixed while the market value changes: the share follows it so
+ * the receipt columns remain consistent. Editing the share returns to the computed price.
+ */
+export function correctionPricePatch(
+  row: CorrectionDraft,
+  change: Partial<CorrectionDraft>,
+): Partial<CorrectionDraft> {
+  if ('percentInput' in change) return { ...change, purchaseInput: '' };
+  if (!('purchaseInput' in change) && !('marketInput' in change)) return change;
+  const next = { ...row, ...change };
+  if (!next.purchaseInput?.trim()) return change;
+  try {
+    const market = correctionCents(next.marketInput);
+    const price = correctionCents(next.purchaseInput);
+    if (market <= 0 || price > market) return change;
+    return { ...change, percentInput: String(Math.round((price * 10000) / market) / 100) };
+  } catch {
+    return change;
+  }
 }
 export function correctionLine(row: CorrectionDraft): CorrectionLine {
   assertCatalogueBusinessLanguage(row.catalogueReference, row.language);
@@ -139,6 +165,8 @@ export function correctionLine(row: CorrectionDraft): CorrectionLine {
   const market = correctionCents(row.marketInput);
   if (!Number.isSafeInteger(Math.round((market * percent) / 100)))
     throw new Error('Montant de rachat invalide.');
+  const purchaseText = row.purchaseInput?.trim();
+  const purchasePriceCents = purchaseText ? correctionCents(purchaseText) : undefined;
   if (row.catalogueImageUrl) {
     let url: URL;
     try {
@@ -182,11 +210,13 @@ export function correctionLine(row: CorrectionDraft): CorrectionLine {
       : row.itemId
         ? row.askingPriceCents
         : undefined,
+    ...(purchasePriceCents === undefined ? {} : { purchasePriceCents }),
   };
 }
 /** Metadata edits preserve recorded acquisition costs, including legacy rounding differences. */
 export function correctionPurchaseCents(line: CorrectionLine, original?: CorrectionItem): number {
   if (original) historicalCost(original);
+  if (line.purchasePriceCents !== undefined) return line.purchasePriceCents;
   if (
     original &&
     line.marketValueCents === (original.marketValueCents ?? original.purchasePriceCents) &&

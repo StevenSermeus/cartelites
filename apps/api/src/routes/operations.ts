@@ -196,6 +196,12 @@ export function operationRoutes(repo: ConvexAccountRepository) {
               itemId: z.string().optional(),
               marketValueCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER),
               discountPercent: z.number().min(0).max(100),
+              purchasePriceCents: z
+                .number()
+                .int()
+                .nonnegative()
+                .max(Number.MAX_SAFE_INTEGER)
+                .optional(),
             }),
         )
         .max(500),
