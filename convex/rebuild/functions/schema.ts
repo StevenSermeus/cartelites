@@ -1,3 +1,4 @@
+import { cashbookTables } from '../../shared/cashbookSchema';
 import { marketTables } from '../../shared/marketCapture';
 import { catalogTables } from '../../shared/catalogSchema';
 import { activityTables } from '../../shared/itemActivity';
@@ -72,6 +73,7 @@ const snapshot = v.object({
   json: v.string(),
 });
 export default defineSchema({
+  ...cashbookTables,
   ...marketTables,
   ...catalogTables,
   ...activityTables,
@@ -356,7 +358,9 @@ export default defineSchema({
     reference: text,
     supersedesId: v.optional(v.id('salePayments')),
     status: v.union(v.literal('active'), v.literal('superseded'), v.literal('reversed')),
-  }).index('by_sale', ['saleId', 'createdAt']),
+  })
+    .index('by_cashbook_payment_date', ['occurredAt'])
+    .index('by_sale', ['saleId', 'createdAt']),
   saleConflicts: defineTable({
     ...meta,
     attemptedSale: v.optional(

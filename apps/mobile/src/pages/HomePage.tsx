@@ -1,3 +1,4 @@
+import { DestinationCard } from '../components/workspace/DestinationCard';
 import { useCallback } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import type { Purchase } from '../data/apiRepository';
@@ -46,6 +47,7 @@ export function HomePage() {
   );
   return (
     <ScreenLayout>
+      <DestinationCard id="cashbook" />
       <FinancialRecovery
         onRecovered={(attempt) => {
           if (attempt.context.purchaseDraftId) drafts.remove(attempt.context.purchaseDraftId);

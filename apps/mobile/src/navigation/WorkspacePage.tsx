@@ -1,3 +1,4 @@
+import { CashbookPage } from '../pages/CashbookPage';
 import type { PageId } from '@tcg-marge/navigation';
 import { HomePage } from '../pages/HomePage';
 import { PurchaseStepPage } from '../pages/PurchaseStepPage';
@@ -14,6 +15,8 @@ import { SettingsPage } from '../pages/SettingsPage';
 
 export function WorkspacePage({ id }: { id: PageId }) {
   switch (id) {
+    case 'cashbook':
+      return <CashbookPage />;
     case 'home':
       return <HomePage />;
     case 'sell':

@@ -1,0 +1,88 @@
+.cashbook {
+  display: grid;
+  gap: 1.25rem;
+}
+.cashbook-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 0.75rem;
+}
+.cashbook label {
+  display: grid;
+  gap: 0.4rem;
+  font-size: 0.9rem;
+}
+.cashbook-help,
+.cashbook small {
+  opacity: 0.7;
+}
+.cashbook-metrics {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 1rem;
+}
+.cashbook-metrics article,
+.cashbook-panel {
+  border: 1px solid var(--border, #d6d3cc);
+  border-radius: 1rem;
+  padding: 1.25rem;
+}
+.cashbook-metrics article {
+  display: grid;
+  gap: 0.5rem;
+}
+.cashbook-metrics strong {
+  font-size: 1.7rem;
+  font-variant-numeric: tabular-nums;
+}
+.cashbook-panel {
+  display: grid;
+  gap: 1rem;
+}
+.cashbook h2 {
+  font-size: 1.2rem;
+  font-weight: 650;
+}
+.cashbook h3 {
+  font-weight: 600;
+}
+.cashbook table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.cashbook th,
+.cashbook td {
+  padding: 0.75rem 0.4rem;
+  text-align: right;
+  border-bottom: 1px solid var(--border, #d6d3cc);
+  font-variant-numeric: tabular-nums;
+}
+.cashbook th:first-child {
+  text-align: left;
+}
+.cashbook-fields {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: end;
+  gap: 1rem;
+  border: 0;
+  padding: 0;
+}
+.cashbook-fields label {
+  flex: 1 1 180px;
+}
+.cashbook-purchase {
+  display: grid;
+  gap: 0.75rem;
+  padding-top: 1rem;
+  border-top: 1px solid var(--border, #d6d3cc);
+}
+.cashbook-warning {
+  border-left: 3px solid #b7791f;
+  padding: 0.8rem 1rem;
+  background: #b7791f12;
+}
+.cashbook [role="alert"] {
+  color: #b42318;
+}

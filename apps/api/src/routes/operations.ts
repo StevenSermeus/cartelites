@@ -1,3 +1,4 @@
+import { registerCashbookRoutes } from './cashbook.js';
 import { CatalogueReferenceSchema } from './catalogueReference.js';
 import { registerHistoryRoutes } from './history.js';
 import { registerInventoryRoutes } from './inventory.js';
@@ -133,6 +134,7 @@ import { registerExportRoutes } from './exports.js';
 export function operationRoutes(repo: ConvexAccountRepository) {
   const app = new OpenAPIHono<{ Variables: Variables }>();
   app.use('*', authMiddleware(repo));
+  registerCashbookRoutes(app);
   registerExportRoutes(app);
   registerHistoryRoutes(app);
   registerPaginatedReads(app);

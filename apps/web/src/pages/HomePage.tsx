@@ -33,6 +33,7 @@ export function HomePage() {
     <>
       <PageHeading title="Aujourd’hui" description="Votre boutique, en un coup d’œil." />
       <div className="quick-actions home-quick-actions">
+        <DestinationLink id="cashbook" />
         <DestinationLink id="sell" />
         <DestinationLink id="purchaseContact" />
         <DestinationLink id="newDeposit" />

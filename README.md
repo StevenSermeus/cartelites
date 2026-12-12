@@ -85,6 +85,14 @@ Les couches restent séparées : écrans et composants présentent l’interface
 
 Biome formate et contrôle le code TypeScript/TSX, CSS et les fichiers JSON ciblés. Les documents Markdown de cadrage sont exclus du formatage automatique.
 
+## Caisse quotidienne
+
+La page **Caisse**, accessible depuis l’accueil et **Plus** sur web et mobile, suit une journée dans le fuseau de la boutique. Renseignez le fond de caisse au début de la journée. Les encaissements des ventes utilisent leurs paiements enregistrés et leur date de réception ; les ventes annulées ou en attente ne sont pas incluses. Banque désigne les virements enregistrés.
+
+Pour chaque rachat actif, renseignez la date du paiement et sa répartition espèces/banque dans Caisse. Les anciens rachats sans paiement restent explicitement à renseigner : aucun mode de paiement n’est inventé. Un changement du coût du rachat signale le paiement à revoir. Les montants connus restent affichés tant que cette correction n’est pas enregistrée.
+
+Les espèces attendues sont le fond de caisse + ventes en espèces − rachats payés en espèces + autres entrées − autres sorties. Les autres mouvements sont des totaux saisis pour la journée, notamment apports, retraits ou reversements, sans doubler une opération déjà prise en compte. Le comptage facultatif affiche l’écart entre espèces comptées et attendues. Chaque journée conserve son propre fond de caisse ; il n’est pas reporté automatiquement. **Actualiser** recharge les paiements après une modification sur un autre écran ou appareil.
+
 ## Dépôts-ventes
 
 Le parcours « Dépôts-ventes » du web et du mobile enregistre un dossier par déposant, avec plusieurs articles de type carte, produit scellé ou autre article. Le produit scellé et une commission de 30 % sont proposés par défaut. Le prix convenu est le prix de vente au client ; la commission est déduite de ce montant, et la part du déposant est affichée avant enregistrement. Les coordonnées proviennent des fiches clients existantes. Les photos et justificatifs peuvent être joints aux articles.

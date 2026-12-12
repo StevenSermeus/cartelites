@@ -1,3 +1,4 @@
+import { cashbookTables } from '../shared/cashbookSchema';
 import { marketTables } from '../shared/marketCapture';
 import { catalogTables } from '../shared/catalogSchema';
 import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
@@ -9,6 +10,7 @@ import { v } from 'convex/values';
 import { salePaymentStatusValidator, salePaymentValidator } from './salePayments';
 
 export default defineSchema({
+  ...cashbookTables,
   ...marketTables,
   ...catalogTables,
   ...activityTables,
@@ -93,6 +95,7 @@ export default defineSchema({
     status: v.union(v.literal('pending'), v.literal('active'), v.literal('cancelled')),
     createdAt: v.number(),
   })
+    .index('by_cashbook_date', ['occurredAt'])
     .index('by_owner_operation', ['ownerId', 'operationId'])
     .index('by_owner', ['ownerId'])
     .index('by_seller', ['sellerId']),
@@ -264,6 +267,8 @@ export default defineSchema({
     status: v.union(v.literal('active'), v.literal('cancelled')),
     createdAt: v.number(),
   })
+    .index('by_cashbook_payment_date', ['payment.receivedAt'])
+    .index('by_cashbook_date', ['occurredAt'])
     .index('by_owner_operation', ['ownerId', 'operationId'])
     .index('by_owner', ['ownerId'])
     .index('by_owner_cancel_operation', ['ownerId', 'cancelOperationId'])
