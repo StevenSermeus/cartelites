@@ -1,13 +1,16 @@
 import type { ScanSelection } from '../features/scanner/scanSelection';
 /** A destination exists only while its originating form is mounted. */
 export function createScannerSessions() {
-  const sessions = new Map<string, { owner: string; accept: (photo: ScanSelection) => boolean }>();
+  const sessions = new Map<
+    string,
+    { owner: string; accept: (photo: ScanSelection[]) => boolean }
+  >();
   return {
-    begin(id: string, owner: string, accept: (photo: ScanSelection) => boolean) {
+    begin(id: string, owner: string, accept: (photo: ScanSelection[]) => boolean) {
       for (const [key, value] of sessions) if (value.owner === owner) sessions.delete(key);
       sessions.set(id, { owner, accept });
     },
-    confirm(id: string, photo: ScanSelection) {
+    confirm(id: string, photo: ScanSelection[]) {
       const session = sessions.get(id);
       if (!session) return false;
       // Remove before delivery: a second tap cannot insert another line.

@@ -263,10 +263,9 @@ export function ConsignmentScreen({
   const openCardScanner = usePhotoScanner(
     'deposit',
     `${scanDraftId.current}:${resetVersion}`,
-    (selection) => {
-      const { recognition } = selection;
+    (selections) => {
       if (busy) return false;
-      const row = {
+      const added = selections.map(({ recognition }) => ({
         ...fresh(),
         productType: 'card' as const,
         tcg: 'pokemon' as const,
@@ -283,9 +282,9 @@ export function ConsignmentScreen({
                 : undefined,
             }
           : {}),
-      };
-      setRows((previous) => [...previous, row]);
-      setEditingDraft(row.key);
+      }));
+      setRows((previous) => [...previous, ...added]);
+      if (added[0]) setEditingDraft(added[0].key);
       return true;
     },
   );

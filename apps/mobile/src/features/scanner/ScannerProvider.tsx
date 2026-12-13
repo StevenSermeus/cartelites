@@ -18,7 +18,7 @@ export function useScannerSessions() {
 export function usePhotoScanner(
   destination: 'purchase' | 'deposit',
   draftId: string,
-  accept: (photo: ScanSelection) => boolean,
+  accept: (photo: ScanSelection[]) => boolean,
 ) {
   const sessions = useScannerSessions(),
     navigation = useNavigation<NativeStackNavigationProp<RootStack>>();

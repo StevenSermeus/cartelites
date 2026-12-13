@@ -23,7 +23,6 @@ import * as ImagePicker from 'expo-image-picker';
 import { useIsFocused } from '@react-navigation/native';
 import type { NativeStackScreenProps } from '@react-navigation/native-stack';
 import { Button } from 'heroui-native/button';
-import { type CatalogueCard } from '@tcg-marge/domain';
 import type { RootStack } from '../navigation/types';
 import { request, type AttachmentFile } from '../data/apiRepository';
 import { ScreenLayout } from '../layouts/ScreenLayout';
@@ -41,7 +40,7 @@ import { confirmedSelection } from '../features/scanner/scanSelection';
 import { resolveScanSelection } from '../features/scanner/catalogLookup';
 import { catalog } from '../data/catalogClient';
 import { applyExecutionPreference } from '../features/scanner/executionPreferences';
-import { ScanResultCard } from '../features/scanner/ScanResultCard';
+import { ScanResultCard, type ScanChoice } from '../features/scanner/ScanResultCard';
 import { ScannerExecutionSettings } from '../features/scanner/ScannerExecutionSettings';
 import { ScannerLanguageSettings } from '../features/scanner/ScannerLanguageSettings';
 import { useScannerLanguages } from '../features/scanner/useScannerLanguages';
@@ -62,6 +61,23 @@ export function CardScannerPage({
     sessions = useScannerSessions(),
     languages = useScannerLanguages();
   const [result, setResult] = useState<Awaited<ReturnType<typeof recognizePhoto>> | null>(null);
+  const [choices, setChoices] = useState<Record<number, ScanChoice>>({});
+  const [selected, setSelected] = useState<number[]>([]);
+  const onChoice = useCallback((index: number, choice: ScanChoice | null) => {
+    setChoices((previous) => {
+      const next = { ...previous };
+      if (choice) next[index] = choice;
+      else delete next[index];
+      return next;
+    });
+    if (!choice) setSelected((previous) => previous.filter((value) => value !== index));
+  }, []);
+  const toggleSelection = (index: number) =>
+    setSelected((previous) =>
+      previous.includes(index) ? previous.filter((value) => value !== index) : [...previous, index],
+    );
+  const available = Object.keys(choices).map(Number);
+  const allSelected = available.length > 0 && available.every((index) => selected.includes(index));
   const [pack, setPack] = useState<InstalledPack | null>(null);
   const [previousPack, setPreviousPack] = useState<InstalledPack | null>(null);
   const [pendingRelease, setPendingRelease] = useState<string | null>(null);
@@ -350,31 +366,36 @@ export function CardScannerPage({
       }
     }
   }
-  async function confirmCard(
-    card: CatalogueCard,
-    detected: string | undefined,
-    finish?: string,
-    confirmedLanguage?: string,
-  ) {
-    if (!photo || !sessionId || locked.current) return;
+  async function confirmCards() {
+    if (!photo || !sessionId || locked.current || !selected.length) return;
     const request = generation.current;
     const confirmation = {};
     catalogConfirmation.current = confirmation;
     let accepted = false;
     try {
-      const selection = confirmedSelection(
-        photo,
-        card,
-        detected,
-        languages.selected,
-        finish,
-        confirmedLanguage,
-      );
       locked.current = true;
       setBusy(true);
       setResolvingCatalog(true);
       setError('');
-      const canonical = await resolveScanSelection(selection, catalog);
+      const canonical = await Promise.all(
+        [...selected]
+          .sort((a, b) => a - b)
+          .map((index) => {
+            const choice = choices[index];
+            if (!choice) throw new Error('Vérifiez les cartes sélectionnées.');
+            return resolveScanSelection(
+              confirmedSelection(
+                photo,
+                choice.card,
+                choice.detected,
+                languages.selected,
+                choice.finish,
+                choice.confirmedLanguage,
+              ),
+              catalog,
+            );
+          }),
+      );
       if (!alive.current || request !== generation.current) return;
       if (!sessions.confirm(sessionId, canonical))
         throw new Error(
@@ -665,6 +686,22 @@ export function CardScannerPage({
           </Button.Label>
         </Button>
       )}
+      {!!sessionId && !!result?.cards.length && (
+        <View style={{ gap: 10 }}>
+          <Button
+            variant="secondary"
+            isDisabled={busy || !available.length}
+            onPress={() => setSelected(allSelected ? [] : available)}
+          >
+            <Button.Label>{allSelected ? 'Tout désélectionner' : 'Tout sélectionner'}</Button.Label>
+          </Button>
+          <Text style={{ color: colors.muted }}>
+            {selected.length} carte{selected.length > 1 ? 's' : ''} sélectionnée
+            {selected.length > 1 ? 's' : ''}. Vérifiez les correspondances, les versions et les
+            langues pour sélectionner les autres cartes.
+          </Text>
+        </View>
+      )}
       {result?.cards.map((detectedCard, cardIndex) => (
         <ScanResultCard
           key={`${generation.current}-${cardIndex}`}
@@ -673,9 +710,21 @@ export function CardScannerPage({
           languages={languages.selected}
           canAdd={!!sessionId}
           busy={busy}
-          onConfirm={confirmCard}
+          index={cardIndex}
+          selected={selected.includes(cardIndex)}
+          onToggle={toggleSelection}
+          onChoice={onChoice}
         />
       ))}
+      {!!sessionId && !!result?.cards.length && (
+        <Button isDisabled={busy || !selected.length} onPress={() => void confirmCards()}>
+          <Button.Label>
+            {busy
+              ? 'Ajout en cours…'
+              : `Ajouter ${selected.length} carte${selected.length > 1 ? 's' : ''} au ${route.params?.destination === 'deposit' ? 'dépôt-vente' : 'rachat'}`}
+          </Button.Label>
+        </Button>
+      )}
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
         <Button
           variant="ghost"

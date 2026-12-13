@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, Text, View } from 'react-native';
 import { AlertCircle, Layers, Minus } from 'lucide-react-native';
 import { Button } from 'heroui-native/button';
@@ -20,30 +20,38 @@ import {
   collapsedGroupIndices,
 } from './resultChoices';
 
+export type ScanChoice = {
+  card: CatalogueCard;
+  detected: string | undefined;
+  finish?: string;
+  confirmedLanguage?: string;
+};
+
 export function ScanResultCard({
   result,
   photoUri,
   languages,
   canAdd,
   busy,
-  onConfirm,
+  index,
+  selected,
+  onToggle,
+  onChoice,
 }: {
   result: RecognizedCard;
   photoUri: string;
   languages: string[];
   canAdd: boolean;
   busy: boolean;
-  onConfirm: (
-    card: CatalogueCard,
-    detected: string | undefined,
-    finish?: string,
-    confirmedLanguage?: string,
-  ) => void;
+  index: number;
+  selected: boolean;
+  onToggle: (index: number) => void;
+  onChoice: (index: number, choice: ScanChoice | null) => void;
 }) {
   const colors = usePalette();
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [alternativesOpen, setAlternativesOpen] = useState(false);
-  const groups = resultChoices(result.candidates);
+  const groups = useMemo(() => resultChoices(result.candidates), [result.candidates]);
   const probable = probableGroupIndices(groups);
   const [chosenGroupIndex, setGroupIndex] = useState<number | null>(null);
   const [showMore, setShowMore] = useState(false);
@@ -64,6 +72,27 @@ export function ScanResultCard({
   const decision = candidate
     ? selectionLanguageDecision(candidate.card, detected, languages, manualLanguage)
     : detectedDecision;
+  const ready =
+    !!candidate &&
+    decision.ok &&
+    candidate.card.reference.printedLanguage === decision.printedLanguage &&
+    result.quality !== 'back' &&
+    !(group.length > 1 && variantIndex === null) &&
+    (probable.length > 0 || chosenGroupIndex !== null);
+  useEffect(() => {
+    onChoice(
+      index,
+      ready
+        ? {
+            card: candidate.card,
+            detected,
+            finish: candidate.finish,
+            confirmedLanguage: manualLanguage,
+          }
+        : null,
+    );
+    return () => onChoice(index, null);
+  }, [index, onChoice, ready, candidate, detected, manualLanguage]);
   const tileStyle = {
     width: 140,
     minHeight: 226,
@@ -182,6 +211,9 @@ export function ScanResultCard({
   const needsVariant = group.length > 1 && variantIndex === null;
   const confirmationBlocks = [
     ...(busy ? ['Patientez jusqu’à la fin du traitement.'] : []),
+    ...(!probable.length && chosenGroupIndex === null
+      ? ['Choisissez une correspondance pour confirmer cette carte.']
+      : []),
     ...(result.quality === 'back' ? ['Dos de carte détecté : reprenez une photo du recto.'] : []),
     ...(needsVariant
       ? ['Sélectionnez une version (holo, non-holo, reverse…) dans la fiche ci-dessus.']
@@ -225,6 +257,13 @@ export function ScanResultCard({
           </Text>
         </View>
       </View>
+      <CardmarketButton
+        key={`${catalogueKey(card.reference)}-${needsVariant}`}
+        card={card}
+        disabled={busy}
+        needsVariant={needsVariant}
+        compact
+      />
       {group.length > 1 ? (
         <View pointerEvents={busy ? 'none' : 'auto'} accessibilityState={{ disabled: busy }}>
           <SelectionField
@@ -302,19 +341,16 @@ export function ScanResultCard({
           <Button
             isDisabled={confirmationBlocks.length > 0}
             accessibilityHint={confirmationBlocks.join(' ')}
-            onPress={() => onConfirm(card, detected, candidate.finish, manualLanguage)}
+            accessibilityRole="checkbox"
+            accessibilityState={{ checked: selected }}
+            onPress={() => onToggle(index)}
           >
-            <Button.Label>{busy ? 'Traitement…' : 'Ajouter cette carte'}</Button.Label>
+            <Button.Label>
+              {selected ? '✓ Carte sélectionnée' : 'Sélectionner cette carte'}
+            </Button.Label>
           </Button>
         </View>
       )}
-      <CardmarketButton
-        key={`${catalogueKey(card.reference)}-${needsVariant}`}
-        card={card}
-        disabled={busy}
-        needsVariant={needsVariant}
-        compact
-      />
       <Button variant="ghost" onPress={() => setDetailsOpen(!detailsOpen)}>
         <Button.Label>
           {detailsOpen ? 'Masquer les détails du scan' : 'Photo et détails du scan'}

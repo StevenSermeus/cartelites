@@ -73,10 +73,9 @@ export function PurchaseCards() {
       active = false;
     };
   }, []);
-  const openScanner = usePhotoScanner('purchase', drafts.active.id, (selection) => {
-    const { recognition } = selection;
+  const openScanner = usePhotoScanner('purchase', drafts.active.id, (selections) => {
     if (!drafts.ready) return false;
-    const row = {
+    const added = selections.map(({ recognition }) => ({
       ...emptyDraft(),
       key: Crypto.randomUUID(),
       included: true,
@@ -94,9 +93,9 @@ export function PurchaseCards() {
               : '',
           }
         : {}),
-    };
-    drafts.setRows((rows) => [...rows, row]);
-    drafts.updateCardsUi({ editing: row.key });
+    }));
+    drafts.setRows((rows) => [...rows, ...added]);
+    if (added[0]) drafts.updateCardsUi({ editing: added[0].key });
     return true;
   });
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null);
