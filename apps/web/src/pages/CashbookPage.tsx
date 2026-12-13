@@ -1,3 +1,9 @@
+import { CashCountFields } from '../components/forms/CashCountFields';
+import {
+  cashCountFromInputs,
+  cashCountInputs,
+  cashCountTotal,
+} from '../../../../packages/domain/src/cashCount';
 import { useState } from 'react';
 import { Link } from 'react-router';
 import {
@@ -5,6 +11,7 @@ import {
   type CashbookPurchase,
   moneyInput,
   moneyDraft,
+  cashbookTotals,
 } from '../../../../packages/domain/src/cashbook';
 import { useResource } from '../hooks/useResource';
 import { useAuth } from '../providers/AuthProvider';
@@ -142,6 +149,32 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
   const [added, setAdded] = useState(moneyDraft(s?.addedCents ?? 0));
   const [removed, setRemoved] = useState(moneyDraft(s?.removedCents ?? 0));
   const [counted, setCounted] = useState(s?.countedCents == null ? '' : moneyDraft(s.countedCents));
+  const [useCounts, setUseCounts] = useState(s?.cashCount != null);
+  const [counts, setCounts] = useState(() => cashCountInputs(s?.cashCount));
+  let countError = '',
+    countTotal: number | null = null;
+  try {
+    countTotal = cashCountTotal(cashCountFromInputs(counts));
+  } catch {
+    countError = 'Indiquez des quantités entières positives ou nulles, sans montant excessif.';
+  }
+  let previewDifference: number | null = null;
+  try {
+    previewDifference = cashbookTotals(
+      data.salesCashCents,
+      data.salesBankCents,
+      data.purchasesCashCents,
+      data.purchasesBankCents,
+      {
+        openingCents: moneyInput(opening),
+        addedCents: moneyInput(added),
+        removedCents: moneyInput(removed),
+        countedCents: useCounts ? countTotal : counted.trim() ? moneyInput(counted) : null,
+        revision: 0,
+      },
+    ).differenceCents;
+  } catch {}
+
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   return (
@@ -152,6 +185,7 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
         setBusy(true);
         setError('');
         try {
+          if (useCounts && countError) throw Error(countError);
           await request('/cashbook/day', {
             method: 'POST',
             body: JSON.stringify({
@@ -159,7 +193,8 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
               openingCents: moneyInput(opening),
               addedCents: moneyInput(added),
               removedCents: moneyInput(removed),
-              countedCents: counted.trim() ? moneyInput(counted) : null,
+              countedCents: useCounts ? countTotal : counted.trim() ? moneyInput(counted) : null,
+              cashCount: useCounts ? cashCountFromInputs(counts) : null,
               revision: s?.revision ?? 0,
             }),
           });
@@ -176,6 +211,10 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
         Indiquez les espèces présentes au début de la journée. Les autres entrées et sorties sont
         des totaux du jour : apport, retrait bancaire, remboursement ou reversement à un déposant.
         Ne ressaisissez pas les ventes et rachats déjà comptés.
+      </p>
+      <p className="cashbook-help">
+        Un apport personnel se saisit dans « Autres entrées » : il augmente les espèces attendues et
+        ne constitue pas une vente.
       </p>
       <fieldset disabled={busy} className="cashbook-fields">
         <label>
@@ -205,13 +244,54 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
             onChange={(e) => setRemoved(e.target.value)}
           />
         </label>
+        {!useCounts && (
+          <label>
+            Espèces comptées (€), facultatif
+            <Input
+              inputMode="decimal"
+              value={counted}
+              onChange={(e) => setCounted(e.target.value)}
+            />
+          </label>
+        )}
+      </fieldset>
+      <fieldset disabled={busy} className="cash-count-section">
+        <legend>Comptage des espèces</legend>
         <label>
-          Espèces comptées (€), facultatif
-          <Input inputMode="decimal" value={counted} onChange={(e) => setCounted(e.target.value)} />
+          <input
+            type="checkbox"
+            checked={useCounts}
+            onChange={(e) => {
+              if (!e.target.checked && countTotal !== null) setCounted(moneyDraft(countTotal));
+              setUseCounts(e.target.checked);
+            }}
+          />{' '}
+          Compter par billets et pièces
         </label>
+        {useCounts && (
+          <>
+            <p>
+              Indiquez le nombre de chaque coupure. Une case vide vaut zéro. Le détail sera
+              sauvegardé avec la journée.
+            </p>
+            <CashCountFields values={counts} onChange={setCounts} />
+            {countError ? (
+              <p role="alert">{countError}</p>
+            ) : (
+              <p role="status">
+                Total compté : <strong>{formatMoney(countTotal!)}</strong>
+              </p>
+            )}
+          </>
+        )}
+        {previewDifference !== null && (
+          <p role="status">
+            Écart après enregistrement : <strong>{formatMoney(previewDifference)}</strong>
+          </p>
+        )}
       </fieldset>
       {error && <p role="alert">{error}</p>}
-      <Button disabled={busy} type="submit">
+      <Button disabled={busy || (useCounts && !!countError)} type="submit">
         {busy ? 'Enregistrement…' : 'Enregistrer la caisse'}
       </Button>
     </form>

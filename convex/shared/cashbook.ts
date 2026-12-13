@@ -1,3 +1,5 @@
+import { cashCountValidator } from './cashbookSchema';
+import { cashCountTotal } from '../../packages/domain/src/cashCount';
 import { v } from 'convex/values';
 import { shopDay } from '../functions/shopCalendar';
 import {
@@ -89,6 +91,7 @@ export function cashbookDefinitions(
               addedCents: saved.addedCents,
               removedCents: saved.removedCents,
               countedCents: saved.countedCents,
+              cashCount: saved.cashCount ?? null,
               revision: saved.revision,
             }
           : null;
@@ -189,6 +192,7 @@ export function cashbookDefinitions(
         addedCents: v.number(),
         removedCents: v.number(),
         countedCents: v.union(v.number(), v.null()),
+        cashCount: v.optional(v.union(cashCountValidator, v.null())),
         revision: v.number(),
       },
       handler: async (ctx: any, args: any) => {
@@ -197,12 +201,25 @@ export function cashbookDefinitions(
         for (const n of [args.openingCents, args.addedCents, args.removedCents, args.revision])
           money(n);
         if (args.countedCents !== null) money(args.countedCents);
+        if (args.cashCount != null && cashCountTotal(args.cashCount) !== args.countedCents)
+          throw Error('CASHBOOK_COUNT_MISMATCH');
         const old = await ctx.db
           .query('cashbookDays')
           .withIndex('by_day', (q: any) => q.eq('day', args.day))
           .unique();
         if ((old?.revision ?? 0) !== args.revision) throw Error('CASHBOOK_CONFLICT');
-        const row = { ...args, revision: args.revision + 1, updatedAt: Date.now(), updatedBy: by };
+        const row = {
+          ...args,
+          cashCount:
+            args.cashCount === undefined
+              ? old?.countedCents === args.countedCents
+                ? (old?.cashCount ?? null)
+                : null
+              : args.cashCount,
+          revision: args.revision + 1,
+          updatedAt: Date.now(),
+          updatedBy: by,
+        };
         if (old) await ctx.db.patch(old._id, row);
         else await ctx.db.insert('cashbookDays', row);
         return { ok: true };

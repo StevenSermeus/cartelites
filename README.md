@@ -87,13 +87,15 @@ Biome formate et contrôle le code TypeScript/TSX, CSS et les fichiers JSON cibl
 
 ## Caisse quotidienne
 
+Sur le dernier écran de création d’un rachat, web et mobile proposent espèces, virement / banque, mixte (espèces saisies et reste calculé) ou « À renseigner ». Le paiement est conservé avec le dossier et ne compte dans la caisse qu’après validation du rachat.
+
 La page **Caisse**, accessible depuis l’accueil et **Plus** sur web et mobile, suit une journée dans le fuseau de la boutique. Renseignez le fond de caisse au début de la journée. Les encaissements des ventes utilisent leurs paiements enregistrés et leur date de réception ; les ventes annulées ou en attente ne sont pas incluses. Banque désigne les virements enregistrés.
 
 Sur mobile, l’étape de vérification du nouveau rachat permet de choisir **Espèces**, **Banque**, **Mixte** ou **À renseigner**, avec la date réelle du paiement. Ce choix est conservé dans le brouillon et enregistré avec le dossier ; il entre dans les totaux de Caisse après validation du rachat.
 
 Pour chaque rachat actif, renseignez la date du paiement et sa répartition espèces/banque dans Caisse. Les anciens rachats sans paiement restent explicitement à renseigner : aucun mode de paiement n’est inventé. Un changement du coût du rachat signale le paiement à revoir. Les montants connus restent affichés tant que cette correction n’est pas enregistrée.
 
-Les espèces attendues sont le fond de caisse + ventes en espèces − rachats payés en espèces + autres entrées − autres sorties. Les autres mouvements sont des totaux saisis pour la journée, notamment apports, retraits ou reversements, sans doubler une opération déjà prise en compte. Le comptage facultatif affiche l’écart entre espèces comptées et attendues. Chaque journée conserve son propre fond de caisse ; il n’est pas reporté automatiquement. **Actualiser** recharge les paiements après une modification sur un autre écran ou appareil.
+Les espèces attendues sont le fond de caisse + ventes en espèces − rachats payés en espèces + autres entrées − autres sorties. Les autres mouvements sont des totaux saisis pour la journée, notamment apports, retraits ou reversements, sans doubler une opération déjà prise en compte. Le comptage par billets et pièces accepte toutes les coupures en euros, de 1 centime à 500 euros, et sauvegarde les quantités avec la journée. Le total est calculé en centimes et contrôlé côté serveur. Un apport personnel doit figurer dans les autres entrées : il augmente le montant attendu et ne corrige pas un écart antérieur. Le comptage facultatif affiche l’écart entre espèces comptées et attendues. Chaque journée conserve son propre fond de caisse ; il n’est pas reporté automatiquement. **Actualiser** recharge les paiements après une modification sur un autre écran ou appareil.
 
 ## Dépôts-ventes
 

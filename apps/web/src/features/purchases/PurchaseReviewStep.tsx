@@ -1,3 +1,5 @@
+import { PurchasePaymentFields } from './PurchasePaymentFields';
+import { purchasePaymentPayload } from '../../../../../packages/domain/src/purchasePayment';
 import { useAuth } from '../../providers/AuthProvider';
 import { useRef, useState } from 'react';
 import { Link, useNavigate } from 'react-router';
@@ -27,6 +29,7 @@ export function PurchaseReviewStep() {
     ),
     [error, setError] = useState('');
   const total = purchaseEntriesTotal(draft.rows);
+  const paymentDraft = draft.payment ?? { mode: '' as const, cash: '', day: draft.date };
   async function submit() {
     if (submissionLock.current) return;
     submissionLock.current = true;
@@ -43,6 +46,7 @@ export function PurchaseReviewStep() {
         reference: draft.reference.trim() || `R-${Date.now()}`,
         buyerNote: draft.buyerNote,
         sellerNote: draft.sellerNote,
+        payment: purchasePaymentPayload(paymentDraft, total),
         items: draft.rows.map((row) => ({
           ...purchaseEntryPayload(row),
           operationId: crypto.randomUUID(),
@@ -113,6 +117,12 @@ export function PurchaseReviewStep() {
         À verser au client :{' '}
         <strong>{total === null ? 'Prix à corriger' : formatMoney(total)}</strong>
       </p>
+      <PurchasePaymentFields
+        value={paymentDraft}
+        onChange={(payment) => update({ payment })}
+        total={total}
+        disabled={uploading || operation.busy || operation.frozen || !!draft.submittedPayload}
+      />
       <fieldset disabled={operation.frozen || !!draft.submittedPayload} className="form-stack">
         <label>
           Note acheteur

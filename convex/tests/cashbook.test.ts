@@ -69,6 +69,55 @@ for (const canonical of [false, true]) {
     await user.mutation(m('operations:validatePurchase'), { purchaseId: purchase.purchaseId });
     return { t, user, accountId, sellerId, ...purchase };
   }
+  test(`${label} denomination counts are persisted, checked and compatible with older clients`, async () => {
+    const { user } = await setup();
+    const cashCount = [
+      { denominationCents: 5000, quantity: 14 },
+      { denominationCents: 20, quantity: 1 },
+    ];
+    const args = {
+      day,
+      openingCents: 70000,
+      addedCents: 0,
+      removedCents: 0,
+      countedCents: 70020,
+      cashCount,
+      revision: 0,
+    };
+    await user.mutation(m('cashbook:saveDay'), args);
+    assert.deepEqual((await user.query(q, { day })).settings.cashCount, cashCount);
+    await assert.rejects(
+      user.mutation(m('cashbook:saveDay'), { ...args, revision: 1, countedCents: 70021 }),
+      /COUNT_MISMATCH/,
+    );
+    await assert.rejects(
+      user.mutation(m('cashbook:saveDay'), {
+        ...args,
+        revision: 1,
+        cashCount: [{ denominationCents: 3, quantity: 1 }],
+      }),
+      /INVALID_CASH_COUNT/,
+    );
+    const { cashCount: _, ...oldClient } = args;
+    await user.mutation(m('cashbook:saveDay'), { ...oldClient, revision: 1 });
+    assert.deepEqual((await user.query(q, { day })).settings.cashCount, cashCount);
+    await user.mutation(m('cashbook:saveDay'), { ...oldClient, countedCents: 1, revision: 2 });
+    assert.equal((await user.query(q, { day })).settings.cashCount, null);
+    await user.mutation(m('cashbook:saveDay'), {
+      ...args,
+      cashCount: [],
+      countedCents: 0,
+      revision: 3,
+    });
+    assert.deepEqual((await user.query(q, { day })).settings.cashCount, []);
+    await user.mutation(m('cashbook:saveDay'), {
+      ...args,
+      cashCount: null,
+      countedCents: null,
+      revision: 4,
+    });
+    assert.equal((await user.query(q, { day })).settings.cashCount, null);
+  });
   test(`${label} purchase creation saves payment atomically and replay never duplicates it`, async () => {
     const { t, user, sellerId } = await setup();
     const args = {

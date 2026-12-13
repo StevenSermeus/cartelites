@@ -11,6 +11,11 @@ const settings = z.object({
   addedCents: money,
   removedCents: money,
   countedCents: money.nullable(),
+  cashCount: z
+    .array(z.object({ denominationCents: money, quantity: money }))
+    .max(15)
+    .nullable()
+    .optional(),
   revision: money,
 });
 const payment = z.object({
@@ -54,6 +59,15 @@ export function registerCashbookRoutes(app: OpenAPIHono<{ Variables: Variables }
       } catch (error) {
         if (/CASHBOOK_CONFLICT|CASHBOOK_PURCHASE_CHANGED/.test(String(error)))
           return c.json({ error: 'Les données ont changé. Actualisez avant de réessayer.' }, 409);
+        if (
+          /CASHBOOK_COUNT_MISMATCH|CASHBOOK_INVALID_CASH_COUNT|CASHBOOK_AMOUNT_OVERFLOW/.test(
+            String(error),
+          )
+        )
+          return c.json(
+            { error: 'Vérifiez les quantités de billets et pièces et le total compté.' },
+            400,
+          );
         if (/CASHBOOK_/.test(String(error)))
           return c.json(
             { error: 'Le paiement doit correspondre au montant du rachat actif.' },

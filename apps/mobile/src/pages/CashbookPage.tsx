@@ -1,3 +1,9 @@
+import {
+  euroDenominations,
+  cashCountFromInputs,
+  cashCountInputs,
+  cashCountTotal,
+} from '../../../../packages/domain/src/cashCount';
 import { useCallback, useState, type ReactNode } from 'react';
 import { useFocusEffect } from '@react-navigation/native';
 import { Pressable, Text, View } from 'react-native';
@@ -6,6 +12,7 @@ import {
   type CashbookPurchase,
   moneyInput,
   moneyDraft,
+  cashbookTotals,
 } from '../../../../packages/domain/src/cashbook';
 import { ScreenLayout } from '../layouts/ScreenLayout';
 import { FormField } from '../components/forms/FormField';
@@ -144,18 +151,46 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
   const [added, setAdded] = useState(moneyDraft(s?.addedCents ?? 0));
   const [removed, setRemoved] = useState(moneyDraft(s?.removedCents ?? 0));
   const [counted, setCounted] = useState(s?.countedCents == null ? '' : moneyDraft(s.countedCents));
+  const [useCounts, setUseCounts] = useState(s?.cashCount != null);
+  const [counts, setCounts] = useState(() => cashCountInputs(s?.cashCount));
+  let countError = '',
+    countTotal: number | null = null;
+  try {
+    countTotal = cashCountTotal(cashCountFromInputs(counts));
+  } catch {
+    countError = 'Indiquez des quantités entières positives ou nulles, sans montant excessif.';
+  }
+  let previewDifference: number | null = null;
+  try {
+    previewDifference = cashbookTotals(
+      data.salesCashCents,
+      data.salesBankCents,
+      data.purchasesCashCents,
+      data.purchasesBankCents,
+      {
+        openingCents: moneyInput(opening),
+        addedCents: moneyInput(added),
+        removedCents: moneyInput(removed),
+        countedCents: useCounts ? countTotal : counted.trim() ? moneyInput(counted) : null,
+        revision: 0,
+      },
+    ).differenceCents;
+  } catch {}
+
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
   async function save() {
     setBusy(true);
     setError('');
     try {
+      if (useCounts && countError) throw Error(countError);
       await request('/cashbook/day', {
         day: data.day,
         openingCents: moneyInput(opening),
         addedCents: moneyInput(added),
         removedCents: moneyInput(removed),
-        countedCents: counted.trim() ? moneyInput(counted) : null,
+        countedCents: useCounts ? countTotal : counted.trim() ? moneyInput(counted) : null,
+        cashCount: useCounts ? cashCountFromInputs(counts) : null,
         revision: s?.revision ?? 0,
       });
       reload();
@@ -193,18 +228,75 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
         onChangeText={setRemoved}
         editable={!busy}
       />
-      <FormField
-        label="Espèces comptées (€), facultatif"
-        keyboardType="decimal-pad"
-        value={counted}
-        onChangeText={setCounted}
-        editable={!busy}
+      <Text style={{ color: colors.foreground }}>
+        Un apport personnel se saisit dans « Autres entrées » et augmente les espèces attendues.
+      </Text>
+      <Action
+        title={useCounts ? 'Saisir uniquement le total' : 'Compter par billets et pièces'}
+        disabled={busy}
+        onPress={() => {
+          if (useCounts && countTotal !== null) setCounted(moneyDraft(countTotal));
+          setUseCounts(!useCounts);
+        }}
       />
+      {useCounts ? (
+        <View style={{ gap: 12 }}>
+          <Text style={{ color: colors.foreground }}>
+            Nombre de chaque coupure. Une case vide vaut zéro. Le détail sera sauvegardé avec la
+            journée.
+          </Text>
+          {[
+            { title: 'Billets', values: euroDenominations.filter((n) => n >= 500) },
+            { title: 'Pièces', values: euroDenominations.filter((n) => n < 500) },
+          ].map((group) => (
+            <View key={group.title} style={{ gap: 8 }}>
+              <Text
+                accessibilityRole="header"
+                style={{ color: colors.foreground, fontWeight: '700' }}
+              >
+                {group.title}
+              </Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+                {group.values.map((n) => (
+                  <View key={n} style={{ width: '46%' }}>
+                    <FormField
+                      label={`${n >= 500 ? 'Billets' : 'Pièces'} de ${money(n)}`}
+                      keyboardType="number-pad"
+                      value={counts[n] ?? ''}
+                      placeholder="0"
+                      editable={!busy}
+                      onChangeText={(value) =>
+                        setCounts((previous) => ({ ...previous, [n]: value }))
+                      }
+                    />
+                  </View>
+                ))}
+              </View>
+            </View>
+          ))}
+          <Text style={{ color: colors.foreground }}>
+            {countError || `Total compté : ${money(countTotal!)}`}
+          </Text>
+        </View>
+      ) : (
+        <FormField
+          label="Espèces comptées (€), facultatif"
+          keyboardType="decimal-pad"
+          value={counted}
+          onChangeText={setCounted}
+          editable={!busy}
+        />
+      )}
+      {previewDifference !== null && (
+        <Text style={{ color: colors.foreground }}>
+          Écart après enregistrement : {money(previewDifference)}
+        </Text>
+      )}
       {error ? <Text style={{ color: colors.foreground, lineHeight: 22 }}>{error}</Text> : null}
       <Action
         title={busy ? 'Enregistrement…' : 'Enregistrer la caisse'}
         onPress={save}
-        disabled={busy}
+        disabled={busy || (useCounts && !!countError)}
       />
     </Panel>
   );

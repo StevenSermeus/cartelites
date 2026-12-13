@@ -2,7 +2,9 @@ import { createContext, useContext, useEffect, useState, type ReactNode } from '
 import type { PurchaseEntry } from '../../../../../packages/domain/src/purchaseEntry';
 import { shopDateInput } from '../../shopFormat';
 import { useAuth } from '../../providers/AuthProvider';
+import type { PurchasePaymentDraft } from '../../../../../packages/domain/src/purchasePayment';
 export type PurchaseDraft = {
+  payment?: PurchasePaymentDraft;
   id: string;
   sellerId: string;
   date: string;

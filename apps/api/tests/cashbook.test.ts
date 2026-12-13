@@ -126,3 +126,40 @@ test('purchase creation forwards payment and rejects invalid payment dates', asy
   });
   assert.equal((await app().request('/purchases', post(body))).status, 400);
 });
+
+test('cashbook API forwards denomination quantities and rejects invalid quantities', async (t) => {
+  const mutation = t.mock.method(ConvexHttpClient.prototype, 'mutation', async () => ({
+    ok: true,
+  }));
+  const body = {
+    day: '2026-12-13',
+    openingCents: 218570,
+    addedCents: 4050,
+    removedCents: 0,
+    countedCents: 10050,
+    cashCount: [
+      { denominationCents: 5000, quantity: 2 },
+      { denominationCents: 50, quantity: 1 },
+    ],
+    revision: 1,
+  };
+  assert.equal((await app().request('/cashbook/day', post(body))).status, 200);
+  assert.deepEqual(mutation.mock.calls[0].arguments[1], body);
+  for (const quantity of [-1, 0.5, Number.MAX_SAFE_INTEGER + 1]) {
+    assert.equal(
+      (
+        await app().request(
+          '/cashbook/day',
+          post({ ...body, cashCount: [{ denominationCents: 50, quantity }] }),
+        )
+      ).status,
+      400,
+    );
+  }
+  mutation.mock.mockImplementation(async () => {
+    throw Error('CASHBOOK_COUNT_MISMATCH');
+  });
+  const result = await app().request('/cashbook/day', post(body));
+  assert.equal(result.status, 400);
+  assert.match((await result.json()).error, /billets et pièces/);
+});

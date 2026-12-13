@@ -1,3 +1,4 @@
+import type { CashCount } from './cashCount';
 export type CashbookPurchase = {
   id: string;
   reference: string;
@@ -13,6 +14,7 @@ export type CashbookDay = {
     addedCents: number;
     removedCents: number;
     countedCents: number | null;
+    cashCount?: CashCount | null;
     revision: number;
   } | null;
   salesCashCents: number;
