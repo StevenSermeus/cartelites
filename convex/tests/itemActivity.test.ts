@@ -43,3 +43,55 @@ test('large historical purchase validation commits and uses bounded durable proj
  const job=await t.run(ctx=>ctx.db.query('itemActivityJobs').first());for(let i=0;i<3;i++)await t.mutation(m('itemActivity:refreshPurchase'),{jobId:job!._id});
  const page=await user.query(q('inventory:activity'),{itemId:ids.itemIds[100],size:25,cursor:null});assert.equal(page.historyStatus,'complete');assert.equal(page.items[0].quantityDelta,1);
 });
+
+test('500-card purchase projection reads the full replay payload only once',async()=>{
+ const {t,user}=await setup();
+ const {withActivity}=await import('../shared/itemActivity');
+ const {projectActivity}=await import('../functions/itemActivity');
+ let bytesRead=0;
+ const reads=new Map<string,number>();
+ const result=await t.run(async ctx=>{
+  const measuredDb=new Proxy(ctx.db,{get(target,key){
+   if(key==='get')return async(id:any)=>{
+    const row=await target.get(id);
+    reads.set(id,(reads.get(id)??0)+1);
+    bytesRead+=Buffer.byteLength(JSON.stringify(row));
+    assert.ok(bytesRead<16777216,'projection exceeded the Convex read budget');
+    return row;
+   };
+   const value=(target as any)[key];return typeof value==='function'?value.bind(target):value;
+  }});
+  const definition=withActivity({handler:async({db}:any)=>{
+   const sellerId=await db.insert('sellers',{ownerId:user.accountId,operationId:'bulk-seller',operationDigest:'{}',name:'QA',createdAt:1});
+   const purchaseId=await db.insert('purchases',{ownerId:user.accountId,operationId:'bulk',operationDigest:JSON.stringify({items:Array.from({length:500},(_,i)=>({name:`Card ${i}`,description:'x'.repeat(200)}))}),sellerId,reference:'BULK',occurredAt:1000,status:'pending',createdAt:1});
+   for(let i=0;i<500;i++)await db.insert('items',{ownerId:user.accountId,operationId:`bulk-${i}`,purchaseId,purchaseOccurredAt:1000,name:'Card',vatRegime:'margin',status:'available',createdAt:1});
+   return purchaseId;
+  }},['purchases','items'],projectActivity);
+  return definition.handler({...ctx,db:measuredDb},{});
+ });
+ assert.equal(reads.get(result),1);
+ assert.ok(bytesRead<1048576);
+ assert.equal((await t.run(ctx=>ctx.db.query('items').collect())).length,500);
+ assert.equal((await t.run(ctx=>ctx.db.query('itemActivity').collect())).length,0);
+});
+
+test('projection cache sees final domain writes and invalidates projection writes',async()=>{
+ const {withActivity}=await import('../shared/itemActivity');
+ const rows=new Map([['items:1',{_id:'items:1',value:0}]]);
+ const db={
+  normalizeId:(table:string,id:string)=>id.startsWith(`${table}:`)?id:null,
+  get:async(id:string)=>({...rows.get(id)!}),
+  patch:async(id:string,patch:any)=>{rows.set(id,{...rows.get(id)!,...patch});},
+ };
+ const seen:number[]=[];
+ const definition=withActivity({handler:async(ctx:any)=>{
+  await ctx.db.patch('items:1',{value:1});
+  await ctx.db.patch('items:1',{value:2});
+ }},['items'],async(ctx:any,_table:string,row:any)=>{
+  seen.push(row.value,(await ctx.db.get(row._id)).value);
+  await ctx.db.patch(row._id,{value:3});
+  seen.push((await ctx.db.get(row._id)).value);
+ });
+ await definition.handler({db},{});
+ assert.deepEqual(seen,[2,2,3]);
+});

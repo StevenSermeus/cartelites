@@ -43,7 +43,18 @@ export function withActivity(definition:any,tables:readonly string[],project:(ct
    const value=target[key];return typeof value==='function'?value.bind(target):value;
   }});
   const result=await definition.handler({...ctx,db},args);
-  for(const [id,table]of dirty){const row=await ctx.db.get(id);if(row)await project(ctx,table,row);else await removeActivitySource(ctx,table,id);}
+  // Projection starts after domain writes. A purchase can contain hundreds of
+  // cards and its replay payload contains the whole basket: reading that parent
+  // once per card makes the transaction's bytes read grow quadratically.
+  // Share final-state document reads across this flush, never across mutations.
+  const documents=new Map<string,Promise<any>>();
+  const projectionDb=new Proxy(ctx.db,{get(target,key){
+   if(key==='get')return (id:string)=>{let row=documents.get(id);if(!row){row=target.get(id);documents.set(id,row!);}return row;};
+   if(key==='patch'||key==='replace'||key==='delete')return async(id:string,...args:any[])=>{documents.delete(id);return target[key](id,...args);};
+   const value=target[key];return typeof value==='function'?value.bind(target):value;
+  }});
+  const projectionCtx={...ctx,db:projectionDb};
+  for(const [id,table]of dirty){const row=await projectionDb.get(id);if(row)await project(projectionCtx,table,row);else await removeActivitySource(projectionCtx,table,id);}
   return result;
  }};
 }
