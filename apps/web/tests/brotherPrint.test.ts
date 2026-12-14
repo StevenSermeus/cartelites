@@ -38,6 +38,7 @@ function fakeDevice(responses: Uint8Array[], failWrite = false) {
     async open() {},
     async selectConfiguration() {},
     async claimInterface() {},
+    async clearHalt() {},
     async close() {
       closed++;
     },
@@ -49,7 +50,7 @@ function fakeDevice(responses: Uint8Array[], failWrite = false) {
       assert.equal(length, 64);
       const bytes = responses.shift();
       if (!bytes) throw new Error('device disconnected');
-      return { status: 'ok', data: new DataView(bytes.buffer) };
+      return { status: 'ok', data: new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength) };
     },
   };
   return { device, writes, closed: () => closed };
@@ -138,5 +139,106 @@ test('a stalled transfer fails and closes the device', async () => {
     ),
     /interrompu/,
   );
+  assert.equal(fake.closed(), 1);
+});
+
+test('accepts empty packets and fragmented status frames without resending labels', async () => {
+  const ready = status();
+  const complete = status(1);
+  const fake = fakeDevice([
+    new Uint8Array(0),
+    ready.subarray(0, 7),
+    ready.subarray(7),
+    complete.subarray(0, 19),
+    new Uint8Array(0),
+    complete.subarray(19),
+  ]);
+  const progress: number[] = [];
+  await sendBrotherStrips(
+    fake.device,
+    [new Uint8Array([5])],
+    (n) => progress.push(n),
+    () => {},
+  );
+  assert.deepEqual(progress, [1]);
+  assert.equal(fake.writes.length, 4);
+});
+
+test('recovers one stalled status read without retrying print writes', async () => {
+  const fake = fakeDevice([status(), status(1)]);
+  const read = fake.device.transferIn;
+  let reads = 0;
+  const clears: unknown[] = [];
+  fake.device.clearHalt = async (...args) => {
+    clears.push(args);
+  };
+  fake.device.transferIn = async (...args) => {
+    if (++reads === 1) return { status: 'stall' };
+    return read(...args);
+  };
+  await sendBrotherStrips(
+    fake.device,
+    [new Uint8Array([5])],
+    () => {},
+    () => {},
+  );
+  assert.deepEqual(clears, [['in', 2]]);
+  assert.equal(fake.writes.length, 4);
+});
+
+test('persistent status stall fails before any print is sent', async () => {
+  const fake = fakeDevice([]);
+  let clears = 0;
+  fake.device.clearHalt = async () => {
+    clears++;
+  };
+  fake.device.transferIn = async () => ({ status: 'stall' });
+  await assert.rejects(
+    sendBrotherStrips(
+      fake.device,
+      [new Uint8Array([5])],
+      () => {},
+      () => {
+        assert.fail('must not start printing');
+      },
+    ),
+    /reste bloqué/,
+  );
+  assert.equal(clears, 1);
+  assert.equal(fake.writes.length, 3);
+  assert.equal(fake.closed(), 1);
+});
+
+test('checks all status frames in a packet, including errors after completion', async () => {
+  const packet = new Uint8Array(64);
+  packet.set(status(1));
+  packet.set(status(2, 1), 32);
+  const fake = fakeDevice([status(), packet]);
+  const progress: number[] = [];
+  await assert.rejects(
+    sendBrotherStrips(
+      fake.device,
+      [new Uint8Array([5])],
+      (n) => progress.push(n),
+      () => {},
+    ),
+    /Aucun rouleau/,
+  );
+  assert.deepEqual(progress, []);
+});
+
+test('stops remaining chunks after a read failure during a strip', async () => {
+  const fake = fakeDevice([status()]);
+  await assert.rejects(
+    sendBrotherStrips(
+      fake.device,
+      [new Uint8Array(4096)],
+      () => {},
+      () => {},
+    ),
+    /disconnected/,
+  );
+  await new Promise((resolve) => setTimeout(resolve, 40));
+  assert.equal(fake.writes.length, 4); // init/status + at most the first chunk
   assert.equal(fake.closed(), 1);
 });

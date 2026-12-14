@@ -17,10 +17,10 @@ const vendorId = 0x04f9,
   productId = 0x2042;
 export const brotherRaster = {
   width: 696,
-  height: Math.round(labelPaper.stripHeight * labelPaper.dpi / 25.4) - 70,
+  height: Math.round((labelPaper.stripHeight * labelPaper.dpi) / 25.4) - 70,
   margin: 35,
   pageWidth: 732,
-  pageHeight: Math.round(labelPaper.stripHeight * labelPaper.dpi / 25.4),
+  pageHeight: Math.round((labelPaper.stripHeight * labelPaper.dpi) / 25.4),
 };
 type Endpoint = { endpointNumber: number; direction: string; type: string; packetSize: number };
 export interface BrotherUsbDevice {
@@ -28,6 +28,7 @@ export interface BrotherUsbDevice {
   close(): Promise<void>;
   selectConfiguration(value: number): Promise<void>;
   claimInterface(value: number): Promise<void>;
+  clearHalt(direction: 'in' | 'out', endpoint: number): Promise<void>;
   configuration?: {
     interfaces: { interfaceNumber: number; alternate: { endpoints: Endpoint[] } }[];
   } | null;
@@ -102,7 +103,7 @@ export function checkBrotherStatus(bytes: Uint8Array) {
   return bytes[18];
 }
 
-/** No retries: a failed transfer may already have printed part of a strip. */
+/** Never resend print data: a failed write may already have printed part of a strip. */
 export async function sendBrotherStrips(
   device: BrotherUsbDevice,
   pages: Uint8Array[],
@@ -110,6 +111,7 @@ export async function sendBrotherStrips(
   onSending: () => void,
 ) {
   let timer: ReturnType<typeof setTimeout> | undefined;
+  let stopped = false;
   try {
     await device.open();
     if (!device.configuration) await device.selectConfiguration(1);
@@ -126,34 +128,59 @@ export async function sendBrotherStrips(
     );
     if (!input || !output) throw new Error('Connexion USB de la Brother incomplète.');
     const write = async (data: Uint8Array) => {
+      if (stopped) throw new Error('Impression interrompue.');
       const result = await device.transferOut(output.endpointNumber, data);
       if (result.status !== 'ok' || result.bytesWritten !== data.length)
         throw new Error(
           'Transfert USB interrompu. Vérifiez les étiquettes déjà sorties avant de relancer.',
         );
     };
+    let pending = new Uint8Array(0);
     const readUntil = async (wanted: number) => {
-      for (;;) {
-        // Full endpoint packets avoid Chromium hanging on a 32-byte short read.
+      let recoveredStall = false;
+      while (!stopped) {
+        // Status frames can span transfers or share one USB packet.
+        let found = false;
+        while (pending.length >= 32) {
+          const type = checkBrotherStatus(pending.subarray(0, 32));
+          pending = pending.slice(32);
+          if (type === wanted) found = true;
+        }
+        // Validate every complete frame, including errors after completion.
+        if (found) return;
         const result = await device.transferIn(
           input.endpointNumber,
           Math.max(32, input.packetSize),
         );
-        if (
-          result.status !== 'ok' ||
-          !result.data ||
-          result.data.byteLength % 32 !== 0 ||
-          !result.data.byteLength
-        )
-          throw new Error('Lecture USB interrompue. Vérifiez la connexion de la Brother.');
+        if (stopped) throw new Error('Impression interrompue.');
+        if (result.status === 'stall' && !recoveredStall) {
+          recoveredStall = true;
+          await device.clearHalt('in', input.endpointNumber);
+          continue; // Recover the status channel only; never resend print data.
+        }
+        if (result.status !== 'ok')
+          throw new Error(
+            result.status === 'stall'
+              ? 'Le canal de réponse USB de la Brother reste bloqué. Éteignez puis rallumez l’imprimante.'
+              : `Réponse USB invalide (${result.status}). Reconnectez la Brother.`,
+          );
+        if (!result.data?.byteLength) {
+          // A zero-length USB packet is not a disconnect. The overall timeout
+          // still applies; yield so repeated empty packets cannot starve it.
+          await new Promise((resolve) => setTimeout(resolve, 10));
+          continue;
+        }
         const bytes = new Uint8Array(
           result.data.buffer,
           result.data.byteOffset,
           result.data.byteLength,
         );
-        for (let offset = 0; offset < bytes.length; offset += 32)
-          if (checkBrotherStatus(bytes.subarray(offset, offset + 32)) === wanted) return;
+        const joined = new Uint8Array(pending.length + bytes.length);
+        joined.set(pending);
+        joined.set(bytes, pending.length);
+        pending = joined;
       }
+      throw new Error('Impression interrompue.');
     };
     const bounded = async (work: () => Promise<void>) => {
       try {
@@ -171,6 +198,9 @@ export async function sendBrotherStrips(
             );
           }),
         ]);
+      } catch (error) {
+        stopped = true;
+        throw error;
       } finally {
         clearTimeout(timer);
       }
@@ -198,6 +228,7 @@ export async function sendBrotherStrips(
       onProgress(page + 1);
     }
   } finally {
+    stopped = true;
     clearTimeout(timer);
     // Closing also cancels a pending bulk-IN read on timeout/disconnection.
     await device.close().catch(() => {});
@@ -216,7 +247,9 @@ export async function rasterizeBrotherSvg(svg: SVGSVGElement): Promise<RawImageD
     try {
       await image.decode();
     } catch {
-      throw new Error('Conversion de l’image de l’étiquette impossible. Aucune impression n’a été envoyée.');
+      throw new Error(
+        'Conversion de l’image de l’étiquette impossible. Aucune impression n’a été envoyée.',
+      );
     }
     const canvas = document.createElement('canvas');
     canvas.width = brotherRaster.pageWidth;
