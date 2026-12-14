@@ -1,6 +1,7 @@
 import { strict as assert } from 'node:assert';
 import { test } from 'node:test';
-import { subscribeGroupedPage, type GroupedPage } from '../src/groupedPageSubscription';
+import { type GroupedPage, subscribeGroupedPage } from '../src/groupedPageSubscription';
+
 type Item = { _id: string; price?: number };
 const flush = async () => {
   await Promise.resolve();
@@ -169,4 +170,53 @@ test('next logical page starts after the last complete raw batch without losing 
   assert.equal(second.results.at(-1)!.isDone, true);
   first.stop();
   second.stop();
+});
+
+test('finds older stock beyond 200 non-matching items without an empty result or unbounded listeners', async () => {
+  const h = harness();
+  const stale = h.node();
+  for (let page = 0; page < 24; page++) {
+    await h.emit(page === 0 ? undefined : `page-${page}`, [], `page-${page + 1}`);
+    assert.equal(h.results.length, 0, 'must keep searching instead of showing an empty page');
+    assert.ok(h.listeners.filter((n) => n.active).length <= 8);
+  }
+  stale.update({ items: [{ _id: 'obsolete' }], nextCursor: null, isDone: true });
+  await flush();
+  assert.equal(h.results.length, 0);
+  await h.emit('page-24', ['deoxys-1', 'deoxys-2'], null);
+  assert.deepEqual(h.results.at(-1), {
+    items: [{ _id: 'deoxys-1' }, { _id: 'deoxys-2' }],
+    nextCursor: null,
+    isDone: true,
+  });
+  h.stop();
+  assert.ok(h.listeners.every((n) => !n.active));
+});
+
+test('only reports no matches after exhausting all sparse windows', async () => {
+  const h = harness({ maxPages: 2 });
+  await h.emit(undefined, [], 'two');
+  await h.emit('two', [], 'three');
+  assert.equal(h.results.length, 0);
+  await h.emit('three', [], null);
+  assert.deepEqual(h.results.at(-1), { items: [], nextCursor: null, isDone: true });
+  h.stop();
+});
+
+test('detects cycles back into a released empty window and cancels an ongoing scan', async () => {
+  const h = harness({ maxPages: 2 });
+  await h.emit(undefined, [], 'two');
+  await h.emit('two', [], 'three');
+  await h.emit('three', [], 'two');
+  assert.equal(h.errors.length, 1);
+  assert.equal(h.results.length, 0);
+  h.stop();
+  const cancelled = harness({ maxPages: 1 });
+  await cancelled.emit(undefined, [], 'two');
+  const pending = cancelled.node('two');
+  cancelled.stop();
+  pending.update({ items: [], nextCursor: 'three', isDone: false });
+  await flush();
+  assert.equal(cancelled.listeners.length, 2);
+  assert.ok(cancelled.listeners.every((n) => !n.active));
 });

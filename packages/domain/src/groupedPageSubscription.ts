@@ -1,7 +1,8 @@
 export type GroupedPage<T> = { items: T[]; nextCursor: string | null; isDone: boolean };
 /** Keep sparse raw pages live as one visible page. Never truncate a raw batch:
  * its continuation starts after the whole batch. A visible page can exceed target.
- * The scan is bounded; nextCursor always exposes any remaining data. */
+ * Live subscriptions are bounded. Empty windows are skipped automatically;
+ * once results exist, nextCursor exposes any remaining data. */
 export function subscribeGroupedPage<T>({
   subscribe,
   cursor,
@@ -25,6 +26,7 @@ export function subscribeGroupedPage<T>({
 }) {
   type Node = { cursor?: string; page?: GroupedPage<T>; stop?: () => void; active: boolean };
   const nodes: Node[] = [];
+  const skippedCursors = new Set<string | undefined>();
   let alive = true,
     queued = false;
   function prune(from: number) {
@@ -99,10 +101,21 @@ export function subscribeGroupedPage<T>({
       }
       if (
         !page.isDone &&
-        (!page.nextCursor || nodes.slice(0, index + 1).some((n) => n.cursor === page.nextCursor))
+        (!page.nextCursor ||
+          skippedCursors.has(page.nextCursor) ||
+          nodes.slice(0, index + 1).some((n) => n.cursor === page.nextCursor))
       ) {
         prune(index + 1);
         error(new Error('La recherche ne peut pas avancer. Actualisez pour réessayer.'));
+        return;
+      }
+      if (!page.isDone && !items.length && index + 1 >= maxPages) {
+        // A window of non-matches is not a search result. Release its listeners
+        // before continuing, so older stock stays searchable with bounded work
+        // per subscription and without accumulating thousands of live queries.
+        for (const previous of nodes.slice(0, index + 1)) skippedCursors.add(previous.cursor);
+        prune(0);
+        append(page.nextCursor!);
         return;
       }
       if (page.isDone || items.length >= target || index + 1 >= maxPages) {
