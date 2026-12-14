@@ -193,6 +193,9 @@ importers:
       '@tcg-marge/realtime':
         specifier: workspace:*
         version: link:../../packages/realtime
+      '@thermal-label/brother-ql-core':
+        specifier: 0.6.3
+        version: 0.6.3
       '@vitejs/plugin-react':
         specifier: ^4.3.4
         version: 4.7.0(vite@6.4.6(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1))
@@ -1728,6 +1731,10 @@ packages:
   '@jridgewell/trace-mapping@0.3.31':
     resolution: {integrity: sha512-zzNR+SdQSDJzc8joaeP8QQoCQr8NuYx2dIIytl1QeBEZHJ9uW6hebsrYgbz8hJwUQao3TWCMtmfV8Nu1twOLAw==}
 
+  '@mbtech-nl/bitmap@1.3.0':
+    resolution: {integrity: sha512-vkYfGg3oLsl5o7W2kTTlivfP4HJL7Q1C08TDpMBd4SykD0vOiA7Fzgim9ctMRH4bU09i204traTSAFyhJw1AnQ==}
+    engines: {node: '>=20.9.0', pnpm: '>=9.0.0'}
+
   '@modelcontextprotocol/core@2.5.0':
     resolution: {integrity: sha512-rnEcZtyZm/TLb0jmeeHpq4vRGFqUWjwx/6Jrlp3Bd41xAIDD6V27h8E+551bI6NjRIBybN74dUA5rWdKlKeD4A==}
     engines: {node: '>=20'}
@@ -2966,6 +2973,14 @@ packages:
     resolution: {integrity: sha512-BCNiY0a1ZjdOHVqw7kyb7U72BwfMF3dfUuN+tQsLWky/J5JOI/r7abibglXfygrZhVO/3u3V+E25kkKTeMkXaQ==}
     peerDependencies:
       vite: ^5.2.0 || ^6 || ^7 || ^8
+
+  '@thermal-label/brother-ql-core@0.6.3':
+    resolution: {integrity: sha512-DAqbMkNtigRRL+EX24LcPKpRxjowzZdw1lrr+2+OacfYAwkQLNiiXXXB1hygfF/ukLT+j261wUW/JdprGyAa/w==}
+    engines: {node: '>=20.9.0'}
+
+  '@thermal-label/contracts@0.6.3':
+    resolution: {integrity: sha512-vr4PocYMno8d8ZeJR7iTSvtbXgqMiGYKr60Eax0VNlEV3h0L+q3Us4KgTIJxBDSR8u2jZIUZgYP8XqekcN1YNQ==}
+    engines: {node: '>=20.9.0'}
 
   '@ts-morph/common@0.29.1':
     resolution: {integrity: sha512-P6hGYQ+taPsxmoY4svs0uFNiaLdOPDE+F5FqTBwoA76x8HmEggQXbEhSo78ZsyrGzUxbQfdr/5P7lHYUHF0r2Q==}
@@ -7793,6 +7808,8 @@ snapshots:
       '@jridgewell/resolve-uri': 3.1.3
       '@jridgewell/sourcemap-codec': 1.6.0
 
+  '@mbtech-nl/bitmap@1.3.0': {}
+
   '@modelcontextprotocol/core@2.5.0':
     dependencies:
       zod: 4.6.7
@@ -9060,6 +9077,15 @@ snapshots:
       '@tailwindcss/oxide': 4.3.5
       tailwindcss: 4.3.5
       vite: 6.4.6(@types/node@22.20.5)(jiti@2.7.0)(lightningcss@1.33.0)(terser@5.51.2)(tsx@4.23.15)(yaml@2.9.1)
+
+  '@thermal-label/brother-ql-core@0.6.3':
+    dependencies:
+      '@mbtech-nl/bitmap': 1.3.0
+      '@thermal-label/contracts': 0.6.3
+
+  '@thermal-label/contracts@0.6.3':
+    dependencies:
+      '@mbtech-nl/bitmap': 1.3.0
 
   '@ts-morph/common@0.29.1':
     dependencies:

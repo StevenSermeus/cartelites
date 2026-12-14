@@ -66,7 +66,7 @@ export function LabelPreview({
         Aperçu de l’étiquette
       </Text>
       <Text style={{ color: colors.secondary }}>
-        Bande {current + 1} sur {total} · 62 × 23 mm · aperçu agrandi
+        Bande {current + 1} sur {total} · 62 × 20 mm · aperçu agrandi
       </Text>
       {failed ? (
         <View style={{ gap: 8 }}>
@@ -118,7 +118,8 @@ export function LabelPreview({
       {job.entries.slice(current * 2, current * 2 + 2).map((entry, side) => (
         <Text key={entry.itemId} style={{ color: colors.secondary }}>
           {side ? 'Droite' : 'Gauche'} · {entry.name} · {formatLabelPrice(entry.priceCents)} ·{' '}
-          {entry.condition} · Réf. {entry.publicId}
+          {entry.condition}
+          {entry.identifier ? ` · N° ${entry.identifier}` : ''} · Réf. {entry.publicId}
         </Text>
       ))}
       {total > 1 && (

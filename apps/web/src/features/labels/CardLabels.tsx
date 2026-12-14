@@ -1,6 +1,3 @@
-import QRCode from 'qrcode';
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { createPortal } from 'react-dom';
 import {
   Check as FiCheck,
   Copy as FiCopy,
@@ -8,32 +5,42 @@ import {
   Printer as FiPrinter,
   Share2 as FiShare2,
 } from 'lucide-react';
-import { Button } from '../../components/ui/button';
-import { Input } from '../../components/ui/input';
-import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog';
-import type { Request } from '../settings/GradingCompanies';
-import { realtime } from '../../realtime';
+import QRCode from 'qrcode';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import {
   formatLabelPrice,
+  type LabelEntry,
+  type LabelSource,
   labelStatus,
   labelStatusText,
   publicCardUrl,
   tracksLabel,
-  type LabelEntry,
-  type LabelSource,
 } from '../../../../../packages/domain/src/cardLabels';
+import { Button } from '../../components/ui/button';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '../../components/ui/dialog';
+import { Input } from '../../components/ui/input';
 import {
+  encodeBrotherStrip,
+  rasterizeBrotherSvg,
+  selectBrother,
+  sendBrotherStrips,
+  supportsBrotherUsb,
+} from '../../lib/brotherPrint';
+import {
+  type LabelFormat,
+  type LabelLogo,
   labelFont,
   labelPaper,
   layoutStrips,
-  type LabelFormat,
-  type LabelLogo,
   type MeasureText,
   type StickerLayout,
   type StripLayout,
 } from '../../lib/labelLayout';
 import { monochromeLogo } from '../../lib/labelLogo';
 import { publicSiteUrl } from '../../lib/publicSite';
+import { realtime } from '../../realtime';
+import type { Request } from '../settings/GradingCompanies';
 import './card-labels.css';
 
 export type LabelledItem = LabelSource & { _id: string; name: string; publicId?: string };
@@ -263,20 +270,42 @@ export function LabelStrip({ strip, className }: { strip: StripLayout; className
       xmlns="http://www.w3.org/2000/svg"
       role="img"
       aria-label={strip.stickers
-        .map((sticker) => `${sticker.entry.name} ${sticker.price.text} ${sticker.condition.text}`)
+        .map(
+          (sticker) =>
+            `${sticker.entry.name} ${sticker.identifier?.text ?? ''} ${sticker.price.text} ${sticker.condition.text}`,
+        )
         .join(' · ')}
     >
       <rect width={width} height={height} fill="#fff" />
-      {/* Discreet hand-cut marks at 31 mm, outside both QR quiet zones. */}
       <path
-        d={`M${stickerWidth} 0.5V1.3M${stickerWidth} ${height - 1.3}V${height - 0.5}`}
+        d={`M${stickerWidth} ${height / 2 - 1}v2`}
         stroke="#000"
         strokeWidth={0.15}
       />
       {strip.stickers.map((sticker) => (
         <g key={sticker.entry.itemId}>
-          <text x={sticker.name.x} y={sticker.name.baseline} fontSize={sticker.name.size}
-            fontWeight={700} fontFamily={labelFont} fill="#000">{sticker.name.text}</text>
+          <text
+            x={sticker.name.x}
+            y={sticker.name.baseline}
+            fontSize={sticker.name.size}
+            fontWeight={700}
+            fontFamily={labelFont}
+            fill="#000"
+          >
+            {sticker.name.text}
+          </text>
+          {sticker.identifier && (
+            <text
+              x={sticker.identifier.x}
+              y={sticker.identifier.baseline}
+              fontSize={sticker.identifier.size}
+              fontWeight={700}
+              fontFamily={labelFont}
+              fill="#000"
+            >
+              {sticker.identifier.text}
+            </text>
+          )}
           {sticker.qr && <path d={qrPath(sticker.qr)} fill="#000" shapeRendering="crispEdges" />}
           <text
             x={sticker.price.x}
@@ -319,9 +348,9 @@ const printStyle = `@page{size:${labelPaper.stripWidth}mm ${labelPaper.stripHeig
 .label-print-root svg:last-child{break-after:auto;page-break-after:auto}}`;
 
 type Job = { jobId: string; entries: LabelEntry[]; remaining: number };
-type Phase = 'preparing' | 'ready' | 'confirm' | 'saving';
+type Phase = 'preparing' | 'ready' | 'printing' | 'confirm' | 'saving';
 
-/** Prepares a job, prints it at 100 % on 62 × 23 mm pages, then records only the labels confirmed as printed. */
+/** Prepares a job, prints it at 100 % on 62 × 20 mm pages, then records only the labels confirmed as printed. */
 export function LabelPrintDialog({
   print,
   request,
@@ -342,6 +371,9 @@ export function LabelPrintDialog({
   const [withLogo, setWithLogo] = useState(true);
   const [format, setFormat] = useState<LabelFormat>('full');
   const confirmId = useRef(crypto.randomUUID());
+  const printRoot = useRef<HTMLDivElement>(null);
+  const printing = useRef(false);
+  const [progress, setProgress] = useState('');
   // Preparing creates a print job: run it once per dialog, never on re-render.
   // biome-ignore lint/correctness/useExhaustiveDependencies: one job per opened dialog
   useEffect(() => {
@@ -387,6 +419,48 @@ export function LabelPrintDialog({
       setPhase('confirm');
     });
   }
+  async function printBrother() {
+    if (printing.current) return;
+    printing.current = true;
+    let sending = false;
+    let device: Awaited<ReturnType<typeof selectBrother>> | undefined;
+    setError('');
+    setPrinted(new Set());
+    setProgress('Sélectionnez la Brother QL-700 dans la fenêtre du navigateur…');
+    setPhase('printing');
+    try {
+      device = await selectBrother();
+      setProgress('Préparation et vérification de la Brother…');
+      const svgs = Array.from(printRoot.current?.querySelectorAll('svg') ?? []);
+      if (svgs.length !== strips.length || !svgs.length)
+        throw new Error('Aperçu indisponible. Fermez puis rouvrez l’impression.');
+      const pages = await Promise.all(
+        svgs.map(async (svg) => encodeBrotherStrip(await rasterizeBrotherSvg(svg.outerHTML))),
+      );
+      await sendBrotherStrips(
+        device,
+        pages,
+        (completed) =>
+          setProgress(
+            `${completed} bande${completed > 1 ? 's' : ''} imprimée${completed > 1 ? 's' : ''} sur ${pages.length}…`,
+          ),
+        () => {
+          sending = true;
+        },
+      );
+      setPhase('confirm');
+    } catch (e) {
+      setPhase(sending ? 'confirm' : 'ready');
+      if (!(e instanceof Error && e.name === 'NotFoundError')) {
+        setError(
+          `${e instanceof Error ? e.message : 'Connexion USB impossible.'}${sending ? ' Sélectionnez uniquement les étiquettes réellement sorties.' : ' Fermez P-touch Editor si l’imprimante est déjà utilisée.'}`,
+        );
+      }
+    } finally {
+      await device?.close().catch(() => {});
+      printing.current = false;
+    }
+  }
   async function confirm() {
     if (!job || !printed.size) return;
     setPhase('saving');
@@ -419,10 +493,13 @@ export function LabelPrintDialog({
     <Dialog
       open
       onOpenChange={(open) => {
-        if (!open && phase !== 'saving') onClose();
+        if (!open && phase !== 'saving' && phase !== 'printing') onClose();
       }}
     >
-      <DialogContent className="label-dialog label-print-dialog">
+      <DialogContent
+        className="label-dialog label-print-dialog"
+        showCloseButton={phase !== 'printing' && phase !== 'saving'}
+      >
         <DialogTitle>
           {phase === 'confirm' || phase === 'saving' ? 'Confirmer les étiquettes imprimées' : title}
         </DialogTitle>
@@ -436,10 +513,15 @@ export function LabelPrintDialog({
           <summary>Réglages de l’imprimante</summary>
           <p>
             Brother QL-700, QL-600B ou QL-800, rouleau continu blanc 62 mm (DK-22205). Format 62 ×
-            23 mm, échelle 100 %, marges nulles, coupe automatique à chaque étiquette.
+            20 mm, échelle 100 %, marges nulles, coupe automatique à chaque étiquette.
           </p>
         </details>
         {phase === 'preparing' && !error && <p role="status">Préparation des étiquettes…</p>}
+        {phase === 'printing' && (
+          <p role="status" aria-live="polite">
+            {progress} Gardez cette fenêtre ouverte.
+          </p>
+        )}
         {job &&
           phase === 'ready' &&
           (count ? (
@@ -492,10 +574,22 @@ export function LabelPrintDialog({
                 <Button type="button" variant="secondary" onClick={onClose}>
                   Annuler
                 </Button>
-                <Button type="button" onClick={startPrint}>
-                  <FiPrinter aria-hidden="true" /> Imprimer {count} étiquette{count > 1 ? 's' : ''}
+                <Button type="button" variant="secondary" onClick={startPrint}>
+                  Impression système…
+                </Button>
+                <Button
+                  type="button"
+                  disabled={!supportsBrotherUsb()}
+                  onClick={() => void printBrother()}
+                >
+                  <FiPrinter aria-hidden="true" /> Imprimer avec la Brother QL-700
                 </Button>
               </div>
+              <p className="label-printer-settings">
+                {supportsBrotherUsb()
+                  ? 'USB direct, sans pilote : allumez la QL-700, désactivez Editor Lite et chargez le rouleau continu blanc 62 mm (DK-22205).'
+                  : 'Pour la QL-700 sans pilote, ouvrez ce site en HTTPS dans Chrome ou Edge sur votre ordinateur. Safari et Firefox nécessitent l’impression système avec un pilote installé.'}
+              </p>
             </>
           ) : (
             <>
@@ -562,9 +656,12 @@ export function LabelPrintDialog({
                 type="button"
                 variant="secondary"
                 disabled={phase === 'saving'}
-                onClick={startPrint}
+                onClick={() => {
+                  setError('');
+                  setPhase('ready');
+                }}
               >
-                Relancer l’impression
+                Revenir à l’aperçu
               </Button>
               <Button
                 type="button"
@@ -580,7 +677,7 @@ export function LabelPrintDialog({
         )}
         {strips.length > 0 &&
           createPortal(
-            <div className="label-print-root" aria-hidden="true">
+            <div ref={printRoot} className="label-print-root" aria-hidden="true">
               <style>{printStyle}</style>
               {strips.map((strip) => (
                 <LabelStrip key={strip.index} strip={strip} />
