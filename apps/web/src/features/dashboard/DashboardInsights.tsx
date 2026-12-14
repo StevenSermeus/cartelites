@@ -26,11 +26,56 @@ type Summary = {
   saleCount: number;
   dueCents: number;
   regularizationCents: number;
+  stockValueCents?: number;
+  stockUnits?: number;
+  unknownStockCostCount?: number;
+  consignmentStockUnits?: number;
+  cashInCents?: number;
+  cashOutCents?: number;
+  cashFlowCents?: number;
+  depositorPayoutCents?: number;
+  vatCollectedCents?: number;
 };
-type Day = { key: string; purchases: number; sales: number; gains: number; losses: number };
+type Day = {
+  key: string;
+  purchases: number;
+  sales: number;
+  gains: number;
+  losses: number;
+  stockDelta?: number;
+  unitsDelta?: number;
+  cashIn?: number;
+  cashOut?: number;
+};
 type Breakdown = { key: string; label: string; stockCount: number; marginCents: number };
 type Data = { summary: Summary; days: Day[]; byTcg?: Breakdown[]; byOrigin?: Breakdown[] };
-type Row = Day & { label: string; margin: number };
+type Row = Omit<Day, 'stockDelta' | 'unitsDelta' | 'cashIn' | 'cashOut'> & {
+  label: string;
+  margin: number;
+  stockValue: number;
+  stockUnits: number;
+  cash: number;
+  worth: number;
+};
+type Field = 'sales' | 'purchases' | 'margin' | 'stockValue' | 'cash' | 'worth';
+type Tone = 'sales' | 'purchase' | 'margin';
+const toneClasses: Record<Tone, { dot: string; line: string; point: string }> = {
+  sales: {
+    dot: 'dashboard-dot-sales',
+    line: 'dashboard-line-sales',
+    point: 'dashboard-point-sales',
+  },
+  purchase: {
+    dot: 'dashboard-dot-purchase',
+    line: 'dashboard-line-purchases',
+    point: 'dashboard-point-purchase',
+  },
+  margin: {
+    dot: 'dashboard-dot-gain',
+    line: 'dashboard-line-margin',
+    point: 'dashboard-point-margin',
+  },
+};
 type Props = { request: <T = unknown>(path: string) => Promise<T>; onOpenConsignments: () => void };
 const euro = (cents: number) =>
   new Intl.NumberFormat('fr-BE', {
@@ -102,10 +147,15 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
         gains: 0,
         losses: 0,
         margin: 0,
+        stockValue: 0,
+        stockUnits: 0,
+        cash: 0,
+        worth: 0,
       };
     });
+    const days = data?.days ?? [];
     const map = new Map(buckets.map((row) => [row.key, row]));
-    for (const day of data?.days ?? []) {
+    for (const day of days) {
       const row = map.get(period === 'day' ? day.key : day.key.slice(0, 7));
       if (row) {
         row.purchases += day.purchases;
@@ -114,7 +164,21 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
         row.losses += day.losses;
       }
     }
-    for (const row of buckets) row.margin = row.gains - row.losses;
+    const summary = data?.summary;
+    for (const row of buckets) {
+      row.margin = row.gains - row.losses;
+      // Balances at the end of each period are rebuilt backwards from today's exact totals.
+      let stockValue = summary?.stockValueCents ?? 0;
+      let stockUnits = summary?.stockUnits ?? 0;
+      let cash = summary?.cashFlowCents ?? 0;
+      for (const day of days) {
+        if ((period === 'day' ? day.key : day.key.slice(0, 7)) <= row.key) continue;
+        stockValue -= day.stockDelta ?? 0;
+        stockUnits -= day.unitsDelta ?? 0;
+        cash -= (day.cashIn ?? 0) - (day.cashOut ?? 0);
+      }
+      Object.assign(row, { stockValue, stockUnits, cash, worth: cash + stockValue });
+    }
     return buckets;
   }, [data, period]);
   if (busy && !data)
@@ -151,6 +215,10 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
       </section>
     );
   const s = data!.summary;
+  const hasTreasury = s.stockValueCents !== undefined && s.cashFlowCents !== undefined;
+  const cashFlow = s.cashFlowCents ?? 0;
+  const position =
+    cashFlow + (s.stockValueCents ?? 0) + s.pendingCents - s.dueCents - (s.vatCollectedCents ?? 0);
   return (
     <div className="dashboard-page dashboard-workspace">
       {error && (
@@ -195,6 +263,60 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
           </div>
         </dl>
       </section>
+      {hasTreasury && (
+        <section aria-label="Stock et trésorerie, tout l’historique">
+          <div className="dashboard-section-label">
+            <span>Stock et trésorerie</span>
+            <span>Aujourd’hui</span>
+          </div>
+          <dl className="dashboard-stat-strip">
+            <div>
+              <dt>Stock au coût</dt>
+              <dd>{euro(s.stockValueCents ?? 0)}</dd>
+              <p>
+                {s.stockUnits ?? 0} article(s) en propre
+                {s.consignmentStockUnits
+                  ? ` · ${s.consignmentStockUnits} en dépôt, hors valeur`
+                  : ''}
+              </p>
+            </div>
+            <div>
+              <dt>Trésorerie nette</dt>
+              <dd className={cashFlow < 0 ? 'dashboard-value-negative' : ''}>{euro(cashFlow)}</dd>
+              <p>
+                {euro(s.cashInCents ?? 0)} encaissés − {euro(s.cashOutCents ?? 0)} décaissés
+              </p>
+            </div>
+            <div>
+              <dt>Trésorerie + stock</dt>
+              <dd
+                className={
+                  cashFlow + (s.stockValueCents ?? 0) < 0 ? 'dashboard-value-negative' : ''
+                }
+              >
+                {euro(cashFlow + (s.stockValueCents ?? 0))}
+              </dd>
+              <p>Argent généré et investissement encore en stock</p>
+            </div>
+            <div>
+              <dt>Position globale</dt>
+              <dd className={position < 0 ? 'dashboard-value-negative' : ''}>{euro(position)}</dd>
+              <p>
+                Trésorerie + stock + à encaisser − à reverser
+                {s.vatCollectedCents !== undefined ? ' − TVA collectée' : ''}, avant frais
+              </p>
+            </div>
+          </dl>
+        </section>
+      )}
+      {!!s.unknownStockCostCount && (
+        <div className="dashboard-notice" role="status">
+          <p>
+            {s.unknownStockCostCount} article(s) en stock sans coût d’achat : ils ne sont pas inclus
+            dans la valeur du stock.
+          </p>
+        </div>
+      )}
       {!!s.unknownCostCount && (
         <div className="dashboard-notice" role="status">
           <p>
@@ -251,6 +373,28 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
             first="margin"
             labels={['Résultat après pertes et dons, avant frais']}
           />
+          {hasTreasury && (
+            <>
+              <ActivityChart
+                rows={rows}
+                title="Évolution du stock"
+                first="stockValue"
+                tones={['sales']}
+                labels={['Valeur du stock au coût']}
+                note="Stock en fin de période, au coût d’achat · hors dépôt-vente"
+                extra={{ label: 'Articles', value: (row) => String(row.stockUnits) }}
+              />
+              <ActivityChart
+                rows={rows}
+                title="Trésorerie cumulée"
+                first="cash"
+                second="worth"
+                tones={['margin', 'sales']}
+                labels={['Trésorerie nette', 'Trésorerie + stock']}
+                note="Cumul en fin de période des encaissements moins les décaissements"
+              />
+            </>
+          )}
         </section>
         <aside className="dashboard-insights" aria-label="Répartition et détail financier">
           <section className="dashboard-section" aria-labelledby="dashboard-distribution-title">
@@ -332,6 +476,24 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
                 </dt>
                 <dd>{euro(s.giftLossCents ?? 0)}</dd>
               </div>
+              {s.depositorPayoutCents !== undefined && (
+                <div>
+                  <dt>
+                    Reversements aux déposants
+                    <small>Paiements versés pour le dépôt-vente</small>
+                  </dt>
+                  <dd>{euro(s.depositorPayoutCents)}</dd>
+                </div>
+              )}
+              {s.vatCollectedCents !== undefined && (
+                <div>
+                  <dt>
+                    TVA collectée sur ventes
+                    <small>Ventes au régime normal · déduite de la position globale</small>
+                  </dt>
+                  <dd>{euro(s.vatCollectedCents)}</dd>
+                </div>
+              )}
               <div className="dashboard-financial-total">
                 <dt>
                   Encaissements − achats
@@ -350,6 +512,13 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
           en stock restent un investissement. Les dons ne sont pas déduits à nouveau des
           encaissements : leur achat est déjà compté.
         </p>
+        <p>
+          La trésorerie nette additionne les ventes encaissées et les soultes reçues, puis retire
+          les rachats (à la date de règlement saisie en caisse), les réceptions fournisseurs HT, les
+          soultes payées et les reversements aux déposants. Le stock est valorisé au coût d’achat ;
+          le dépôt-vente n’en fait pas partie. La position globale déduit la TVA collectée au régime
+          normal ; la TVA sur la marge n’est pas estimée.
+        </p>
       </footer>
     </div>
   );
@@ -361,13 +530,22 @@ function ActivityChart({
   first,
   second,
   labels,
+  tones = [first === 'margin' ? 'margin' : 'sales', 'purchase'],
+  note = 'Par date d’opération',
+  extra,
 }: {
   rows: Row[];
   title: string;
-  first: 'sales' | 'margin';
-  second?: 'purchases';
+  first: Field;
+  second?: Field;
   labels: string[];
+  tones?: [Tone, Tone?];
+  note?: string;
+  extra?: { label: string; value: (row: Row) => string };
 }) {
+  const firstTone = toneClasses[tones[0]];
+  const secondTone = toneClasses[tones[1] ?? 'purchase'];
+  const hasValues = rows.some((row) => row[first] || (second && row[second]));
   const chartRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(900);
   useEffect(() => {
@@ -377,7 +555,7 @@ function ActivityChart({
     );
     observer.observe(chartRef.current);
     return () => observer.disconnect();
-  }, [rows.some((row) => row.sales || row.purchases || row.margin)]);
+  }, [hasValues]);
   const values = rows.flatMap((row) => (second ? [row[first], row[second]] : [row[first]]));
   const low = Math.min(0, ...values);
   const high = values.some((value) => value !== 0) ? Math.max(0, ...values) : 100;
@@ -392,7 +570,7 @@ function ActivityChart({
     left + (rows.length <= 1 ? 0 : (i * (width - left - right)) / (rows.length - 1));
   const y = (v: number) => top + ((high - v) / span) * (height - top - bottom);
   const ticks = Array.from({ length: 5 }, (_, i) => low + (span * i) / 4);
-  const line = (field: 'sales' | 'purchases' | 'margin') =>
+  const line = (field: Field) =>
     rows.map((row, i) => `${i ? 'L' : 'M'}${x(i)},${y(row[field])}`).join(' ');
   const labelStep = Math.ceil((rows.length - 1) / (width < 500 ? 3 : 6));
   return (
@@ -402,22 +580,22 @@ function ActivityChart({
         <div className="dashboard-legend">
           {labels.map((label, i) => (
             <span key={label}>
-              <i
-                className={`dashboard-dot dashboard-dot-${i ? 'purchase' : first === 'margin' ? 'gain' : 'sales'}`}
-              />
+              <i className={`dashboard-dot ${i ? secondTone.dot : firstTone.dot}`} />
               {label}
             </span>
           ))}
         </div>
       </div>
-      {!rows.some((row) => row.sales || row.purchases || row.margin) ? (
+      {!hasValues ? (
         <div className="dashboard-empty">
           <strong>Aucune activité sur cette période</strong>
           <p>Les opérations enregistrées apparaîtront ici.</p>
         </div>
       ) : (
         <>
-          <p className="dashboard-chart-note">Par date d’opération · montants en {shopCurrency}</p>
+          <p className="dashboard-chart-note">
+            {note} · montants en {shopCurrency}
+          </p>
           <div className="dashboard-svg-wrap" ref={chartRef}>
             <svg
               className="dashboard-chart"
@@ -455,21 +633,9 @@ function ActivityChart({
                     {row.label}: {labels[0]} {euro(row[first])}
                     {second ? `, ${labels[1]} ${euro(row[second])}` : ''}
                   </title>
-                  <circle
-                    className={
-                      first === 'margin' ? 'dashboard-point-margin' : 'dashboard-point-sales'
-                    }
-                    cx={x(i)}
-                    cy={y(row[first])}
-                    r="3.5"
-                  />
+                  <circle className={firstTone.point} cx={x(i)} cy={y(row[first])} r="3.5" />
                   {second && (
-                    <circle
-                      className="dashboard-point-purchase"
-                      cx={x(i)}
-                      cy={y(row[second])}
-                      r="3.5"
-                    />
+                    <circle className={secondTone.point} cx={x(i)} cy={y(row[second])} r="3.5" />
                   )}
                   {((i % labelStep === 0 && i < rows.length - labelStep / 2) ||
                     i === rows.length - 1) && (
@@ -484,17 +650,8 @@ function ActivityChart({
                   )}
                 </g>
               ))}
-              <path
-                className={
-                  first === 'margin'
-                    ? 'dashboard-line dashboard-line-margin'
-                    : 'dashboard-line dashboard-line-sales'
-                }
-                d={line(first)}
-              />
-              {second && (
-                <path className="dashboard-line dashboard-line-purchases" d={line(second)} />
-              )}
+              <path className={`dashboard-line ${firstTone.line}`} d={line(first)} />
+              {second && <path className={`dashboard-line ${secondTone.line}`} d={line(second)} />}
             </svg>
           </div>
           <details>
@@ -507,6 +664,7 @@ function ActivityChart({
                     {labels.map((label) => (
                       <th key={label}>{label}</th>
                     ))}
+                    {extra && <th>{extra.label}</th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -515,6 +673,7 @@ function ActivityChart({
                       <td>{row.label}</td>
                       <td>{euro(row[first])}</td>
                       {second && <td>{euro(row[second])}</td>}
+                      {extra && <td>{extra.value(row)}</td>}
                     </tr>
                   ))}
                 </tbody>

@@ -81,12 +81,15 @@ export const record=query({args:{resource:v.string(),id:v.string()},handler:asyn
  * full-ledger row/byte limits still apply, so this must never be silently capped. */
 export const dashboardSummary=query({args:{},handler:async ctx=>{
  await actor(ctx);
- const summary={purchaseCents:0,salesCents:0,pendingCents:0,unknownCents:0,cashCents:0,transferCents:0,giftLossCents:0,giftCount:0,unknownGiftCostCount:0,unknownCostCount:0,cashAfterPurchasesCents:0,gains:0,losses:0,commissions:0,consignmentSales:0,net:0,purchaseCount:0,saleCount:0,dueCents:0,regularizationCents:0};
+ const summary={purchaseCents:0,salesCents:0,pendingCents:0,unknownCents:0,cashCents:0,transferCents:0,giftLossCents:0,giftCount:0,unknownGiftCostCount:0,unknownCostCount:0,cashAfterPurchasesCents:0,gains:0,losses:0,commissions:0,consignmentSales:0,net:0,purchaseCount:0,saleCount:0,dueCents:0,regularizationCents:0,
+  stockValueCents:0,stockUnits:0,unknownStockCostCount:0,consignmentStockUnits:0,cashInCents:0,cashOutCents:0,cashFlowCents:0,depositorPayoutCents:0,vatCollectedCents:0};
  const byTcg=[{key:'pokemon',label:'Pokémon',stockCount:0,marginCents:0},{key:'riftbound',label:'Riftbound',stockCount:0,marginCents:0},{key:'other',label:'Autres / non renseignés',stockCount:0,marginCents:0}],byOrigin=[{key:'purchase',label:'Achat-revente',stockCount:0,marginCents:0},{key:'consignment',label:'Dépôt-vente',stockCount:0,marginCents:0}];
  const add=(a:number,b:number)=>{const value=a+b;if(!Number.isSafeInteger(value))throw new Error('AMOUNT_OVERFLOW');return value;};
- const days=new Map<string,{key:string;purchases:number;sales:number;gains:number;losses:number}>();
+ const days=new Map<string,{key:string;purchases:number;sales:number;gains:number;losses:number;stockDelta:number;unitsDelta:number;cashIn:number;cashOut:number}>();
  const formatter=new Intl.DateTimeFormat('en-CA',{timeZone:publicShopConfig.timezone,year:'numeric',month:'2-digit',day:'2-digit'});
- const bucket=(date:number)=>{const key=formatter.format(date);if(!days.has(key))days.set(key,{key,purchases:0,sales:0,gains:0,losses:0});return days.get(key)!;};
+ const bucket=(date:number|string)=>{const key=typeof date==='string'?date:formatter.format(date);if(!days.has(key))days.set(key,{key,purchases:0,sales:0,gains:0,losses:0,stockDelta:0,unitsDelta:0,cashIn:0,cashOut:0});return days.get(key)!;};
+ const cashIn=(date:number|string,cents:number)=>{summary.cashInCents=add(summary.cashInCents,cents);const day=bucket(date);day.cashIn=add(day.cashIn,cents);};
+ const cashOut=(date:number|string,cents:number)=>{summary.cashOutCents=add(summary.cashOutCents,cents);const day=bucket(date);day.cashOut=add(day.cashOut,cents);};
  const [items,products,purchases,purchaseLines,sales,saleLines,payments,stockOperations,contacts,consignments,payouts]=await Promise.all([
   ctx.db.query('stockItems').collect(),ctx.db.query('products').collect(),ctx.db.query('purchases').collect(),ctx.db.query('purchaseLines').collect(),
   ctx.db.query('sales').collect(),ctx.db.query('saleLines').collect(),ctx.db.query('salePayments').collect(),ctx.db.query('stockOperations').collect(),
@@ -112,6 +115,7 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
   const item=itemMap.get(line.stockItemId);if(!item)continue;
   const deposit=!!line.depositorId;if(!deposit&&line.costCents===null){summary.unknownCostCount++;continue;}
   const tax=line.taxRegime==='other'&&line.taxRateBps!==null?Number((BigInt(line.lineTotalCents)*BigInt(line.taxRateBps)+BigInt(10000+line.taxRateBps)/2n)/BigInt(10000+line.taxRateBps)):0;
+  if(!deposit)summary.vatCollectedCents=add(summary.vatCollectedCents,tax);
   const margin=deposit?line.commissionCents??0:add(add(line.lineTotalCents,-tax),-line.costCents!);
   if(deposit){summary.commissions=add(summary.commissions,margin);summary.consignmentSales=add(summary.consignmentSales,line.lineTotalCents);}else{summary.gains=add(summary.gains,Math.max(0,margin));summary.losses=add(summary.losses,Math.max(0,-margin));}
   const tcg=group(item),origin=byOrigin[deposit?1:0],day=bucket(sale.occurredAt);tcg.marginCents=add(tcg.marginCents,margin);origin.marginCents=add(origin.marginCents,margin);day.gains=add(day.gains,Math.max(0,margin));day.losses=add(day.losses,Math.max(0,-margin));
@@ -126,6 +130,28 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
   if(cost===null){summary.unknownGiftCostCount++;continue;}
   summary.giftLossCents=add(summary.giftLossCents,cost);summary.losses=add(summary.losses,cost);const day=bucket(gift.occurredAt);day.losses=add(day.losses,cost);
  }
+ // Owned stock only, valued at cost: deposit lots stay the depositor's property. Movement deltas are dated by
+ // their operation so the client can rebuild past balances backwards from today's exact lot values.
+ const [lots,movements,settlements]=await Promise.all([ctx.db.query('stockLots').collect(),ctx.db.query('stockMovements').collect(),ctx.db.query('purchaseSettlements').collect()]);
+ const ownedLot=(lot:Doc<'stockLots'>)=>lot.source.kind!=='consignment'&&(lot.source.kind!=='purchase'||activePurchases.has(lot.source.purchaseId));
+ const lotMap=new Map(lots.map(lot=>[lot._id,lot])),operationMap=new Map(stockOperations.map(op=>[op._id,op])),itemLots=new Map<string,Doc<'stockLots'>[]>();
+ for(const lot of lots)if(ownedLot(lot)&&lot.remainingQuantity>0)itemLots.set(lot.stockItemId,[...(itemLots.get(lot.stockItemId)??[]),lot]);
+ for(const item of items)if(item.status==='available'&&item.quantity>0){
+  if(item.origin==='consignment'){summary.consignmentStockUnits=add(summary.consignmentStockUnits,item.quantity);continue;}
+  const owned=itemLots.get(item._id);
+  if(!owned)continue;
+  summary.stockUnits=add(summary.stockUnits,owned.reduce((n,lot)=>add(n,lot.remainingQuantity),0));
+  for(const lot of owned)if(lot.remainingCostCents===null)summary.unknownStockCostCount++;else summary.stockValueCents=add(summary.stockValueCents,lot.remainingCostCents);
+ }
+ for(const movement of movements){const lot=lotMap.get(movement.lotId),operation=operationMap.get(movement.operationId);if(!lot||!operation||!ownedLot(lot))continue;
+  const day=bucket(operation.occurredAt);day.unitsDelta=add(day.unitsDelta,movement.quantityDelta);day.stockDelta=add(day.stockDelta,movement.costDeltaCents??0);}
+ for(const payment of payments)if(payment.status==='active'&&confirmedSales.has(payment.saleId))cashIn(payment.occurredAt,add(payment.cashCents,payment.transferCents));
+ const settlementMap=new Map(settlements.map(settlement=>[settlement.purchaseId,settlement])),purchaseTotals=new Map<string,number>();
+ for(const line of purchaseLines)if(activePurchases.has(line.purchaseId)&&line.removedAt===undefined&&line.costCents!==null)purchaseTotals.set(line.purchaseId,add(purchaseTotals.get(line.purchaseId)??0,line.costCents));
+ for(const purchase of activePurchases.values()){const settlement=settlementMap.get(purchase._id);
+  if(settlement)cashOut(settlement.day,add(settlement.cashCents,settlement.bankCents));else cashOut(purchase.occurredAt,purchaseTotals.get(purchase._id)??0);}
+ for(const payout of payouts){summary.depositorPayoutCents=add(summary.depositorPayoutCents,payout.amountCents);cashOut(payout.occurredAt,payout.amountCents);}
+ summary.cashFlowCents=add(summary.cashInCents,-summary.cashOutCents);
  for(const payout of payouts)balances.set(payout.depositorId,add(balances.get(payout.depositorId)??0,-payout.amountCents));
  const depositors=new Set(consignments.map(dossier=>dossier.depositorId));
  for(const contact of contacts)if(depositors.has(contact._id)){const balance=balances.get(contact._id)??0;summary.dueCents=add(summary.dueCents,Math.max(0,balance));summary.regularizationCents=add(summary.regularizationCents,Math.max(0,-balance));}

@@ -82,6 +82,39 @@ test('dashboard distributions reconcile games, origins and received sales', asyn
   assert.equal(result.summary.salesCents, 1000);
 });
 
+test('dashboard values owned stock at cost and reconciles daily stock and cash movements', async () => {
+  const t = convexTest(schema, modules), user = (await authenticated(t, 'staff'));
+  const day = 86400000, now = Date.now();
+  const settlementDay = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' }).format(now - 8 * day);
+  await t.run(async ctx => {
+    const sellerId = await ctx.db.insert('sellers', { name: 'Source', ownerId: 'staff', operationId: 's', operationDigest: '', createdAt: 1 });
+    const purchaseId = await ctx.db.insert('purchases', { sellerId, reference: 'P1', ownerId: 'staff', operationId: 'p', operationDigest: '', occurredAt: now - 10 * day, createdAt: 1, status: 'active' });
+    const consignmentId = await ctx.db.insert('consignments', { sellerId, reference: 'D1', ownerId: 'staff', operationId: 'd', operationDigest: '', occurredAt: now - 10 * day, createdAt: 1 });
+    const base = { ownerId: 'staff', purchaseOccurredAt: now - 10 * day, name: 'Article', vatRegime: 'margin' as const, createdAt: 1 };
+    await ctx.db.insert('items', { ...base, purchaseId, purchasePriceCents: 500, operationId: 'kept', status: 'available' });
+    const sold = await ctx.db.insert('items', { ...base, purchaseId, purchasePriceCents: 300, operationId: 'sold', status: 'sold' });
+    await ctx.db.insert('items', { ...base, consignmentId, origin: 'consignment', operationId: 'deposit', status: 'available' });
+    const boosters = await ctx.db.insert('items', { ...base, origin: 'supplier', productType: 'sealed', quantity: 2, operationId: 'boosters', status: 'available' });
+    const receiptId = await ctx.db.insert('supplierReceipts', { ownerId: 'staff', operationId: 'r', operationDigest: '', supplier: 'Grossiste', reference: 'F1', occurredAt: now - 5 * day, createdAt: 1, itemIds: [boosters], totalCostCents: 400 });
+    await ctx.db.insert('stockLots', { itemId: boosters, receiptId, received: 4, remaining: 2, totalCostCents: 400, remainingCostCents: 200, occurredAt: now - 5 * day, taxRateBps: 0, createdAt: 1 });
+    await ctx.db.insert('stockGifts', { ownerId: 'staff', operationId: 'g', operationDigest: '', itemId: boosters, itemName: 'Booster', quantity: 1, occurredAt: now - 3 * day, reason: 'Concours', costCents: 100, allocations: [] });
+    await ctx.db.insert('sales', { ownerId: 'staff', operationDigest: '', occurredAt: now, createdAt: 1, status: 'active', itemId: sold, operationId: 'sale', salePriceCents: 1000, paymentStatus: 'received', payment: { cashCents: 1000, transferCents: 0, receivedAt: now } });
+    await ctx.db.insert('sales', { ownerId: 'staff', operationDigest: '', occurredAt: now - day, createdAt: 1, status: 'active', itemId: boosters, origin: 'supplier', quantity: 1, costCents: 100, taxRateBps: 2100, operationId: 'vat-sale', salePriceCents: 1210, paymentStatus: 'received', payment: { cashCents: 0, transferCents: 1210, receivedAt: now - day } });
+    await ctx.db.insert('purchaseSettlements', { purchaseId, day: settlementDay, cashCents: 500, bankCents: 300, revision: 1, updatedBy: 'staff', updatedAt: 1 });
+    await ctx.db.insert('consignmentPayments', { sellerId, ownerId: 'staff', operationId: 'payout', operationDigest: '', amountCents: 200, occurredAt: now, method: 'cash', createdAt: 1 });
+  });
+  const { summary, days } = await user.query(dashboard, {});
+  assert.equal(summary.stockValueCents, 700); assert.equal(summary.stockUnits, 3); assert.equal(summary.consignmentStockUnits, 1);
+  assert.equal(summary.cashInCents, 2210); assert.equal(summary.cashOutCents, 1400); assert.equal(summary.cashFlowCents, 810);
+  assert.equal(summary.depositorPayoutCents, 200); assert.equal(summary.vatCollectedCents, 210);
+  const settled = days.find((row: { key: string }) => row.key === settlementDay);
+  assert.equal(settled.cashOut, 800); assert.equal(settled.stockDelta, 0);
+  const total = (field: string) => days.reduce((sum: number, row: Record<string, number>) => sum + row[field], 0);
+  assert.equal(total('stockDelta'), summary.stockValueCents);
+  assert.equal(total('unitsDelta'), summary.stockUnits);
+  assert.equal(total('cashIn') - total('cashOut'), summary.cashFlowCents);
+});
+
 test('stock product filters include legacy cards, exclude other types and bind pagination cursors', async () => {
   const t = convexTest(schema, modules), user = (await authenticated(t, 'staff'));
   await t.run(async ctx => {

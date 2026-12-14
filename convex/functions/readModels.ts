@@ -148,7 +148,8 @@ export const record = query({ args: { resource: v.string(), id: v.string() }, ha
 export const dashboardSummary = query({ args: {}, handler: async ctx => {
   await authenticate(ctx);
   const summary = { purchaseCents: 0, salesCents: 0, pendingCents: 0, unknownCents: 0, cashCents: 0, transferCents: 0,
-    giftLossCents: 0, giftCount: 0, unknownGiftCostCount: 0, cashAfterPurchasesCents: 0, gains: 0, losses: 0, commissions: 0, consignmentSales: 0, net: 0, purchaseCount: 0, saleCount: 0, dueCents: 0, regularizationCents: 0 };
+    giftLossCents: 0, giftCount: 0, unknownGiftCostCount: 0, cashAfterPurchasesCents: 0, gains: 0, losses: 0, commissions: 0, consignmentSales: 0, net: 0, purchaseCount: 0, saleCount: 0, dueCents: 0, regularizationCents: 0,
+    stockValueCents: 0, stockUnits: 0, unknownStockCostCount: 0, consignmentStockUnits: 0, cashInCents: 0, cashOutCents: 0, cashFlowCents: 0, depositorPayoutCents: 0, vatCollectedCents: 0 };
   const byTcg = [
     { key: 'pokemon', label: 'Pokémon', stockCount: 0, marginCents: 0 },
     { key: 'riftbound', label: 'Riftbound', stockCount: 0, marginCents: 0 },
@@ -159,48 +160,91 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     { key: 'consignment', label: 'Dépôt-vente', stockCount: 0, marginCents: 0 },
   ];
   const tcgGroup = (item: Doc<'items'> | null) => byTcg.find(group => group.key === (item?.tcg ?? (item && (item.productType ?? 'card') === 'card' ? 'pokemon' : 'other')))!;
+  const lotsOf = (itemId: Id<'items'>) => ctx.db.query('stockLots').withIndex('by_item', q => q.eq('itemId', itemId)).collect();
   for await (const item of ctx.db.query('items').withIndex('by_status', q => q.eq('status', 'available'))) {
     const deposit = (item.origin ?? (item.consignmentId ? 'consignment' : 'purchase')) === 'consignment';
     if (!deposit && item.origin !== 'supplier' && (!item.purchaseId || (await ctx.db.get(item.purchaseId))?.status !== 'active')) continue;
     tcgGroup(item).stockCount += item.quantity ?? 1;
     byOrigin[deposit ? 1 : 0].stockCount += item.quantity ?? 1;
+    if (deposit) { summary.consignmentStockUnits += item.quantity ?? 1; continue; }
+    summary.stockUnits += item.quantity ?? 1;
+    if (item.origin === 'supplier') summary.stockValueCents += (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0);
+    else if (item.purchasePriceCents == null) summary.unknownStockCostCount++;
+    else summary.stockValueCents += item.purchasePriceCents;
   }
-  const days = new Map<string, { key: string; purchases: number; sales: number; gains: number; losses: number }>();
-  const bucket = (date: number) => { const key = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' }).format(date); if (!days.has(key)) days.set(key, { key, purchases: 0, sales: 0, gains: 0, losses: 0 }); return days.get(key)!; };
+  // Stock deltas cover owned stock only (deposits stay the depositor's property) and are valued at cost.
+  type DayRow = { key: string; purchases: number; sales: number; gains: number; losses: number; stockDelta: number; unitsDelta: number; cashIn: number; cashOut: number };
+  const days = new Map<string, DayRow>();
+  const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' });
+  const bucket = (date: number | string) => { const key = typeof date === 'string' ? date : formatter.format(date); if (!days.has(key)) days.set(key, { key, purchases: 0, sales: 0, gains: 0, losses: 0, stockDelta: 0, unitsDelta: 0, cashIn: 0, cashOut: 0 }); return days.get(key)!; };
+  const cashIn = (date: number | string, cents: number) => { summary.cashInCents += cents; bucket(date).cashIn += cents; };
+  const cashOut = (date: number | string, cents: number) => { summary.cashOutCents += cents; bucket(date).cashOut += cents; };
   for await (const purchase of ctx.db.query('purchases')) {
     if (purchase.status !== 'active') continue;
     summary.purchaseCount++;
-    for await (const item of ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id))) { summary.purchaseCents += item.purchasePriceCents ?? 0; bucket(purchase.occurredAt).purchases += item.purchasePriceCents ?? 0; }
+    const day = bucket(purchase.occurredAt);
+    let totalCents = 0;
+    for await (const item of ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id))) {
+      summary.purchaseCents += item.purchasePriceCents ?? 0; day.purchases += item.purchasePriceCents ?? 0;
+      day.stockDelta += item.purchasePriceCents ?? 0; day.unitsDelta += item.quantity ?? 1;
+      totalCents += item.purchasePriceCents ?? 0;
+    }
+    // A cashbook settlement records the real payment day and amount; otherwise the buyback is paid on its date.
+    const settlement = await ctx.db.query('purchaseSettlements').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id)).unique();
+    if (settlement) cashOut(settlement.day, settlement.cashCents + settlement.bankCents);
+    else cashOut(purchase.occurredAt, totalCents);
   }
-  for await (const receipt of ctx.db.query('supplierReceipts')) { summary.purchaseCents += receipt.totalCostCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += receipt.totalCostCents; }
+  for await (const receipt of ctx.db.query('supplierReceipts')) {
+    summary.purchaseCents += receipt.totalCostCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += receipt.totalCostCents;
+    cashOut(receipt.occurredAt, receipt.totalCostCents);
+    for await (const lot of ctx.db.query('stockLots').withIndex('by_receipt', q => q.eq('receiptId', receipt._id))) { const day = bucket(lot.occurredAt); day.stockDelta += lot.totalCostCents; day.unitsDelta += lot.received; }
+  }
+  for await (const opening of ctx.db.query('stockOpenings')) {
+    if (opening.cancelledAt !== undefined) continue;
+    bucket(opening.occurredAt).unitsDelta += opening.quantity * opening.packSize - opening.quantity;
+  }
+  for await (const exchange of ctx.db.query('exchanges')) {
+    const day = bucket(exchange.occurredAt);
+    day.stockDelta += exchange.incoming.reduce((total, line) => total + line.costCents, 0) - exchange.outgoingCostCents;
+    day.unitsDelta += exchange.incoming.reduce((total, line) => total + line.quantity, 0) - exchange.outgoing.reduce((total, line) => total + line.quantity, 0);
+    if (exchange.direction === 'received') cashIn(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
+    else if (exchange.direction === 'paid') cashOut(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
+  }
   for await (const sale of ctx.db.query('sales')) {
     if (sale.status !== 'active') continue;
     summary.saleCount++;
-    if (sale.paymentStatus === 'received') { summary.salesCents += sale.salePriceCents; summary.cashCents += sale.payment?.cashCents ?? 0; summary.transferCents += sale.payment?.transferCents ?? 0; }
+    if (sale.paymentStatus === 'received') { summary.salesCents += sale.salePriceCents; summary.cashCents += sale.payment?.cashCents ?? 0; summary.transferCents += sale.payment?.transferCents ?? 0; cashIn(sale.payment?.receivedAt ?? sale.occurredAt, sale.salePriceCents); }
     else if (sale.paymentStatus === 'pending') summary.pendingCents += sale.salePriceCents;
     else summary.unknownCents += sale.salePriceCents;
     const item = await ctx.db.get(sale.itemId);
     const deposit = (sale.origin ?? item?.origin ?? (sale.consignmentId || item?.consignmentId ? 'consignment' : 'purchase')) === 'consignment';
     const netSales = sale.origin === 'supplier' && sale.taxRateBps !== undefined ? sale.salePriceCents - Math.round(sale.salePriceCents * sale.taxRateBps / (10000 + sale.taxRateBps)) : sale.salePriceCents;
-    const margin = deposit ? sale.commissionCents ?? 0 : netSales - (sale.costCents ?? item?.purchasePriceCents ?? 0);
+    summary.vatCollectedCents += sale.salePriceCents - netSales;
+    const cost = sale.costCents ?? item?.purchasePriceCents ?? 0;
+    const margin = deposit ? sale.commissionCents ?? 0 : netSales - cost;
     if (deposit) { summary.commissions += margin; summary.consignmentSales += sale.salePriceCents; }
     else { summary.gains += Math.max(0, margin); summary.losses += Math.max(0, -margin); }
     tcgGroup(item).marginCents += margin;
     byOrigin[deposit ? 1 : 0].marginCents += margin;
     const day = bucket(sale.occurredAt); if (sale.paymentStatus === 'received') day.sales += sale.salePriceCents; day.gains += Math.max(0, margin); day.losses += Math.max(0, -margin);
+    if (!deposit) { day.stockDelta -= cost; day.unitsDelta -= sale.quantity ?? 1; }
   }
   for await (const gift of ctx.db.query('stockGifts')) {
     if (gift.cancelledAt !== undefined) continue;
     summary.giftCount++;
+    bucket(gift.occurredAt).unitsDelta -= gift.quantity;
     if (gift.costCents === undefined) { summary.unknownGiftCostCount++; continue; }
     summary.giftLossCents += gift.costCents;
     summary.losses += gift.costCents;
     bucket(gift.occurredAt).losses += gift.costCents;
+    bucket(gift.occurredAt).stockDelta -= gift.costCents;
     const item = await ctx.db.get(gift.itemId);
     tcgGroup(item).marginCents -= gift.costCents;
     byOrigin[0].marginCents -= gift.costCents;
   }
+  for await (const payout of ctx.db.query('consignmentPayments')) { summary.depositorPayoutCents += payout.amountCents; cashOut(payout.occurredAt, payout.amountCents); }
   summary.cashAfterPurchasesCents = summary.salesCents - summary.purchaseCents;
+  summary.cashFlowCents = summary.cashInCents - summary.cashOutCents;
   for await (const seller of ctx.db.query('sellers')) { const balance = await balanceRecord(ctx, seller); if (balance.hasDeposits) { summary.dueCents += Math.max(0, balance.balanceCents); summary.regularizationCents += Math.max(0, -balance.balanceCents); } }
   summary.net = summary.gains - summary.losses + summary.commissions;
   // Charts only need the latest year; totals above are all-time.

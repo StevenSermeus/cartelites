@@ -39,7 +39,7 @@ test('dashboard large-history query stays within a fixed number of index ranges 
  assert.equal(result.value.summary.salesCents,400000);assert.equal(result.value.summary.purchaseCents,500000);assert.equal(result.value.summary.cashCents,240000);assert.equal(result.value.summary.transferCents,160000);assert.equal(result.value.summary.commissions,30000);assert.equal(result.value.summary.gains,150000);assert.equal(result.value.summary.net,180000);assert.equal(result.value.summary.saleCount,2000);assert.equal(result.value.summary.purchaseCount,500);
  // Only 25 of 100 depositors own these sale lines: retain negative regularizations separately.
  assert.equal(result.value.summary.dueCents,67500);assert.equal(result.value.summary.regularizationCents,7500);
- assert.ok(totals.queries<=14);assert.ok(totals.documents<32000);context.diagnostic(JSON.stringify({scenario:{sales:2000,purchases:500,depositors:100,twoPaymentVersionsPerSale:true},...totals,counts:result.counts}));
+ assert.ok(totals.queries<=17);assert.ok(totals.documents<32000);context.diagnostic(JSON.stringify({scenario:{sales:2000,purchases:500,depositors:100,twoPaymentVersionsPerSale:true},...totals,counts:result.counts}));
 });
 test('dashboard balances equal authoritative contact balances across cancellation, pending and unknown collection states',async()=>{
  const {t,run,data}=await fixture(20,5,4);
@@ -67,6 +67,27 @@ test('staff history hydrates only first FIFO provenance and current grading, not
  });
  const result=await run(async(ctx:any)=>{const read=measured(ctx,tables);return {item:await itemRecord(read.ctx,(await ctx.db.get(itemId))!),counts:read.counts};});
  assert.equal(result.counts.stockLots.documents,1);assert.equal(result.counts.itemGradings.documents,1);assert.equal(result.item.purchaseOccurredAt,date);assert.equal(result.item.purchasePriceCents,1000);assert.equal(result.item.gradingGrade,'9.5');
+});
+test('dashboard values owned lots at cost and reconciles dated stock and cash movements',async()=>{
+ const {t,run,data,date}=await fixture(0,1,1),itemId=data.supplierItems[0];
+ const settlementDay=new Intl.DateTimeFormat('en-CA',{timeZone:'Europe/Brussels',year:'numeric',month:'2-digit',day:'2-digit'}).format(date);
+ await t.run(async ctx=>{
+  const line=(await ctx.db.query('purchaseLines').first())!;
+  const lotId=await ctx.db.insert('stockLots',{stockItemId:itemId,source:{kind:'purchase',purchaseId:line.purchaseId,purchaseLineId:line._id},originalQuantity:10,remainingQuantity:7,originalCostCents:1000,remainingCostCents:700,acquiredAt:date,taxRateBps:null,openingBalanceOnly:false,createdAt:date});
+  const acquisition=await ctx.db.insert('stockOperations',{kind:'acquisition',occurredAt:date,createdAt:date});
+  await ctx.db.insert('stockMovements',{operationId:acquisition,lotId,quantityDelta:10,costDeltaCents:1000,createdAt:date});
+  const saleOperation=await ctx.db.insert('stockOperations',{kind:'sale',occurredAt:Date.now(),createdAt:Date.now()});
+  await ctx.db.insert('stockMovements',{operationId:saleOperation,lotId,quantityDelta:-3,costDeltaCents:-300,createdAt:Date.now()});
+  const sale=await ctx.db.insert('sales',{reference:'S-VAT',occurredAt:Date.now(),status:'confirmed',createdAt:Date.now()});
+  await ctx.db.insert('saleLines',{saleId:sale,stockItemId:itemId,quantity:3,lineTotalCents:1210,costCents:300,description:'Booster',taxRateBps:2100,taxRegime:'other',commissionCents:null,depositorAmountCents:null,paymentStatus:'received',createdAt:Date.now()});
+  await ctx.db.insert('salePayments',{saleId:sale,occurredAt:Date.now(),cashCents:0,transferCents:1210,status:'active',createdAt:Date.now()});
+  await ctx.db.insert('purchaseSettlements',{purchaseId:line.purchaseId,day:settlementDay,cashCents:1000,bankCents:0,revision:1,updatedBy:'staff',updatedAt:date});
+ });
+ const {summary,days}=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ assert.equal(summary.stockValueCents,700);assert.equal(summary.stockUnits,7);assert.equal(summary.vatCollectedCents,210);
+ assert.equal(summary.cashInCents,1210);assert.equal(summary.cashOutCents,1100);assert.equal(summary.cashFlowCents,110);assert.equal(summary.depositorPayoutCents,100);
+ const total=(field:string)=>days.reduce((n:number,day:any)=>n+day[field],0);
+ assert.equal(total('stockDelta'),summary.stockValueCents);assert.equal(total('unitsDelta'),summary.stockUnits);assert.equal(total('cashIn')-total('cashOut'),summary.cashFlowCents);
 });
 test('dashboard fails explicitly on unsafe aggregate amounts instead of returning rounded totals',async()=>{
  const {t,run}=await fixture(0,2,1);await t.run(async ctx=>{for(const line of await ctx.db.query('purchaseLines').collect())await ctx.db.patch(line._id,{costCents:Number.MAX_SAFE_INTEGER});});
