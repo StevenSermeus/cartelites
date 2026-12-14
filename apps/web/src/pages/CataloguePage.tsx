@@ -6,7 +6,7 @@ import { PriceRange } from '../features/catalogue/PriceRange';
 import { Button } from '../components/ui/button';
 import '../features/catalogue/catalogue.css';
 import { SearchX } from 'lucide-react';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router';
 import type { PublicCard } from '../models';
 import { API } from '../realtime';
@@ -26,6 +26,7 @@ type Catalogue = {
 };
 const skeletons = Array.from({ length: 12 }, (_, index) => `skeleton-${index}`);
 export function CataloguePage() {
+  const resultsRef = useRef<HTMLDivElement>(null);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [facets, setFacets] = useState<Catalogue>();
   const [params, setParams] = useSearchParams(),
@@ -88,6 +89,11 @@ export function CataloguePage() {
   }, [requestKey, retry]);
   const data = state.key === requestKey ? state.data : undefined,
     busy = state.key !== requestKey || state.loading;
+  function changePage(nextCursors: string[]) {
+    setNav({ key, cursors: nextCursors });
+    resultsRef.current?.focus({ preventScroll: true });
+    resultsRef.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
+  }
   function change(field: string, value: string) {
     setParams(
       (previous) => {
@@ -271,7 +277,7 @@ export function CataloguePage() {
         error={state.key === requestKey ? state.error : undefined}
         retry={() => setRetry((value) => value + 1)}
       />
-      <div className="catalogue-results-toolbar">
+      <div className="catalogue-results-toolbar" ref={resultsRef} tabIndex={-1}>
         <p aria-live="polite">
           {busy
             ? 'Recherche…'
@@ -357,9 +363,9 @@ export function CataloguePage() {
       )}
       <Pagination
         page={cursors.length}
-        previous={() => setNav({ key, cursors: cursors.slice(0, -1) })}
+        previous={() => changePage(cursors.slice(0, -1))}
         next={() => {
-          if (data) setNav({ key, cursors: [...cursors, data.continueCursor] });
+          if (data) changePage([...cursors, data.continueCursor]);
         }}
         hasPrevious={cursors.length > 1}
         hasNext={!!data && !data.isDone}
