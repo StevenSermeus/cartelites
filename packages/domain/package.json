@@ -8,6 +8,7 @@
     "typecheck": "tsc -p tsconfig.json"
   },
   "dependencies": {
+    "@tcg-marge/pdf-text": "workspace:^",
     "qrcode": "^1.5.4",
     "zod": "^3.24.2"
   },

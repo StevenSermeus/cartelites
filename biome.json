@@ -7,6 +7,7 @@
       "apps/**/*.css",
       "packages/**/*.ts",
       "packages/**/*.tsx",
+      "packages/pdf-text/index.js",
       "convex/**/*.ts",
       "*.json",
       "apps/**/*.json",

@@ -1,3 +1,4 @@
+import { PdfUnicodeText, wrapPdfText } from '@tcg-marge/pdf-text';
 import type {
   ConsignmentReceiptIdentity,
   ReceiptLogo,
@@ -18,35 +19,11 @@ export type ConsignmentDocumentInput = {
   signatureRequired?: boolean;
   keepLinesTogether?: boolean;
 };
-const plain = (s: string) =>
-  s
-    .normalize("NFC")
-    .replace(/[’‘]/g, "'")
-    .replace(/[–—]/g, "-")
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, "?");
-const hex = (s: string) =>
-  `<${Array.from(plain(s), (c) => c.charCodeAt(0).toString(16).padStart(2, "0")).join("")}>`;
 const rgb = (s: string) =>
   [1, 3, 5]
     .map((i) => (parseInt(s.slice(i, i + 2), 16) / 255).toFixed(4))
     .join(" ");
-const wrap = (s: string, max = 92) => {
-  const result: string[] = [];
-  let line = "";
-  for (let word of plain(s).split(/\s+/)) {
-    if (line && line.length + word.length + 1 > max) {
-      result.push(line);
-      line = "";
-    }
-    while (word.length > max) {
-      result.push(word.slice(0, max));
-      word = word.slice(max);
-    }
-    line = line ? `${line} ${word}` : word;
-  }
-  if (line) result.push(line);
-  return result;
-};
+const wrap = wrapPdfText;
 /** Immutable accounting snapshots; deliberately no tax or payment attestation is inferred. */
 export function createConsignmentDocumentPdf(
   input: ConsignmentDocumentInput,
@@ -54,6 +31,7 @@ export function createConsignmentDocumentPdf(
   identity: ConsignmentReceiptIdentity,
 ): string {
   const { brand, legal } = identity;
+  const unicode = new PdfUnicodeText();
   const rows: { text: string; bold?: boolean }[] = [];
   const blocks: (typeof rows)[] = [];
   for (const line of input.lines) {
@@ -123,7 +101,7 @@ export function createConsignmentDocumentPdf(
       bold = false,
     ) =>
       commands.push(
-        `${rgb(brand.colors.ink)} rg BT /${bold ? "F2" : "F1"} ${size} Tf ${x} ${y} Td ${hex(text)} Tj ET`,
+        `${rgb(brand.colors.ink)} rg ${unicode.draw(text, x, y, size, bold)}`,
       );
     commands.push(`${rgb(brand.colors.accent)} rg 0 830 595 12 re f`);
     const scale = Math.min(95 / logo.width, 65 / logo.height);
@@ -177,10 +155,11 @@ export function createConsignmentDocumentPdf(
     draw(480, 28, 8, `Page ${index + 1} / ${groups.length}`);
     const stream = commands.join("\n");
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents ${ids[index] + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R ${unicode.resources} >> /XObject << /Logo 5 0 R >> >> /Contents ${ids[index] + 1} 0 R >>`,
       `<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`,
     );
   }
+  unicode.finish(objects);
   let pdf = "%PDF-1.4\n";
   const offsets = [0];
   for (const [i, obj] of objects.entries()) {

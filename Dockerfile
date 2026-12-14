@@ -7,6 +7,7 @@ COPY apps/api/package.json ./apps/api/package.json
 COPY apps/web/package.json ./apps/web/package.json
 COPY apps/mobile/package.json ./apps/mobile/package.json
 COPY packages/domain/package.json ./packages/domain/package.json
+COPY packages/pdf-text/package.json ./packages/pdf-text/package.json
 COPY packages/realtime/package.json ./packages/realtime/package.json
 COPY convex/package.json ./convex/package.json
 RUN pnpm install --frozen-lockfile --filter @tcg-marge/api... --filter @tcg-marge/web... --filter @tcg-marge/backend... --filter @tcg-marge/domain...

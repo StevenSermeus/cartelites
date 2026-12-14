@@ -1,3 +1,4 @@
+import { PdfUnicodeText, wrapPdfText } from '@tcg-marge/pdf-text';
 import type {
   ConsignmentReceiptIdentity,
   ReceiptLogo,
@@ -29,25 +30,12 @@ export type ReceiptPdfInput = {
   }[];
 };
 
-// Helvetica / WinAnsi supports French accented letters directly.
-const plain = (value: string) =>
-  value
-    .normalize('NFC')
-    .replace(/€/g, 'EUR')
-    .replace(/[’‘]/g, "'")
-    .replace(/[–—]/g, '-')
-    .replace(/[^\x20-\x7E\xA0-\xFF]/g, '?');
-
 const rgb = (hex: string) => {
   if (!/^#[0-9a-f]{6}$/i.test(hex))
     throw new Error('Les couleurs du bordereau doivent être au format #RRGGBB.');
   return [1, 3, 5]
     .map((offset) => (parseInt(hex.slice(offset, offset + 2), 16) / 255).toFixed(4))
     .join(' ');
-};
-const pdfText = (value: string) => {
-  const bytes = Array.from(plain(value), (character) => character.charCodeAt(0));
-  return `<${bytes.map((byte) => byte.toString(16).padStart(2, '0')).join('')}>`;
 };
 const money = (cents: number) => `${(cents / 100).toFixed(2)} EUR`;
 
@@ -57,25 +45,8 @@ export function createPurchaseReceiptPdf(
   identity: ConsignmentReceiptIdentity,
 ): string {
   const { brand, legal } = identity;
-  // Conservative wrapping leaves room for the widest Helvetica characters.
-  const wrap = (text: string, maxCharacters: number): string[] => {
-    const words = plain(text).split(/\s+/);
-    const lines: string[] = [];
-    let line = '';
-    for (let word of words) {
-      if (line && line.length + word.length + 1 > maxCharacters) {
-        lines.push(line);
-        line = '';
-      }
-      while (word.length > maxCharacters) {
-        lines.push(word.slice(0, maxCharacters));
-        word = word.slice(maxCharacters);
-      }
-      line = line ? `${line} ${word}` : word;
-    }
-    if (line) lines.push(line);
-    return lines;
-  };
+  const unicode = new PdfUnicodeText();
+  const wrap = (text: string, maxCharacters: number) => wrapPdfText(text.replace(/€/g, 'EUR'), maxCharacters);
   const value = (text: string) => text.trim() || 'À renseigner';
   const companyLines = [
     `Société : ${value(legal.companyName)} | Forme juridique : ${value(legal.legalForm)}`,
@@ -189,7 +160,7 @@ export function createPurchaseReceiptPdf(
       color = brand.colors.ink,
     ) => {
       commands.push(
-        `${rgb(color)} rg BT /${bold ? 'F2' : 'F1'} ${size} Tf ${x} ${y} Td ${pdfText(text)} Tj ET`,
+        `${rgb(color)} rg ${unicode.draw(text.replace(/€/g, 'EUR'), x, y, size, bold)}`,
       );
     };
     const box = (x: number, y: number, width: number, height: number, color: string) =>
@@ -301,10 +272,11 @@ export function createPurchaseReceiptPdf(
     draw(480, 28, 8, `Page ${pageIndex + 1} / ${groups.length}`);
     const stream = commands.join('\n');
     objects.push(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> /XObject << /Logo 5 0 R >> >> /Contents ${contentId} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 595 842] /Resources << /Font << /F1 3 0 R /F2 4 0 R ${unicode.resources} >> /XObject << /Logo 5 0 R >> >> /Contents ${contentId} 0 R >>`,
     );
     objects.push(`<< /Length ${stream.length} >>\nstream\n${stream}\nendstream`);
   }
+  unicode.finish(objects);
   let pdf = '%PDF-1.4\n';
   const offsets = [0];
   objects.forEach((object, index) => {
