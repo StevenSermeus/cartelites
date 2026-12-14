@@ -1,3 +1,4 @@
+import { purchaseQuantity } from '../../../../../packages/domain/src/purchaseQuantity';
 import {
   catalogLanguageName,
   manualCatalogLanguages,
@@ -19,13 +20,20 @@ export function PurchaseLineEditor({
   row,
   onChange,
   onRemove,
+  onQuantity,
+  rowCount = 1,
   disabled,
 }: {
   row: PurchaseEntry;
   onChange: (row: PurchaseEntry) => void;
   onRemove: () => void;
+  onQuantity?: (quantity: string) => void;
+  rowCount?: number;
   disabled?: boolean;
 }) {
+  const [quantity, setQuantity] = useState('1');
+  const count = purchaseQuantity(quantity, rowCount);
+  const [quantityApplied, setQuantityApplied] = useState(false);
   const latest = useRef(row);
   latest.current = row;
   const [photoError, setPhotoError] = useState(''),
@@ -167,6 +175,44 @@ export function PurchaseLineEditor({
             Détacher du catalogue
           </Button>
         </p>
+      )}
+      {onQuantity && (
+        <div>
+          <label>
+            Quantité (carte actuelle comprise)
+            <Input
+              type="number"
+              inputMode="numeric"
+              min={1}
+              max={501 - rowCount}
+              step={1}
+              value={quantity}
+              onChange={(event) => {
+                setQuantity(event.target.value);
+                setQuantityApplied(false);
+              }}
+            />
+          </label>
+          <p>Les prix sont unitaires. Chaque exemplaire aura sa propre fiche dans le stock.</p>
+          {count === null && (
+            <p role="alert">
+              Quantité entière positive requise, maximum {Math.max(1, 501 - rowCount)}.
+            </p>
+          )}
+          <Button
+            type="button"
+            variant="outline"
+            disabled={count === null || count <= 1 || photoBusy}
+            onClick={() => {
+              onQuantity(quantity);
+              setQuantity('1');
+              setQuantityApplied(true);
+            }}
+          >
+            Ajouter {count && count > 1 ? count - 1 : 'les'} autre(s) exemplaire(s)
+          </Button>
+          {quantityApplied && <p role="status">Exemplaires ajoutés séparément au rachat.</p>}
+        </div>
       )}
       <details>
         <summary>Numéro, langue et gradation</summary>

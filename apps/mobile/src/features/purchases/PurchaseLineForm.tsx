@@ -1,3 +1,4 @@
+import { purchaseQuantity } from '../../../../../packages/domain/src/purchaseQuantity';
 import {
   catalogLanguageName,
   manualCatalogLanguages,
@@ -29,11 +30,18 @@ export function PurchaseLineForm({
   row,
   onChange,
   onRemove,
+  onQuantity,
+  rowCount = 1,
 }: {
   row: PurchaseDraft;
   onChange: (row: PurchaseDraft) => void;
   onRemove: () => void;
+  onQuantity?: (quantity: string) => void;
+  rowCount?: number;
 }) {
+  const [quantity, setQuantity] = useState('1');
+  const count = purchaseQuantity(quantity, rowCount);
+  const [quantityApplied, setQuantityApplied] = useState(false);
   const colors = usePalette(),
     { colors: feature } = useTheme(),
     [error, setError] = useState(''),
@@ -235,6 +243,45 @@ export function PurchaseLineForm({
           </View>
         </FormSection>
       </View>
+      {onQuantity && (
+        <View style={{ gap: 8 }}>
+          <FormField
+            label="Quantité (carte actuelle comprise)"
+            keyboardType="number-pad"
+            value={quantity}
+            onChangeText={(text) => {
+              setQuantity(text);
+              setQuantityApplied(false);
+            }}
+          />
+          <Text style={{ color: colors.muted }}>
+            Les prix sont unitaires. Chaque exemplaire aura sa propre fiche dans le stock.
+          </Text>
+          {count === null && (
+            <Text accessibilityRole="alert" style={{ color: feature.danger }}>
+              Quantité entière positive requise, maximum {Math.max(1, 501 - rowCount)}.
+            </Text>
+          )}
+          <Button
+            variant="secondary"
+            isDisabled={count === null || count <= 1}
+            onPress={() => {
+              onQuantity(quantity);
+              setQuantity('1');
+              setQuantityApplied(true);
+            }}
+          >
+            <Button.Label>
+              Ajouter {count && count > 1 ? count - 1 : 'les'} autre(s) exemplaire(s)
+            </Button.Label>
+          </Button>
+          {quantityApplied && (
+            <Text accessibilityLiveRegion="polite" style={{ color: colors.muted }}>
+              Exemplaires ajoutés séparément au rachat.
+            </Text>
+          )}
+        </View>
+      )}
       <Pressable
         accessibilityRole="button"
         onPress={onRemove}

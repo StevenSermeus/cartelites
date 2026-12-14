@@ -1,3 +1,4 @@
+import { expandPurchaseQuantity } from '../../../../../packages/domain/src/purchaseQuantity';
 import { CatalogBrowse } from '../shared/CatalogBrowse';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { usePhotoScanner } from '../scanner/ScannerProvider';
@@ -379,6 +380,14 @@ export function PurchaseCards() {
                 <PurchaseLineForm
                   key={selectedRow.key}
                   row={selectedRow}
+                  rowCount={drafts.active.rows.length}
+                  onQuantity={(quantity) =>
+                    drafts.setRows((rows) =>
+                      expandPurchaseQuantity(rows, selectedRow.key, quantity, () =>
+                        Crypto.randomUUID(),
+                      ),
+                    )
+                  }
                   onChange={(next) =>
                     drafts.setRows((rows) =>
                       rows.map((value) => (value.key === selectedRow.key ? next : value)),

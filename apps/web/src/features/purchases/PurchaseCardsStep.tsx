@@ -1,3 +1,4 @@
+import { expandPurchaseQuantity } from '../../../../../packages/domain/src/purchaseQuantity';
 import './purchase-card-search.css';
 import { ItemThumbnail } from '../../components/workspace/ItemThumbnail';
 import {
@@ -139,6 +140,12 @@ export function PurchaseCardsStep() {
     <div data-line={row.key} key={row.key}>
       <PurchaseLineEditor
         row={row}
+        rowCount={draft.rows.length}
+        onQuantity={(quantity) =>
+          update({
+            rows: expandPurchaseQuantity(draft.rows, row.key, quantity, () => crypto.randomUUID()),
+          })
+        }
         onChange={(next) =>
           update({ rows: draft.rows.map((value) => (value.key === row.key ? next : value)) })
         }
