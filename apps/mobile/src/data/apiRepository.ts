@@ -39,8 +39,11 @@ export type Seller = {
   email?: string;
   phone?: string;
   address?: string;
+  vatNumber?: string;
 };
 export type Item = {
+  exchangeId?: string;
+  tradeValueCents?: number;
   publicId?: string;
   labelPrintedAt?: number;
   labelPriceCents?: number | null;

@@ -35,6 +35,7 @@ export function ContactDetailPage() {
             </Button>
           </PageHeading>
           <dl className="facts contact-facts">
+            <div><dt>Type de client</dt><dd>{contact.data.vatNumber ? `Entreprise · TVA ${contact.data.vatNumber}` : "Particulier"}</dd></div>
             <div>
               <dt>E-mail</dt>
               <dd style={{ overflowWrap: 'anywhere' }}>{contact.data.email || 'Non renseigné'}</dd>

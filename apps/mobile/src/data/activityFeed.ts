@@ -1,5 +1,6 @@
 import type {ActivityHistoryRow,ActivityHistoryPage,ActivityHistorySource} from '../../../../packages/domain/src/history';
 export const activitySources = [
+  {id:'exchanges', label:'Échanges'},
   {id:'purchases', label:'Rachats'},
   {id:'sales', label:'Ventes'},
   {id:'consignments', label:'Dépôts'},

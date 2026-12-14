@@ -16,7 +16,8 @@ export function ActivityPage({ id = 'activity' }: { id?: 'activity' | 'purchaseH
         onOpen={async (entry, isCurrent) => {
           if (!isCurrent()) return;
           const row = entry.record;
-          if (entry.source === 'purchases') navigation.navigate('PurchaseDetail', { id: row._id });
+          if (entry.source === 'exchanges') navigation.navigate('exchanges', { id: row._id });
+          else if (entry.source === 'purchases') navigation.navigate('PurchaseDetail', { id: row._id });
           else if (entry.source === 'sales') navigation.navigate('SaleDetail', { id: row._id });
           else if (entry.source === 'consignments' || row.consignmentId)
             navigation.navigate('DepositDetail', { id: row.consignmentId ?? row._id });

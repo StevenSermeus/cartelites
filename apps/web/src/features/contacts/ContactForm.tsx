@@ -25,6 +25,7 @@ export function ContactForm({
     email: initial?.email ?? '',
     phone: initial?.phone ?? '',
     address: initial?.address ?? '',
+    vatNumber: initial?.vatNumber ?? '',
   });
   const [busy, setBusy] = useState(false),
     [error, setError] = useState('');
@@ -37,6 +38,7 @@ export function ContactForm({
       email: draft.email.trim() || undefined,
       phone: draft.phone.trim() || undefined,
       address: draft.address.trim() || undefined,
+      vatNumber: draft.vatNumber.trim().toUpperCase() || undefined,
     };
     if (!payload.name) {
       setError('Le nom est obligatoire.');
@@ -69,10 +71,10 @@ export function ContactForm({
   return (
     <form className="form-stack contact-form" onSubmit={submit}>
       <fieldset disabled={busy || (!contact && operation.frozen)} className="form-stack">
-        {(['name', 'email', 'phone', 'address'] as const).map((field, index) => (
+        {(['name', 'email', 'phone', 'address', 'vatNumber'] as const).map((field, index) => (
           <div className="form-stack" key={field}>
             <Label htmlFor={`contact-${field}`}>
-              {['Nom', 'E-mail', 'Téléphone', 'Adresse'][index]}
+              {['Nom / raison sociale', 'E-mail', 'Téléphone', 'Adresse', 'Numéro de TVA (entreprise)'][index]}
               <span className="muted-note">
                 {field === 'name' ? ' · obligatoire' : ' · facultatif'}
               </span>

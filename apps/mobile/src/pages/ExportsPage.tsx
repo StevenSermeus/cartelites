@@ -17,6 +17,7 @@ const groups: { title: string; resources: [ExportResource, string][] }[] = [
   {
     title: 'Ventes, rachats et reversements',
     resources: [
+      ['exchanges', 'Échanges'],
       ['purchases', 'Rachats'],
       ['sales', 'Ventes et encaissements'],
       ['payments', 'Reversements'],

@@ -1,4 +1,8 @@
-import { createConsignmentDocumentPdf, type ConsignmentDocumentInput } from '../receipts/consignmentDocument.js';
+import { createExchangeReceiptPdf, type ExchangeReceipt } from '../receipts/exchangeReceipt.js';
+import {
+  createConsignmentDocumentPdf,
+  type ConsignmentDocumentInput,
+} from '../receipts/consignmentDocument.js';
 import { createHash, randomUUID } from 'node:crypto';
 import { OpenAPIHono, z } from '@hono/zod-openapi';
 import { bodyLimit } from 'hono/body-limit';
@@ -19,7 +23,7 @@ import { sendBrevoEmail, EmailDeliveryError } from '../email/brevo.js';
 import { signedReceiptEmail } from '../email/signedReceipt.js';
 
 const target = z.object({
-  kind: z.enum(['purchase', 'consignment', 'consignment_return']),
+  kind: z.enum(['exchange', 'purchase', 'consignment', 'consignment_return']),
   targetId: z.string().min(1).max(100),
 });
 const signature = z.custom<Signature>(validSignature);
@@ -28,8 +32,8 @@ const signing = z
   .strict();
 type Row = {
   _id: string;
-  kind: 'purchase' | 'consignment' | 'consignment_return';
-  snapshot: ReceiptPdfInput & ConsignmentReceiptInput & ConsignmentDocumentInput;
+  kind: 'exchange' | 'purchase' | 'consignment' | 'consignment_return';
+  snapshot: ReceiptPdfInput & ConsignmentReceiptInput & ConsignmentDocumentInput & ExchangeReceipt;
   identity: typeof receiptIdentity;
   signedAt?: number;
   companySignature?: Signature;
@@ -62,11 +66,13 @@ function render(row: Row): Uint8Array {
       : {}),
   };
   return Buffer.from(
-    row.kind === 'purchase'
-      ? createPurchaseReceiptPdf(input, row.identity.logo, row.identity)
-      : row.kind === 'consignment_return'
-        ? createConsignmentDocumentPdf(input, row.identity.logo, row.identity)
-        : createConsignmentReceiptPdf(input, row.identity.logo, row.identity),
+    row.kind === 'exchange'
+      ? createExchangeReceiptPdf(input, row.identity)
+      : row.kind === 'purchase'
+        ? createPurchaseReceiptPdf(input, row.identity.logo, row.identity)
+        : row.kind === 'consignment_return'
+          ? createConsignmentDocumentPdf(input, row.identity.logo, row.identity)
+          : createConsignmentReceiptPdf(input, row.identity.logo, row.identity),
     'ascii',
   );
 }
@@ -75,7 +81,7 @@ async function ensureArchive(row: Row) {
   const bytes = render(row);
   const sha256 = createHash('sha256').update(bytes).digest('hex');
   const objectKey = `signed-receipts/${row._id}/${sha256}.pdf`;
-  const filename = `${row.kind === 'purchase' ? 'rachat' : row.kind === 'consignment_return' ? 'restitution' : 'depot'}-${row.snapshot.reference.replace(/[^a-z0-9-]/gi, '-')}-signe.pdf`;
+  const filename = `${row.kind === 'exchange' ? 'echange' : row.kind === 'purchase' ? 'rachat' : row.kind === 'consignment_return' ? 'restitution' : 'depot'}-${row.snapshot.reference.replace(/[^a-z0-9-]/gi, '-')}-signe.pdf`;
   const stored = await requestR2('PUT', objectKey, bytes, 'application/pdf');
   if (!stored.ok) throw new Error('ARCHIVE_UNAVAILABLE');
   await call('receiptArchive', { id: row._id, objectKey, sha256, filename });
@@ -154,7 +160,11 @@ export function receiptRoutes(repo: ConvexAccountRepository) {
   });
   app.onError((error, c) => {
     const code = [
-      'SIGNATORY_REQUIRED', 'PURCHASE_COST_UNKNOWN', 'RETURN_ALREADY_COMPLETED', 'ITEM_UNAVAILABLE',
+      'CLIENT_REPRESENTATIVE_REQUIRED',
+      'SIGNATORY_REQUIRED',
+      'PURCHASE_COST_UNKNOWN',
+      'RETURN_ALREADY_COMPLETED',
+      'ITEM_UNAVAILABLE',
       'RECEIPT_CHANGED',
       'RECEIPT_EXPIRED',
       'ALREADY_SIGNED',
@@ -226,4 +236,12 @@ export function receiptRoutes(repo: ConvexAccountRepository) {
     return c.json(await email(row, true));
   });
   return app;
+}
+
+/** Authenticated download used by exchange dossiers; never replace a signed original with a preview. */
+export async function exchangeSignedPdf(id: string, ownerId: string) {
+  let row = await call<Row>('receiptGet', { id, ownerId });
+  if (row.kind !== 'exchange' || !row.signedAt) throw new Error('NOT_SIGNED');
+  row = await ensureArchive(row);
+  return { filename: row.filename!, pdfBase64: (await archivedBytes(row)).toString('base64') };
 }

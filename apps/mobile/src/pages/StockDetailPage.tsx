@@ -66,6 +66,7 @@ export function StockDetailPage({
               : formatShopMoney(item.askingPriceCents / 100)}
           </Text>
           <StockFacts item={item} />
+          {item.exchangeId && <Button variant="secondary" onPress={()=>navigation.navigate('exchanges',{id:item.exchangeId})}><Button.Label>Voir l’échange d’origine</Button.Label></Button>}
           {!!item.description && <Text style={{ color: colors.muted }}>{item.description}</Text>}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             <Button

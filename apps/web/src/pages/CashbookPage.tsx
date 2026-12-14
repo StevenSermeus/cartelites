@@ -112,6 +112,16 @@ function CashbookContent({ data: d, reload }: { data: CashbookDay; reload: () =>
               <td>{formatMoney(d.purchasesBankCents)}</td>
             </tr>
             <tr>
+              <th>Compléments d’échange reçus</th>
+              <td>{formatMoney(d.exchangesCashReceivedCents ?? 0)}</td>
+              <td>{formatMoney(d.exchangesBankReceivedCents ?? 0)}</td>
+            </tr>
+            <tr>
+              <th>Compléments d’échange versés</th>
+              <td>{formatMoney(d.exchangesCashPaidCents ?? 0)}</td>
+              <td>{formatMoney(d.exchangesBankPaidCents ?? 0)}</td>
+            </tr>
+            <tr>
               <th>Net</th>
               <td>{formatMoney(d.cashNetCents)}</td>
               <td>{formatMoney(d.bankNetCents)}</td>
@@ -161,10 +171,10 @@ function DayForm({ data, reload }: { data: CashbookDay; reload: () => void }) {
   let previewDifference: number | null = null;
   try {
     previewDifference = cashbookTotals(
-      data.salesCashCents,
-      data.salesBankCents,
-      data.purchasesCashCents,
-      data.purchasesBankCents,
+      data.salesCashCents + (data.exchangesCashReceivedCents ?? 0),
+      data.salesBankCents + (data.exchangesBankReceivedCents ?? 0),
+      data.purchasesCashCents + (data.exchangesCashPaidCents ?? 0),
+      data.purchasesBankCents + (data.exchangesBankPaidCents ?? 0),
       {
         openingCents: moneyInput(opening),
         addedCents: moneyInput(added),

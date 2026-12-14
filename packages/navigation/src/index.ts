@@ -1,4 +1,5 @@
 export const pages = {
+  exchanges: { title: 'Échanges', path: '/admin/exchanges', description: 'Articles donnés, articles reçus et complément de paiement.' },
   cashbook: {
     title: 'Caisse',
     path: '/admin/cashbook',
@@ -178,6 +179,7 @@ export type PrimaryPage = (typeof primaryPages)[number];
 export const shopPages: PageId[] = [
   'cashbook',
   'purchases',
+  'exchanges',
   'deposits',
   'contacts',
   'documents',
@@ -187,11 +189,11 @@ export const shopPages: PageId[] = [
 export const purchaseSteps: PageId[] = ['purchaseContact', 'purchaseCards', 'purchaseReview'];
 export const pageLinks: Partial<Record<PageId, PageId[]>> = {
   home: ['sell', 'purchaseContact', 'newDeposit', 'stock', 'activity'],
-  sell: ['cart', 'salesHistory'],
+  sell: ['cart', 'exchanges', 'salesHistory'],
   stock: ['inventory', 'labels'],
-  activity: ['salesHistory', 'purchaseHistory', 'conflicts'],
+  activity: ['salesHistory', 'purchaseHistory', 'exchanges', 'conflicts'],
   more: shopPages,
-  purchases: ['purchaseContact', 'purchaseHistory'],
+  purchases: ['purchaseContact', 'exchanges', 'purchaseHistory'],
   deposits: ['newDeposit', 'payouts'],
   settings: ['account', 'signature', 'appearance', 'grading'],
   cart: ['sell'],
@@ -211,6 +213,7 @@ export function pageFromPath(path: string): PageId | undefined {
     [/^\/admin\/stock\/[^/]+(?:\/edit)?$/, 'stock'],
     [/^\/admin\/purchases\/[^/]+$/, 'purchases'],
     [/^\/admin\/sales\/(?:history\/)?[^/]+$/, 'salesHistory'],
+    [/^\/admin\/signature\/exchange\/[^/]+$/, 'exchanges'],
     [/^\/admin\/signature\/purchase\/[^/]+$/, 'purchases'],
     [/^\/admin\/signature\/[^/]+\/[^/]+$/, 'documents'],
     [/^\/admin\/consignments\/[^/]+$/, 'deposits'],

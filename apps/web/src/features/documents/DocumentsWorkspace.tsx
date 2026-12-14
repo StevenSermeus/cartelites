@@ -41,7 +41,7 @@ const kinds = {
   ticket: 'Tickets de vente',
 };
 const documentTitle = (row: DocumentRecord) => {
-  const title = row.kind === 'ticket' ? 'Ticket de vente' : row.documentKind === 'purchase' ? 'Bordereau de rachat' : row.kind === 'consignment' ? 'Document de dépôt' : 'Bordereau signé';
+  const title = row.kind === 'ticket' ? 'Ticket de vente' : row.documentKind === 'exchange' ? 'Bordereau d’échange' : row.documentKind === 'purchase' ? 'Bordereau de rachat' : row.kind === 'consignment' ? 'Document de dépôt' : 'Bordereau signé';
   return `${title} · ${formatDate(row.createdAt)}`;
 };
 const status = (value: string) =>
@@ -419,6 +419,7 @@ export default function DocumentsPage({ request }: { request: Request }) {
           {selected && (
             <>
               {selected.kind === 'ticket' && <TicketDocumentSummary id={selected.id} />}
+              {selected.documentKind === 'exchange' && selected.targetId && <Link to={`/admin/exchanges?id=${encodeURIComponent(selected.targetId)}`}>Ouvrir le dossier d’échange →</Link>}
               {selected.documentKind === 'purchase' && selected.targetId && <Link to={`/admin/purchases/${encodeURIComponent(selected.targetId)}`}>Ouvrir le dossier de rachat →</Link>}
               <dl className="document-facts">
                 <div>
@@ -469,7 +470,7 @@ export default function DocumentsPage({ request }: { request: Request }) {
               )}
               {selected.kind === 'receipt' &&
                 selected.targetId &&
-                ['purchase', 'consignment', 'consignment_return'].includes(
+                ['exchange', 'purchase', 'consignment', 'consignment_return'].includes(
                   selected.documentKind ?? '',
                 ) && (
                   <a

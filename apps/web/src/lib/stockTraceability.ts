@@ -7,7 +7,7 @@ export type StockLotRecord = {
 const nonnegative=(value:unknown):number|null=>typeof value==='number'&&Number.isSafeInteger(value)&&value>=0?value:null;
 export function lotView(lot:StockLotRecord) {
   const kind=lot.source?.kind??(lot.openingId?'opening':lot.receiptId?'purchase':'legacy');
-  return {id:lot._id,label:kind==='opening'?'Lot issu d’une ouverture':kind==='consignment'?'Lot en dépôt-vente':kind==='purchase'?'Lot d’acquisition':'Lot historique',
+  return {id:lot._id,label:kind==='exchange'?'Lot reçu en échange':kind==='opening'?'Lot issu d’une ouverture':kind==='consignment'?'Lot en dépôt-vente':kind==='purchase'?'Lot d’acquisition':'Lot historique',
     reference:lot.receipt?.reference,party:lot.receipt?.supplier,
     sourceId:lot.source?.purchaseId??lot.source?.consignmentId??lot.source?.operationId??lot.openingId??lot.receiptId,
     received:nonnegative(lot.originalQuantity??lot.received),remaining:nonnegative(lot.remainingQuantity??lot.remaining),

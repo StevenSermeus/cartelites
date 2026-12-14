@@ -24,6 +24,7 @@ type ActivityPage = {
   historyStatus: 'complete' | 'indexing' | 'incomplete';
 };
 const sourcePaths: Record<string, { path: string; label: string }> = {
+  exchanges: { path: '/admin/exchanges?id=', label: 'Ouvrir l’échange' },
   purchases: { path: '/admin/purchases/', label: 'Ouvrir le rachat' },
   sales: { path: '/admin/sales/history/', label: 'Ouvrir la vente' },
   consignments: { path: '/admin/consignments/', label: 'Ouvrir le dépôt' },
@@ -31,6 +32,8 @@ const sourcePaths: Record<string, { path: string; label: string }> = {
   stockItems: { path: '/admin/stock/', label: 'Ouvrir l’article' },
 };
 const activityLabel: Record<string, string> = {
+  'exchange-in': 'Reçu en échange',
+  'exchange-out': 'Donné en échange',
   purchase: 'Rachat',
   acquisition: 'Acquisition',
   'supplier-receipt': 'Réception fournisseur',

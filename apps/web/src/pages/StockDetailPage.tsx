@@ -106,7 +106,7 @@ export function StockDetailPage() {
                 )}
                 <dt>Origine</dt>
                 <dd>
-                  {(
+                  {item.exchangeId ? 'Échange' : (
                     {
                       supplier: 'Fournisseur',
                       consignment: 'Dépôt-vente',
@@ -114,9 +114,10 @@ export function StockDetailPage() {
                     } as Record<string, string>
                   )[item.origin ?? 'purchase'] ?? 'Rachat'}
                 </dd>
+                {item.exchangeId && <><dt>Échange d’origine</dt><dd><Link to={`/admin/exchanges?id=${item.exchangeId}`}>Voir le bordereau et le coût transmis</Link></dd><dt>Valeur de trade du lot reçu</dt><dd>{formatMoney(item.tradeValueCents ?? 0)}</dd></>}
                 <dt>Coût d’acquisition</dt>
                 <dd>
-                  {item.purchasePriceCents == null
+                  {item.origin === 'supplier' ? 'Selon les lots d’entrée ci-dessous' : item.purchasePriceCents == null
                     ? 'Non renseigné'
                     : formatMoney(item.purchasePriceCents)}
                 </dd>

@@ -24,6 +24,7 @@ import { formatDate, formatMoney, shopDateTimestamp } from '../shopFormat';
 import { PurchasesPage } from './PurchasesPage';
 
 const labels: Record<ActivityHistorySource, string> = {
+  exchanges: 'Échanges',
   purchases: 'Rachats',
   sales: 'Ventes',
   consignments: 'Dépôts',
@@ -34,6 +35,7 @@ const labels: Record<ActivityHistorySource, string> = {
   openings: 'Ouvertures',
 };
 function destination(row: ActivityHistoryRow) {
+  if (row.source === 'exchanges') return `/admin/exchanges?id=${encodeURIComponent(row._id)}`;
   if (row.source === 'purchases') return `/admin/purchases/${encodeURIComponent(row._id)}`;
   if (row.source === 'sales') return `/admin/sales/history/${encodeURIComponent(row._id)}`;
   if (row.source === 'consignments' || row.consignmentId)

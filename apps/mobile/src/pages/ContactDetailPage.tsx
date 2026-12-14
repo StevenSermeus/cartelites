@@ -43,7 +43,7 @@ export function ContactDetailPage({
           <PageHeading
             title={contact.data.name}
             description={
-              [contact.data.email, contact.data.phone, contact.data.address]
+              [contact.data.vatNumber ? `Entreprise · TVA ${contact.data.vatNumber}` : "Particulier", contact.data.email, contact.data.phone, contact.data.address]
                 .filter(Boolean)
                 .join(' · ') || 'Coordonnées à compléter'
             }

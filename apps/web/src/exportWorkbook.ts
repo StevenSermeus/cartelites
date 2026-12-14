@@ -1,3 +1,4 @@
+import type { Exchange } from '../../../packages/domain/src/exchange';
 import type { Item, Purchase, Sale, Client } from './models';
 import type { Consignment, ConsignmentBalances } from './consignments';
 import type { AccountBoundRequest } from './lib/accountScope';
@@ -33,12 +34,13 @@ export async function createExportWorkbook(request: AccountBoundRequest) {
     const readingStartedAt = new Date();
     type ExportSale = Sale & {sellerId?:string;balanceEligible:boolean;exportRowId:string};
     type ExportLot = {itemId:string;remainingQuantity:number;remainingCostCents:number|null};
-    const [purchases, consignments, exportSales, exportStock, clients, payments, stockLots] = await Promise.all([
+    const [purchases, consignments, exportSales, exportStock, clients, payments, stockLots, exchanges] = await Promise.all([
       readExportPages<Purchase>(request,'purchases'), readExportPages<Consignment>(request,'consignments'),
       readExportPages<ExportSale>(request,'sales'), readExportPages<Item>(request,'stock'),
       readExportPages<Client & {hasDeposits:boolean}>(request,'contacts'),
       readExportPages<ConsignmentBalances['payments'][number]>(request,'payments'),
       readExportPages<ExportLot>(request,'stockLots'),
+      readExportPages<Exchange>(request,'exchanges'),
     ]);
     const readingFinishedAt = new Date();
     const balances = {payments, balances:exportBalances(clients,exportSales,payments)};
@@ -50,6 +52,14 @@ export async function createExportWorkbook(request: AccountBoundRequest) {
     const wb = new ExcelJS.Workbook();
     wb.creator = brand.name;
     wb.created = new Date();
+    const exchangeSheet = wb.addWorksheet('Échanges');
+    exchangeSheet.addRow(['Référence', 'Date', 'Client', 'TVA client', 'Sens complément', 'Espèces', 'Virement', 'Coût donné', 'Coût transmis', 'Gain déjà réalisé', 'Représentant client', 'Fonction', 'Date signature', 'Document signé']);
+    const exchangeLines = wb.addWorksheet('Articles échangés');
+    exchangeLines.addRow(['Référence échange', 'Sens article', 'Identifiant stock', 'Article', 'Quantité', 'Valeur de trade du lot', 'Coût réel du lot', 'Prix de vente prévu par unité', 'Échange précédent', 'Valeur estimée du lot', 'Décote (%)']);
+    for (const exchange of exchanges) {
+      exchangeSheet.addRow([exchange.reference, exportDate(exchange.occurredAt,shopTimezone), exchange.client.name, exchange.client.vatNumber ?? '', exchange.direction, moneyCell(exchange.cashCents), moneyCell(exchange.bankCents), moneyCell(exchange.outgoingCostCents), moneyCell(exchange.transferredCostCents), moneyCell(exchange.realizedGainCents), exchange.representative?.name ?? '', exchange.representative?.capacity ?? '', exportDate(exchange.signedAt,shopTimezone), exchange.signedReceiptId ?? '']);
+      for (const side of ['outgoing', 'incoming'] as const) for (const line of exchange[side]) exchangeLines.addRow([exchange.reference, side==='outgoing'?'Donné':'Reçu', line.itemId, line.name, line.quantity, moneyCell(line.valueCents), moneyCell(line.costCents), moneyCell(line.askingPriceCents), line.sourceExchangeId ?? '', moneyCell(line.estimatedValueCents), line.discountPercent ?? '']);
+    }
     const purchasesSheet = wb.addWorksheet('Achats');
     purchasesSheet.addRow([
       'Référence rachat',
@@ -229,7 +239,7 @@ export async function createExportWorkbook(request: AccountBoundRequest) {
     balancesSheet.addRow(['Déposant', "Part des ventes actives (€)".replaceAll('€',currencySymbol), "Versé (€)".replaceAll('€',currencySymbol), "Solde dû / régularisation négative (€)".replaceAll('€',currencySymbol)]);
     for (const balance of balances.balances) balancesSheet.addRow([balance.sellerName, moneyCell(balance.earnedCents), moneyCell(balance.paidCents), moneyCell(balance.balanceCents)]);
     const clientsSheet = wb.addWorksheet('Clients');
-    clientsSheet.addRow(['Identifiant client', 'Nom', 'E-mail', 'Téléphone', 'Adresse']);
+    clientsSheet.addRow(['Identifiant client', 'Nom', 'E-mail', 'Téléphone', 'Adresse', 'Numéro de TVA', 'Type de client']);
     for (const client of clients)
       clientsSheet.addRow([
         client._id,
@@ -237,6 +247,8 @@ export async function createExportWorkbook(request: AccountBoundRequest) {
         client.email ?? '',
         client.phone ?? '',
         client.address ?? '',
+        client.vatNumber ?? '',
+        client.vatNumber ? 'Entreprise' : 'Particulier',
       ]);
     const meta = wb.addWorksheet('Export');
     meta.addRow(['Généré le (UTC)', new Date().toISOString()]);

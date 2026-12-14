@@ -1,14 +1,15 @@
-import {internalMutation} from './itemActivity';
+import { internalMutation } from './itemActivity';
 import { v } from 'convex/values';
-import {
-  internalQuery,
-  type MutationCtx,
-  type QueryCtx,
-} from './_generated/server';
+import { internalQuery, type MutationCtx, type QueryCtx } from './_generated/server';
 import type { Id } from './_generated/dataModel';
 import { signatureValidator, validSignature } from './signatures';
 
-const kind = v.union(v.literal('purchase'), v.literal('consignment'), v.literal('consignment_return'));
+const kind = v.union(
+  v.literal('exchange'),
+  v.literal('purchase'),
+  v.literal('consignment'),
+  v.literal('consignment_return'),
+);
 const clean = <T>(value: T): T => JSON.parse(JSON.stringify(value));
 // Convex may reorder object keys when storing values; compare content canonically.
 const canonical = (value: unknown): string =>
@@ -22,7 +23,7 @@ const consent =
 async function snapshot(
   ctx: QueryCtx | MutationCtx,
   ownerId: string,
-  type: 'purchase' | 'consignment' | 'consignment_return',
+  type: 'exchange' | 'purchase' | 'consignment' | 'consignment_return',
   targetId: string,
 ) {
   const account = await ctx.db.get(ownerId as Id<'accounts'>);
@@ -30,6 +31,40 @@ async function snapshot(
   const signatory = account.signatory;
   if (!signatory?.firstName || !signatory.lastName || !signatory.capacity)
     throw new Error('SIGNATORY_REQUIRED');
+  if (type === 'exchange') {
+    const exchange = await ctx.db.get(targetId as Id<'exchanges'>);
+    if (!exchange) throw new Error('RECEIPT_TARGET_INVALID');
+    if (
+      exchange.client.vatNumber &&
+      (!exchange.representative?.name.trim() || !exchange.representative.capacity.trim())
+    )
+      throw new Error('CLIENT_REPRESENTATIVE_REQUIRED');
+    const line = (l: (typeof exchange.incoming)[number]) => ({
+      name: l.name,
+      quantity: l.quantity,
+      valueCents: l.valueCents,
+      series: l.series,
+      identifier: l.identifier,
+    });
+    return clean({
+      reference: exchange.reference,
+      occurredAt: exchange.occurredAt,
+      client: exchange.client,
+      representative: exchange.representative,
+      outgoing: exchange.outgoing.map(line),
+      incoming: exchange.incoming.map(line),
+      items: [...exchange.outgoing, ...exchange.incoming].map((l) => ({ name: l.name })),
+      direction: exchange.direction,
+      cashCents: exchange.cashCents,
+      bankCents: exchange.bankCents,
+      signatory: {
+        firstName: signatory.firstName,
+        lastName: signatory.lastName,
+        capacity: signatory.capacity,
+      },
+      signatureRequired: true,
+    });
+  }
   if (type === 'consignment_return') {
     const operation = await ctx.db.get(targetId as Id<'consignmentReturns'>);
     if (!operation || operation.completedAt) throw new Error('RETURN_ALREADY_COMPLETED');
@@ -37,15 +72,46 @@ async function snapshot(
     if (!dossier) throw new Error('RECEIPT_TARGET_INVALID');
     const client = await ctx.db.get(dossier.sellerId);
     if (!client) throw new Error('CLIENT_NOT_FOUND');
-    const items = await Promise.all(operation.itemIds.map(id => ctx.db.get(id)));
-    if (items.some(i => !i || i.consignmentId !== dossier._id || i.status !== 'available')) throw new Error('ITEM_UNAVAILABLE');
-    return clean({ reference: `RET-${dossier.reference}-${operation._id}`, occurredAt: operation.occurredAt,
-      client: {name: client.name,email:client.email,phone:client.phone,address:client.address},
-      signatory: {firstName:signatory.firstName,lastName:signatory.lastName,capacity:signatory.capacity},
-      title: 'Bon de restitution', signatureRequired: true,
-      items: items.map(i=>({name:i!.name})),
-      lines: items.map(i=>({label:i!.name,detail:[i!._id,i!.series,i!.identifier,i!.condition,i!.gradingCompany,i!.gradingGrade,i!.gradingCertificate].filter(Boolean).join(' / ')})),
-      totals: [], notes: [`Dépôt : ${dossier.reference}`, `État à la remise : ${operation.conditionNotes}`, 'Le déposant accuse réception des articles listés. Cette restitution ne constitue ni une vente ni un reversement.'],
+    const items = await Promise.all(operation.itemIds.map((id) => ctx.db.get(id)));
+    if (items.some((i) => !i || i.consignmentId !== dossier._id || i.status !== 'available'))
+      throw new Error('ITEM_UNAVAILABLE');
+    return clean({
+      reference: `RET-${dossier.reference}-${operation._id}`,
+      occurredAt: operation.occurredAt,
+      client: {
+        name: client.name,
+        email: client.email,
+        phone: client.phone,
+        address: client.address,
+      },
+      signatory: {
+        firstName: signatory.firstName,
+        lastName: signatory.lastName,
+        capacity: signatory.capacity,
+      },
+      title: 'Bon de restitution',
+      signatureRequired: true,
+      items: items.map((i) => ({ name: i!.name })),
+      lines: items.map((i) => ({
+        label: i!.name,
+        detail: [
+          i!._id,
+          i!.series,
+          i!.identifier,
+          i!.condition,
+          i!.gradingCompany,
+          i!.gradingGrade,
+          i!.gradingCertificate,
+        ]
+          .filter(Boolean)
+          .join(' / '),
+      })),
+      totals: [],
+      notes: [
+        `Dépôt : ${dossier.reference}`,
+        `État à la remise : ${operation.conditionNotes}`,
+        'Le déposant accuse réception des articles listés. Cette restitution ne constitue ni une vente ni un reversement.',
+      ],
     });
   }
   const row =
@@ -70,7 +136,14 @@ async function snapshot(
   return clean({
     reference: row.reference,
     occurredAt: row.occurredAt,
-    ...('status' in row ? { status: row.status, buyerNote: row.buyerNote, sellerNote: row.sellerNote } : { notes: row.notes, dueAt: row.dueAt, contractTerms: row.contractTerms, contractRevision: row.contractRevision }),
+    ...('status' in row
+      ? { status: row.status, buyerNote: row.buyerNote, sellerNote: row.sellerNote }
+      : {
+          notes: row.notes,
+          dueAt: row.dueAt,
+          contractTerms: row.contractTerms,
+          contractRevision: row.contractRevision,
+        }),
     client: {
       name: client.name,
       email: client.email,
@@ -113,6 +186,10 @@ export const prepare = internalMutation({
   args: { ownerId: v.string(), kind, targetId: v.string(), identity: v.any() },
   handler: async (ctx, args) => {
     const content = await snapshot(ctx, args.ownerId, args.kind, args.targetId);
+    if (args.kind === 'exchange') {
+      const exchange = await ctx.db.get(args.targetId as Id<'exchanges'>);
+      if (exchange?.signedReceiptId) throw new Error('ALREADY_SIGNED');
+    }
     const id = await ctx.db.insert('signedReceipts', {
       ...args,
       snapshot: content,
@@ -182,13 +259,27 @@ export const sign = internalMutation({
       canonical(row.snapshot)
     )
       throw new Error('RECEIPT_CHANGED');
+    if (row.kind === 'exchange') {
+      const exchange = await ctx.db.get(row.targetId as Id<'exchanges'>);
+      if (!exchange || exchange.signedReceiptId) throw new Error('ALREADY_SIGNED');
+      await ctx.db.patch(exchange._id, { signedReceiptId: row._id, signedAt: Date.now() });
+    }
     if (row.kind === 'consignment_return') {
       const operation = (await ctx.db.get(row.targetId as Id<'consignmentReturns'>))!;
       for (const itemId of operation.itemIds) {
-        await ctx.db.patch(itemId, {status:'returned',returnedAt:operation.occurredAt});
-        await ctx.db.insert('consignmentEvents', {ownerId:args.ownerId,operationId:`${operation.operationId}:${itemId}`,operationDigest:operation.operationDigest,itemId,kind:'return',occurredAt:operation.occurredAt,authorizationNote:`Bon de restitution ${row._id} - ${operation.conditionNotes}`,createdAt:Date.now()});
+        await ctx.db.patch(itemId, { status: 'returned', returnedAt: operation.occurredAt });
+        await ctx.db.insert('consignmentEvents', {
+          ownerId: args.ownerId,
+          operationId: `${operation.operationId}:${itemId}`,
+          operationDigest: operation.operationDigest,
+          itemId,
+          kind: 'return',
+          occurredAt: operation.occurredAt,
+          authorizationNote: `Bon de restitution ${row._id} - ${operation.conditionNotes}`,
+          createdAt: Date.now(),
+        });
       }
-      await ctx.db.patch(operation._id,{completedAt:Date.now()});
+      await ctx.db.patch(operation._id, { completedAt: Date.now() });
     }
     await ctx.db.patch(args.id, {
       signedAt: Date.now(),
@@ -215,7 +306,7 @@ export const archive = internalMutation({
     if (row.kind === 'consignment') {
       const dossier = await ctx.db.get(row.targetId as Id<'consignments'>);
       if (dossier?.flowVersion === 2 && dossier.contractRevision === row.snapshot.contractRevision)
-        await ctx.db.patch(dossier._id, {contractStatus:'signed'});
+        await ctx.db.patch(dossier._id, { contractStatus: 'signed' });
     }
   },
 });

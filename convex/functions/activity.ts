@@ -2,9 +2,10 @@ import {query} from './_generated/server';
 import {requireLiveSession} from './sessionGuard';
 import {activityHistoryArgs,historyOptions,historyMatches,historyBase,knownAmount,sumKnown} from '../shared/activityHistory';
 import type {ActivityHistoryRow,ActivityHistorySource} from '../../packages/domain/src/history';
-const tables={purchases:'purchases',sales:'sales',consignments:'consignments',payments:'consignmentPayments',events:'consignmentEvents',receipts:'supplierReceipts',gifts:'stockGifts',openings:'stockOpenings'} as const;
+const tables={exchanges:'exchanges',purchases:'purchases',sales:'sales',consignments:'consignments',payments:'consignmentPayments',events:'consignmentEvents',receipts:'supplierReceipts',gifts:'stockGifts',openings:'stockOpenings'} as const;
 async function project(ctx:any,source:ActivityHistorySource,r:any):Promise<ActivityHistoryRow>{
  let row=historyBase(source,r);
+ if(source==='exchanges') return knownAmount({...row,title:`Échange · ${r.client.name}`,reference:r.reference,sellerId:r.sellerId,sellerName:r.client.name,status:'recorded',note:`Complément ${r.direction==='received'?'reçu':r.direction==='paid'?'versé':'nul'}`},r.cashCents+r.bankCents);
  if(source==='purchases'||source==='consignments'){
   const seller=await ctx.db.get(r.sellerId);row={...row,reference:r.reference,sellerId:r.sellerId,sellerName:seller?.name,title:r.reference||seller?.name||'Dossier',origins:[source==='purchases'?'purchase':'consignment'],status:source==='purchases'?r.status:r.flowVersion===2&&r.contractStatus!=='signed'?'pending':'open',consignmentId:source==='consignments'?r._id:undefined,purchaseId:source==='purchases'?r._id:undefined};
   if(source==='purchases'){const items=await ctx.db.query('items').withIndex('by_purchase',(q:any)=>q.eq('purchaseId',r._id)).take(201);if(items.length>200)row={...row,amountStatus:'detail-required',detailsIncomplete:true};else row=knownAmount(row,sumKnown(items.map((i:any)=>i.purchasePriceCents)));}

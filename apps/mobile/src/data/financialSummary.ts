@@ -7,6 +7,7 @@ export function financialSummary(path:string,body:Record<string,any>) {
   if(known(body.amountCents))total=body.amountCents;
   else if(known(body.salePriceCents))total=body.salePriceCents;
   if(known(body.quantity))units=body.quantity;
+  if(path==='/exchanges'){total=sum([body.cashCents,body.bankCents]);label=body.direction==='paid'?'Complément versé':'Complément reçu';}
   if(path==='/sales/payment')total=sum([body.cashCents,body.transferCents]);
   if(path==='/consignments/returns/prepare'&&Array.isArray(body.itemIds))units=body.itemIds.length;
   if(Array.isArray(body.items)) {

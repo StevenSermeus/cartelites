@@ -50,7 +50,7 @@ export function ExportsPage({ id: _id }: { id?: 'exports' }) {
       <section className="detail-panel export-panel">
         <FileSpreadsheet size={32} aria-hidden="true" />
         <h2>Classeur de la boutique</h2>
-        <p>Achats, ventes, stock, dépôts, commissions, reversements, soldes et contacts.</p>
+        <p>Achats, ventes, échanges, stock, dépôts, commissions, reversements, soldes et contacts.</p>
         <p className="muted-note">
           Un fichier Excel, avec une feuille par rubrique, sur tout l’historique de la boutique.
         </p>

@@ -12,5 +12,5 @@ export type RootStack = {
   ContactEditor: { id?: string; purchaseDraftId?: string };
   Workspace: NavigatorScreenParams<MainTabs> | undefined;
 } & {
-  [K in SecondaryPage]: undefined;
+  [K in SecondaryPage]: K extends 'exchanges' ? { id?: string } | undefined : undefined;
 };

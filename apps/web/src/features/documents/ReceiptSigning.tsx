@@ -7,12 +7,16 @@ import { validSignature, type Signature } from '../../../../../packages/domain/s
 import type { SignatoryProfile } from '../../receiptPdf';
 
 type Request = <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
-type Kind = 'purchase' | 'consignment' | 'consignment_return';
+type Kind = 'exchange' | 'purchase' | 'consignment' | 'consignment_return';
 type Draft = {
   id: string;
   consent: string;
   pdfBase64: string;
-  snapshot: { reference: string; client: { name: string; email?: string } };
+  snapshot: {
+    reference: string;
+    representative?: { name: string; capacity: string };
+    client: { name: string; email?: string };
+  };
 };
 type Signed = {
   id: string;
@@ -56,7 +60,7 @@ function pdfUrl(base64: string) {
 }
 export function parseSignaturePath(path: string): { kind: Kind; targetId: string } | null {
   const match =
-    /^\/admin\/signature\/(purchase|consignment|consignment_return)\/([a-zA-Z0-9_-]+)\/?$/.exec(
+    /^\/admin\/signature\/(exchange|purchase|consignment|consignment_return)\/([a-zA-Z0-9_-]+)\/?$/.exec(
       path,
     );
   return match ? { kind: match[1] as Kind, targetId: match[2] } : null;
@@ -123,13 +127,17 @@ export function ReceiptSigningPage({
     items: { purchasePriceCents?: number | null }[];
   } | null>(null);
   const [purchaseStatus, setPurchaseStatus] = useState<string | null>(null);
-  const needsProfile = profile && (!profile.firstName.trim() || !profile.lastName.trim() || !profile.capacity.trim());
+  const needsProfile =
+    profile && (!profile.firstName.trim() || !profile.lastName.trim() || !profile.capacity.trim());
   const canPrepare =
-    kind !== 'purchase' || (purchaseStatus !== null && purchaseStatus !== 'cancelled');
+    (kind !== 'exchange' || signed.length === 0) &&
+    (kind !== 'purchase' || (purchaseStatus !== null && purchaseStatus !== 'cancelled'));
   const back =
-    kind === 'purchase'
-      ? `/admin/purchases/${encodeURIComponent(targetId)}`
-      : '/admin/consignments';
+    kind === 'exchange'
+      ? `/admin/exchanges?id=${encodeURIComponent(targetId)}`
+      : kind === 'purchase'
+        ? `/admin/purchases/${encodeURIComponent(targetId)}`
+        : '/admin/consignments';
   const refresh = async () =>
     setSigned(
       await request<Signed[]>(`/receipts?kind=${kind}&targetId=${encodeURIComponent(targetId)}`),
@@ -289,7 +297,11 @@ export function ReceiptSigningPage({
         <div>
           <a href={back}>← Retour au dossier</a>
           <p className="signing-eyebrow">
-            {kind === 'purchase' ? 'BORDEREAU DE RACHAT' : 'BON DE DÉPÔT-VENTE'}
+            {kind === 'exchange'
+              ? 'BORDEREAU D’ÉCHANGE'
+              : kind === 'purchase'
+                ? 'BORDEREAU DE RACHAT'
+                : 'BON DE DÉPÔT-VENTE'}
           </p>
           <h1>Signature du document</h1>
         </div>
@@ -378,9 +390,15 @@ export function ReceiptSigningPage({
       {!draft && !completed && canPrepare && (
         <section className="signing-welcome">
           <h2>{needsProfile ? 'Votre identité boutique' : 'Vérifier et signer le bordereau'}</h2>
-          <p>{needsProfile ? 'Renseignez votre nom et votre qualité avant de signer.' : 'Lisez le document, puis recueillez les deux signatures.'}</p>
+          <p>
+            {needsProfile
+              ? 'Renseignez votre nom et votre qualité avant de signer.'
+              : 'Lisez le document, puis recueillez les deux signatures.'}
+          </p>
           {needsProfile ? (
-            <a className="signing-primary-link" href="/admin/settings/signature">Compléter mon profil</a>
+            <a className="signing-primary-link" href="/admin/settings/signature">
+              Compléter mon profil
+            </a>
           ) : (
             <button disabled={busy} onClick={() => void run(prepare)}>
               Préparer le document à signer
@@ -397,7 +415,11 @@ export function ReceiptSigningPage({
         <section className="signing-workspace">
           <div className="signing-document-summary">
             <strong>{draft.snapshot.reference}</strong>
-            <span>{draft.snapshot.client.name}</span>
+            <span>
+              {draft.snapshot.client.name}
+              {draft.snapshot.representative &&
+                ` · Représentée par ${draft.snapshot.representative.name} (${draft.snapshot.representative.capacity})`}
+            </span>
             <span>Copie à : {draft.snapshot.client.email || 'aucune adresse renseignée'}</span>
           </div>
           {step === 0 && (
@@ -481,8 +503,10 @@ export function ReceiptSigningPage({
             <>
               <h2>3. Au client de signer</h2>
               <p>
-                {draft.snapshot.client.name}, signez dans le cadre avec le stylet, la souris ou
-                votre doigt.
+                {draft.snapshot.representative
+                  ? `${draft.snapshot.representative.name} (${draft.snapshot.representative.capacity}), pour ${draft.snapshot.client.name}`
+                  : draft.snapshot.client.name}
+                , signez dans le cadre avec le stylet, la souris ou votre doigt.
               </p>
               <SignaturePad
                 label="Signature du client"
@@ -508,11 +532,13 @@ export function ReceiptSigningPage({
                   {draft.snapshot.client.email || 'aucune adresse — remise manuelle nécessaire'}
                 </strong>{' '}
                 sera tenté.{' '}
-                {kind === 'consignment_return'
-                  ? 'La signature retire les articles restitués du stock.'
-                  : kind === 'consignment'
-                    ? 'Le contrat signé et archivé rend les articles disponibles à la vente.'
-                    : 'La validation du stock reste distincte.'}
+                {kind === 'exchange'
+                  ? 'Les mouvements de cet échange sont déjà enregistrés ; la signature complète son dossier.'
+                  : kind === 'consignment_return'
+                    ? 'La signature retire les articles restitués du stock.'
+                    : kind === 'consignment'
+                      ? 'Le contrat signé et archivé rend les articles disponibles à la vente.'
+                      : 'La validation du stock reste distincte.'}
               </p>
               <div className="signing-actions">
                 <button className="secondary" disabled={busy} onClick={() => setStep(1)}>

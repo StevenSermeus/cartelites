@@ -1,3 +1,4 @@
+import { exchangeStoredLine } from './exchangeValidators';
 import { cashbookTables } from '../shared/cashbookSchema';
 import { marketTables } from '../shared/marketCapture';
 import { catalogTables } from '../shared/catalogSchema';
@@ -11,6 +12,18 @@ import { salePaymentStatusValidator, salePaymentValidator } from './salePayments
 
 export default defineSchema({
   ...cashbookTables,
+  exchanges: defineTable({
+    representative: v.optional(v.object({ name: v.string(), capacity: v.string() })),
+    signedReceiptId: v.optional(v.id('signedReceipts')),
+    signedAt: v.optional(v.number()),
+    ownerId: v.string(), operationId: v.string(), operationDigest: v.string(), sellerId: v.id('sellers'),
+    reference: v.string(), occurredAt: v.number(), createdAt: v.number(),
+    client: v.object({ name: v.string(), email: v.optional(v.string()), phone: v.optional(v.string()), address: v.optional(v.string()), vatNumber: v.optional(v.string()) }),
+    outgoing: v.array(exchangeStoredLine), incoming: v.array(exchangeStoredLine),
+    outgoingCostCents: v.number(), transferredCostCents: v.number(), realizedGainCents: v.number(),
+    direction: v.union(v.literal('none'), v.literal('received'), v.literal('paid')),
+    cashCents: v.number(), bankCents: v.number(),
+  }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_date', ['occurredAt']).index('by_seller', ['sellerId']),
   ...marketTables,
   ...catalogTables,
   ...activityTables,
@@ -79,6 +92,7 @@ export default defineSchema({
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     address: v.optional(v.string()),
+    vatNumber: v.optional(v.string()),
     createdAt: v.number(),
   })
     .index('by_owner', ['ownerId'])
@@ -100,6 +114,8 @@ export default defineSchema({
     .index('by_owner', ['ownerId'])
     .index('by_seller', ['sellerId']),
   items: defineTable({
+    exchangeId: v.optional(v.id('exchanges')),
+    tradeValueCents: v.optional(v.number()),
     publicId: v.optional(v.string()),
     labelPrintedAt: v.optional(v.number()),
     labelPriceCents: v.optional(v.union(v.number(), v.null())),
@@ -390,7 +406,7 @@ export default defineSchema({
     .index('by_seller', ['sellerId']),
   signedReceipts: defineTable({
     ownerId: v.string(),
-    kind: v.union(v.literal('purchase'), v.literal('consignment'), v.literal('consignment_return')),
+    kind: v.union(v.literal('exchange'), v.literal('purchase'), v.literal('consignment'), v.literal('consignment_return')),
     targetId: v.string(),
     snapshot: v.any(),
     identity: v.any(),

@@ -1,4 +1,6 @@
 export type ActivityKind =
+  | 'exchange-in'
+  | 'exchange-out'
   | 'acquisition'
   | 'sale'
   | 'sale-cancellation'
@@ -143,6 +145,8 @@ export function itemActivityPage(value: unknown): ItemActivityPage {
   };
 }
 const labels: Record<ActivityKind, string> = {
+  'exchange-in': 'Reçu en échange',
+  'exchange-out': 'Donné en échange',
   acquisition: 'Entrée en stock',
   sale: 'Vente',
   'sale-cancellation': 'Annulation de vente',
@@ -169,6 +173,7 @@ export function lotOriginLabel(lot: StockLot) {
     ? 'Solde initial repris'
     : ((
         {
+          exchange: 'Reçu en échange',
           purchase: 'Rachat',
           supplier: 'Achat fournisseur',
           consignment: 'Dépôt-vente',
@@ -180,6 +185,7 @@ export function lotOriginLabel(lot: StockLot) {
 export const activitySourceLabel = (type: string) =>
   (
     ({
+      exchanges: 'Échange',
       purchases: 'Acquisition',
       supplierReceipts: 'Facture fournisseur',
       consignments: 'Dépôt-vente',
@@ -203,6 +209,7 @@ export function nextActivityPage(cursors: (string | undefined)[], cursor: string
 }
 
 const sourceDestinations = {
+  exchanges: { screen: 'exchanges', label: 'Ouvrir l’échange' },
   purchases: { screen: 'PurchaseDetail', label: 'Ouvrir le rachat' },
   sales: { screen: 'SaleDetail', label: 'Ouvrir la vente' },
   consignments: { screen: 'DepositDetail', label: 'Ouvrir le dépôt' },

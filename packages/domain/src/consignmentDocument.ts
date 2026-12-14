@@ -6,6 +6,7 @@ import { signaturePdf, type ReceiptSignatures } from "./signature";
 export type ConsignmentDocumentInput = {
   title: string;
   clientLabel?: string;
+  clientSignatory?: string;
   reference: string;
   occurredAt: number;
   client: { name: string; email?: string; phone?: string; address?: string };
@@ -15,6 +16,7 @@ export type ConsignmentDocumentInput = {
   signatory?: { firstName: string; lastName: string; capacity: string };
   signatures?: ReceiptSignatures;
   signatureRequired?: boolean;
+  keepLinesTogether?: boolean;
 };
 const plain = (s: string) =>
   s
@@ -53,13 +55,17 @@ export function createConsignmentDocumentPdf(
 ): string {
   const { brand, legal } = identity;
   const rows: { text: string; bold?: boolean }[] = [];
+  const blocks: (typeof rows)[] = [];
   for (const line of input.lines) {
+    const start = rows.length;
     rows.push(
       ...wrap(line.label).map((text) => ({ text, bold: true })),
       ...wrap(line.detail).map((text) => ({ text })),
       { text: "" },
     );
+    blocks.push(rows.slice(start));
   }
+  const totalsStart = rows.length;
   rows.push(
     ...input.totals.flatMap((t) =>
       wrap(t).map((text) => ({ text, bold: true })),
@@ -67,6 +73,7 @@ export function createConsignmentDocumentPdf(
     { text: "" },
     ...input.notes.flatMap((t) => wrap(t).map((text) => ({ text }))),
   );
+  blocks.push(rows.slice(totalsStart));
   const headerLines = [
     `${legal.companyName} ${legal.legalForm} | BCE ${legal.registration} | TVA ${legal.vatNumber}`,
     `${legal.address} | ${legal.email}`,
@@ -82,8 +89,17 @@ export function createConsignmentDocumentPdf(
     throw new Error("Coordonnées trop longues pour le document.");
   const signing = input.signatureRequired || !!input.signatures;
   const groups: (typeof rows)[] = [];
-  for (let i = 0; i < rows.length; i += capacity)
-    groups.push(rows.slice(i, i + capacity));
+  if (input.keepLinesTogether) {
+    for (const block of blocks) {
+      if (!groups.length || groups.at(-1)!.length + block.length > capacity) groups.push([]);
+      for (let offset = 0; offset < block.length; offset += capacity) {
+        if (offset) groups.push([]);
+        groups.at(-1)!.push(...block.slice(offset, offset + capacity));
+      }
+    }
+  } else {
+    for (let i = 0; i < rows.length; i += capacity) groups.push(rows.slice(i, i + capacity));
+  }
   if (!groups.length) groups.push([]);
   if (signing && groups.at(-1)!.length > finalCapacity) groups.push([]);
   const ids = groups.map((_, i) => 6 + i * 2);
@@ -129,13 +145,13 @@ export function createConsignmentDocumentPdf(
     if (signing && index === groups.length - 1) {
       const signatories = [
         `${input.signatory?.firstName ?? ""} ${input.signatory?.lastName ?? ""}`,
-        input.client.name,
+        input.clientSignatory ?? input.client.name,
       ];
       for (const [i, x] of [40, 305].entries()) {
         commands.push(
           `${rgb(brand.colors.border)} RG 0.6 w ${x} 50 250 175 re S`,
         );
-        draw(x + 10, 205, 10, i === 0 ? "BOUTIQUE" : "DÉPOSANT", true);
+        draw(x + 10, 205, 10, i === 0 ? "BOUTIQUE" : (input.clientLabel ?? "DÉPOSANT").toUpperCase(), true);
         wrap(signatories[i], 38)
           .slice(0, 3)
           .forEach((line, j) => draw(x + 10, 189 - j * 11, 9, line));

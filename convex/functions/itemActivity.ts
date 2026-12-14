@@ -2,11 +2,13 @@ import {makeFunctionReference} from 'convex/server';
 import {mutation as baseMutation,internalMutation as baseInternalMutation} from './_generated/server';
 import {v} from 'convex/values';
 import {putActivity,withActivity,rebuildActivity,refreshActivity} from '../shared/itemActivity';
-const tables=['items','stockLots','sales','stockGifts','stockOpenings','consignmentEvents','saleCancellations','purchases'] as const;
+const tables=['exchanges','items','stockLots','sales','stockGifts','stockOpenings','consignmentEvents','saleCancellations','purchases'] as const;
 export const projectActivity=(ctx:any,table:string,row:any):Promise<void>=>refreshActivity(ctx,table,row,projectSource);
 async function projectSource(ctx:any,table:string,r:any):Promise<void>{
  const put=(suffix:string,itemId:string,kind:string,quantityDelta:number|null,occurredAt:number|null,extra:any={})=>putActivity(ctx,{key:`${table}:${r._id}:${suffix}`,itemId,kind,quantityDelta,occurredAt,source:{type:table,id:r._id},...extra});
- if(table==='items'){
+ if(table==='exchanges'){
+  for(const [side,kind,sign] of [['outgoing','exchange-out',-1],['incoming','exchange-in',1]] as const) for(const [index,line] of r[side].entries()) if(line.itemId) await put(`${side}:${index}`,line.itemId,kind,sign*line.quantity,r.occurredAt,{reference:r.reference});
+ }else if(table==='items'){
   if(r.origin==='supplier')return;
   const purchaseId=r.purchaseId??r.removedPurchaseId,p=purchaseId?await ctx.db.get(purchaseId):null;
   const consignment=r.consignmentId?await ctx.db.get(r.consignmentId):null;
@@ -24,7 +26,7 @@ async function projectSource(ctx:any,table:string,r:any):Promise<void>{
    await ctx.scheduler.runAfter(0,makeFunctionReference<'mutation'>('itemActivity:refreshPurchase'),{jobId});
   }
  }else if(table==='stockLots'){
-  if(r.openingId)return;
+  if(r.openingId || (await ctx.db.get(r.itemId))?.exchangeId)return;
   const receipt=r.receiptId?await ctx.db.get(r.receiptId):null;
   await put('received',r.itemId,receipt?'acquisition':'opening-balance',r.received,r.occurredAt,{lotId:r._id,source:receipt?{type:'supplierReceipts',id:receipt._id}:{type:table,id:r._id},reference:receipt?.reference,incomplete:!receipt});
  }else if(table==='sales'){

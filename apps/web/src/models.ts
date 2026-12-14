@@ -1,6 +1,8 @@
 import type { BusinessLanguage, CatalogueReference } from '../../../packages/domain/src/index';
 import { type SalePayment } from './salePayment';
 export type Item = {
+  exchangeId?: string;
+  tradeValueCents?: number;
   revision?: number;
   productRevision?: number;
   catalogueReference?: CatalogueReference;
@@ -43,7 +45,7 @@ export type Item = {
   vatRegime: 'margin' | 'other';
 };
 type GradingCompany = string;
-export type Client = { _id: string; name: string; email?: string; phone?: string; address?: string };
+export type Client = { _id: string; name: string; email?: string; phone?: string; address?: string; vatNumber?: string };
 export type PurchaseDraft = {
   included?: boolean;
   key: string;

@@ -36,7 +36,7 @@ async function project(ctx:any,source:ActivityHistorySource,r:any):Promise<{row:
  return {row,search};
 }
 export const browse=query({args:activityHistoryArgs,handler:async(ctx,input)=>{
- await actor(ctx);const {args,signature,options}=historyOptions(input);let source=ctx.db.query(tables[args.source]);
+ await actor(ctx);const {args,signature,options}=historyOptions(input);if(args.source==='exchanges')return {items:[],isDone:true,nextCursor:null,order:'recorded-desc' as const};let source=ctx.db.query(tables[args.source]);
  const filtered=args.source==='purchases'?source.filter(q=>q.eq(q.field('type'),'buyback')):args.source==='receipts'?source.filter(q=>q.eq(q.field('type'),'supplier')):args.source==='gifts'||args.source==='openings'?source.filter(q=>q.eq(q.field('kind'),args.source==='gifts'?'gift':'display-opening')):args.source==='events'?source.filter(q=>q.or(q.eq(q.field('action'),'consignment.return'),q.eq(q.field('action'),'consignment.terms'),q.eq(q.field('action'),'legacy-import:consignmentEvents'))):source;
  const page=await filtered.order('desc').paginate({...options,numItems:args.source==='sales'?Math.min(options.numItems,10):options.numItems}),items=[];for(const r of page.page){const value=await project(ctx,args.source,r);if(value&&historyMatches(value.row,args,value.search))items.push(value.row);}
  return {items,isDone:page.isDone,nextCursor:page.isDone?null:JSON.stringify({signature,value:page.continueCursor}),order:'recorded-desc' as const};

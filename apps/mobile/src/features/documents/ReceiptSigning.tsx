@@ -31,6 +31,9 @@ type Draft = {
   pdfBase64: string;
   snapshot: {
     reference: string;
+    representative?: { name: string; capacity: string };
+    cashCents?: number;
+    bankCents?: number;
     client: { name: string; email?: string };
     items: {
       name: string;
@@ -81,7 +84,7 @@ export function ReceiptSigning({
   onSigned,
   onSignedPending,
 }: {
-  kind: 'purchase' | 'consignment' | 'consignment_return';
+  kind: 'exchange' | 'purchase' | 'consignment' | 'consignment_return';
   targetId: string;
   allowSigning?: boolean;
   onSigned?: (pdf: string) => void;
@@ -184,13 +187,18 @@ export function ReceiptSigning({
     setDraft(d);
     setReference(d.snapshot.reference);
     setSummary({
-      name: d.snapshot.client.name,
+      name: d.snapshot.representative
+        ? `${d.snapshot.representative.name} (${d.snapshot.representative.capacity}), pour ${d.snapshot.client.name}`
+        : d.snapshot.client.name,
       count: d.snapshot.items.length,
-      amount: totalKnownCost(
-        d.snapshot.items.map((item) =>
-          kind === 'purchase' ? item.purchasePriceCents : item.askingPriceCents,
-        ),
-      ),
+      amount:
+        kind === 'exchange'
+          ? (d.snapshot.cashCents ?? 0) + (d.snapshot.bankCents ?? 0)
+          : totalKnownCost(
+              d.snapshot.items.map((item) =>
+                kind === 'purchase' ? item.purchasePriceCents : item.askingPriceCents,
+              ),
+            ),
     });
     setDocumentAvailable(false);
     setSignedPdf(null);
@@ -580,8 +588,7 @@ export function ReceiptSigning({
                       true,
                     )}
                     <Text style={{ color: colors.secondary, fontSize: 13, lineHeight: 18 }}>
-                      Après l’enregistrement, revenez à ce rachat et touchez « Faire signer le
-                      client ».
+                      Après l’enregistrement, revenez à ce dossier et ouvrez à nouveau les signatures.
                     </Text>
                   </View>
                 )}
@@ -629,7 +636,9 @@ export function ReceiptSigning({
                             ? 'Lire le document'
                             : step === 1
                               ? 'Votre confirmation'
-                              : draft.snapshot.client.name}
+                              : draft.snapshot.representative
+                                ? `${draft.snapshot.representative.name} (${draft.snapshot.representative.capacity}), pour ${draft.snapshot.client.name}`
+                                : draft.snapshot.client.name}
                         </Text>
                         <Text
                           style={[
@@ -786,11 +795,13 @@ export function ReceiptSigning({
                           ]}
                         >
                           L’original signé sera conservé et une copie sera envoyée au client.{' '}
-                          {kind === 'consignment_return'
-                            ? 'La signature retire les articles restitués du stock.'
-                            : kind === 'consignment'
-                              ? 'Le contrat signé et archivé rend les articles disponibles à la vente.'
-                              : 'La validation du stock reste distincte.'}
+                          {kind === 'exchange'
+                            ? 'Les mouvements de cet échange sont déjà enregistrés ; la signature complète son dossier.'
+                            : kind === 'consignment_return'
+                              ? 'La signature retire les articles restitués du stock.'
+                              : kind === 'consignment'
+                                ? 'Le contrat signé et archivé rend les articles disponibles à la vente.'
+                                : 'La validation du stock reste distincte.'}
                         </Text>
                       </>
                     )}

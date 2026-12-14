@@ -1,4 +1,4 @@
-export type ExportResource = 'purchases' | 'sales' | 'stock' | 'stockLots' | 'consignments' | 'payments' | 'contacts';
+export type ExportResource = 'exchanges' | 'purchases' | 'sales' | 'stock' | 'stockLots' | 'consignments' | 'payments' | 'contacts';
 /** Excel dates have no timezone. Export civil dates as ISO text rather than shifting the shop day. */
 export function exportDate(value: number | null | undefined, timezone: string): string {
   if (typeof value !== 'number' || !Number.isFinite(value)) return '';

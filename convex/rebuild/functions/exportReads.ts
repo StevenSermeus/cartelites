@@ -7,6 +7,7 @@ import {exportArgs,exportOptions,exportResult,apportionedPayment} from '../../sh
 const flatItem=(ctx:QueryCtx,item:Doc<'stockItems'>)=>itemRecord(ctx,item,{photos:false});
 export const page=query({args:exportArgs,handler:async(ctx,args)=>{
  await actor(ctx);const {resource,options}=exportOptions(args);
+ if(resource==='exchanges')return exportResult(resource,{isDone:true,continueCursor:''},[]);
  if(resource==='stockLots'){
   const raw=await ctx.db.query('stockLots').paginate(options);
   return exportResult(resource,raw,raw.page.map(l=>({_id:l._id,itemId:l.stockItemId,remainingQuantity:l.remainingQuantity,remainingCostCents:l.remainingCostCents})));

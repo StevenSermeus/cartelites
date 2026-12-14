@@ -11,6 +11,7 @@ import { formatShopMoney, formatShopDate } from '../../theme/shopFormatting';
 import { financialSummary } from '../../data/financialSummary';
 
 const labels: Record<string, string> = {
+  '/exchanges': 'Échange',
   '/purchases': 'Rachat',
   '/sales': 'Vente',
   '/sales/bulk': 'Panier de vente',

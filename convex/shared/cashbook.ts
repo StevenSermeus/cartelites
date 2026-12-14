@@ -163,6 +163,16 @@ export function cashbookDefinitions(
           if (purchase.status === 'active' && !purchases.has(purchase._id))
             purchases.set(purchase._id, await purchaseInfo(ctx, purchase, canonical));
         }
+        let exchangesCashReceivedCents = 0, exchangesBankReceivedCents = 0, exchangesCashPaidCents = 0, exchangesBankPaidCents = 0;
+        if (!canonical) for (const exchange of await dayRows(ctx, 'exchanges', 'by_date', 'occurredAt', day)) {
+          if (exchange.direction === 'received') {
+            exchangesCashReceivedCents = sum([exchangesCashReceivedCents, exchange.cashCents]);
+            exchangesBankReceivedCents = sum([exchangesBankReceivedCents, exchange.bankCents]);
+          } else if (exchange.direction === 'paid') {
+            exchangesCashPaidCents = sum([exchangesCashPaidCents, exchange.cashCents]);
+            exchangesBankPaidCents = sum([exchangesBankPaidCents, exchange.bankCents]);
+          }
+        }
         const list = [...purchases.values()];
         return {
           day,
@@ -171,11 +181,12 @@ export function cashbookDefinitions(
           salesBankCents,
           purchasesCashCents,
           purchasesBankCents,
+          exchangesCashReceivedCents, exchangesBankReceivedCents, exchangesCashPaidCents, exchangesBankPaidCents,
           ...cashbookTotals(
-            salesCashCents,
-            salesBankCents,
-            purchasesCashCents,
-            purchasesBankCents,
+            sum([salesCashCents, exchangesCashReceivedCents]),
+            sum([salesBankCents, exchangesBankReceivedCents]),
+            sum([purchasesCashCents, exchangesCashPaidCents]),
+            sum([purchasesBankCents, exchangesBankPaidCents]),
             settings,
           ),
           unknownSales,

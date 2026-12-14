@@ -5,7 +5,7 @@ import { request, updateSeller, type Seller } from '../../data/apiRepository';
 import { captureAccountScope } from '../../auth/session';
 import { FormField } from '../../components/forms/FormField';
 import { LoadState } from '../../components/workspace/LoadState';
-type Draft = { name: string; email: string; phone: string; address: string };
+type Draft = { name: string; email: string; phone: string; address: string; vatNumber: string };
 export function ContactForm({
   contact,
   onSaved,
@@ -18,6 +18,7 @@ export function ContactForm({
     email: contact?.email ?? '',
     phone: contact?.phone ?? '',
     address: contact?.address ?? '',
+    vatNumber: contact?.vatNumber ?? '',
   });
   const intent = useRef<object | null>(null),
     lock = useRef(false);
@@ -39,6 +40,7 @@ export function ContactForm({
         email: draft.email.trim() || undefined,
         phone: draft.phone.trim() || undefined,
         address: draft.address.trim() || undefined,
+      vatNumber: draft.vatNumber.trim().toUpperCase() || undefined,
       };
       if (!contact) intent.current ??= { operationId: Crypto.randomUUID(), ...payload };
       const result = contact
@@ -58,7 +60,7 @@ export function ContactForm({
   }
   return (
     <>
-      {(['name', 'email', 'phone', 'address'] as const).map((field, index) => (
+      {(['name', 'email', 'phone', 'address', 'vatNumber'] as const).map((field, index) => (
         <FormField
           key={field}
           label={
@@ -67,6 +69,7 @@ export function ContactForm({
               'Adresse e-mail (facultatif)',
               'Téléphone (facultatif)',
               'Adresse (facultatif)',
+              'Numéro de TVA (entreprise, facultatif)',
             ][index]
           }
           multiline={field === 'address'}

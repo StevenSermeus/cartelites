@@ -1,9 +1,9 @@
 /** A disposable read projection of existing ledgers; never an inventory authority. */
 import {defineTable} from 'convex/server';
 import {v} from 'convex/values';
-export const activityKinds=['acquisition','sale','sale-cancellation','gift','gift-reversal','opening','opening-reversal','consignment-return','consignment-terms','purchase-correction','opening-balance'] as const;
-export const activitySources=['items','stockItems','stockLots','stockMovements','purchases','supplierReceipts','consignments','consignmentReturns','sales','stockGifts','stockOpenings','consignmentEvents','stockOperations','auditEvents'] as const;
-const originTables=['items','stockLots','sales','stockGifts','stockOpenings','consignmentEvents','saleCancellations','purchases','stockMovements','stockOperations','auditEvents'] as const;
+export const activityKinds=['exchange-in','exchange-out','acquisition','sale','sale-cancellation','gift','gift-reversal','opening','opening-reversal','consignment-return','consignment-terms','purchase-correction','opening-balance'] as const;
+export const activitySources=['exchanges','items','stockItems','stockLots','stockMovements','purchases','supplierReceipts','consignments','consignmentReturns','sales','stockGifts','stockOpenings','consignmentEvents','stockOperations','auditEvents'] as const;
+const originTables=['exchanges','items','stockLots','sales','stockGifts','stockOpenings','consignmentEvents','saleCancellations','purchases','stockMovements','stockOperations','auditEvents'] as const;
 const literalUnion=(values:readonly string[])=>v.union(...values.map(value=>v.literal(value)));
 export const activityTables={
  itemActivity:defineTable({key:v.string(),originTable:literalUnion(originTables),originId:v.string(),itemId:v.string(),kind:literalUnion(activityKinds),occurredAt:v.union(v.number(),v.null()),quantityDelta:v.union(v.number(),v.null()),source:v.object({type:literalUnion(activitySources),id:v.string()}),lotId:v.optional(v.string()),reference:v.optional(v.string()),counterpartItemId:v.optional(v.string()),reversesId:v.optional(v.string()),incomplete:v.boolean()}).index('by_key',['key']).index('by_origin',['originTable','originId']).index('by_lot_kind',['lotId','kind']).index('by_item_date',['itemId','occurredAt']).index('by_item_incomplete',['itemId','incomplete']),

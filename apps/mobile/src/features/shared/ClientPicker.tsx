@@ -43,7 +43,8 @@ export function ClientPicker({
   const [name, setName] = useState(''),
     [email, setEmail] = useState(''),
     [phone, setPhone] = useState(''),
-    [address, setAddress] = useState('');
+    [address, setAddress] = useState(''),
+    [vatNumber, setVatNumber] = useState('');
   const [saving, setSaving] = useState(false),
     [error, setError] = useState('');
   const savingLock = useRef(false);
@@ -62,6 +63,7 @@ export function ClientPicker({
         email: email.trim() || undefined,
         phone: phone.trim() || undefined,
         address: address.trim() || undefined,
+        vatNumber: vatNumber.trim().toUpperCase() || undefined,
       };
       const result = await createSeller(input);
       const client = { ...input, _id: result.id };
@@ -73,6 +75,7 @@ export function ClientPicker({
       setEmail('');
       setPhone('');
       setAddress('');
+      setVatNumber('');
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Création impossible.');
     } finally {
@@ -182,6 +185,7 @@ export function ClientPicker({
                     onChangeText={setAddress}
                     editable={!saving}
                   />
+                  <Field label="Numéro de TVA (entreprise)" value={vatNumber} onChangeText={setVatNumber} editable={!saving} />
                   <Text style={[{ color: colors.text }, styles.hint]}>
                     L’adresse e-mail permet d’envoyer son exemplaire signé au client.
                   </Text>
@@ -228,6 +232,7 @@ export function ClientPicker({
           </View>
           <View style={styles.flex}>
             <Text style={[{ color: colors.text }, styles.name]}>{selected.name}</Text>
+            {!!selected.vatNumber && <Text style={{ color: colors.secondary }}>Entreprise · TVA {selected.vatNumber}</Text>}
             <Text style={[{ color: colors.text }, styles.hint]}>
               {[selected.email, selected.phone].filter(Boolean).join(' · ') ||
                 'Coordonnées non renseignées'}

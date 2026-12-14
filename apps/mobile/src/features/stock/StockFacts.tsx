@@ -19,7 +19,7 @@ export function StockFacts({ item }: { item: Item }) {
     ],
     [
       'Origine',
-      (
+      item.exchangeId ? 'Échange' : (
         { purchase: 'Rachat', supplier: 'Fournisseur', consignment: 'Dépôt-vente' } as Record<
           string,
           string
@@ -39,6 +39,7 @@ export function StockFacts({ item }: { item: Item }) {
           ],
         ]
       : []),
+    ...(item.exchangeId ? [['Valeur de trade du lot reçu', formatShopMoney((item.tradeValueCents ?? 0) / 100)]] : []),
     ['Catalogue', item.hiddenFromCatalogue ? 'Masqué' : 'Visible'],
   ];
   return (

@@ -20,6 +20,7 @@ import {
 } from 'lucide-react-native';
 import type { PageId } from '@tcg-marge/navigation';
 const icons = {
+  exchanges: ArrowDownUp,
   cashbook: HandCoins,
   home: House,
   sell: ShoppingBag,

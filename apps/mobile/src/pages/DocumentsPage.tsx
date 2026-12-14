@@ -205,7 +205,7 @@ function DocumentDetail({ row }: { row: Document }) {
       {row.targetId && row.kind === 'receipt' && (
         <ReceiptSigning
           kind={
-            row.documentKind === 'consignment'
+            row.documentKind === 'exchange' ? 'exchange' : row.documentKind === 'consignment'
               ? 'consignment'
               : row.documentKind === 'consignment_return'
                 ? 'consignment_return'

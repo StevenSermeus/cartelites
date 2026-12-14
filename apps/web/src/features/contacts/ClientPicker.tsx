@@ -10,6 +10,7 @@ export type PickerClient = {
   email?: string;
   phone?: string;
   address?: string;
+  vatNumber?: string;
   detail?: string;
 };
 export function ClientPicker({
@@ -70,6 +71,7 @@ export function ClientPicker({
           <span>
             {selected ? [selected.email, selected.phone].filter(Boolean).join(' · ') : ''}
           </span>
+          {selected?.vatNumber && <span>Entreprise · TVA {selected.vatNumber}</span>}
           {selected?.address && <span>{selected.address}</span>}
           {selected?.detail && <span>{selected.detail}</span>}
           {error && (

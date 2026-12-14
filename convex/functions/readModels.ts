@@ -14,7 +14,7 @@ function resourceOf(value: string): Resource {
   return value as Resource;
 }
 export async function itemRecord(ctx: QueryCtx, item: Doc<'items'>) {
-  const source = item.consignmentId ? await ctx.db.get(item.consignmentId) : item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
+  const source = item.exchangeId ? await ctx.db.get(item.exchangeId) : item.consignmentId ? await ctx.db.get(item.consignmentId) : item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
   const seller = source ? await ctx.db.get(source.sellerId) : null;
   const photos = await ctx.db.query('attachments').withIndex('by_item', q => q.eq('itemId', item._id)).take(11);
   return { ...item, origin: item.origin ?? 'purchase', productType: item.productType ?? 'card', purchasePriceCents: item.purchasePriceCents ?? 0,
@@ -131,7 +131,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     const date = Number(row.occurredAt ?? row.purchaseOccurredAt ?? row.createdAt);
     if((args.from!==undefined||args.to!==undefined)&&!Number.isFinite(date))return false;
     if (args.from !== undefined && date < args.from || args.to !== undefined && date > args.to) return false;
-    const haystack = normalize([row._id, row.name, row.email, row.phone, row.address, row.reference, row.sellerName, row.customerName, row.itemName, row.series, row.identifier, row.gradingCertificate, row.purchaseReference].join(' '));
+    const haystack = normalize([row._id, row.name, row.email, row.phone, row.address, row.vatNumber, row.reference, row.sellerName, row.customerName, row.itemName, row.series, row.identifier, row.gradingCertificate, row.purchaseReference].join(' '));
     return words.every(word => haystack.includes(word));
   });
   return { items, nextCursor: raw.isDone ? null : JSON.stringify({ signature, value: raw.continueCursor }), isDone: raw.isDone };

@@ -1,5 +1,5 @@
 /** Staff history transport. Source records remain authoritative; these are read DTOs. */
-export const activityHistorySources=['purchases','sales','consignments','payments','events','receipts','gifts','openings'] as const;
+export const activityHistorySources=['exchanges','purchases','sales','consignments','payments','events','receipts','gifts','openings'] as const;
 export type ActivityHistorySource=typeof activityHistorySources[number];
 export type HistoryOrigin='purchase'|'supplier'|'consignment';
 export type ActivityHistoryStatus='active'|'pending'|'cancelled'|'open'|'closed'|'recorded';

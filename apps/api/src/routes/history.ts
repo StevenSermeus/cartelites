@@ -4,7 +4,7 @@ import {makeFunctionReference} from 'convex/server';
 import type {Variables} from '../auth/middleware.js';
 import {env} from '../env.js';
 // Mirrors the shared domain union; backend capability validation is authoritative.
-const activityHistorySources=['purchases','sales','consignments','payments','events','receipts','gifts','openings'] as const;
+const activityHistorySources=['exchanges','purchases','sales','consignments','payments','events','receipts','gifts','openings'] as const;
 const paging={size:z.coerce.number().int().min(1).max(50).default(25),cursor:z.string().max(10000).optional()};
 const filters=z.object({...paging,search:z.string().max(200).optional(),from:z.coerce.number().int().nonnegative().optional(),to:z.coerce.number().int().nonnegative().optional(),status:z.enum(['all','active','pending','cancelled','open','closed','recorded']).optional(),origin:z.enum(['all','purchase','supplier','consignment']).optional(),paymentStatus:z.enum(['all','received','pending','unknown']).optional(),eventKind:z.enum(['all','return','terms']).optional()}).strict();
 export function registerHistoryRoutes(app:OpenAPIHono<{Variables:Variables}>){

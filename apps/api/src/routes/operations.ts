@@ -1,3 +1,4 @@
+import { registerExchangeRoutes } from './exchanges.js';
 import { registerCashbookRoutes } from './cashbook.js';
 import { CatalogueReferenceSchema } from './catalogueReference.js';
 import { registerHistoryRoutes } from './history.js';
@@ -20,6 +21,7 @@ const seller = z.object({
   email: z.string().email().optional(),
   phone: z.string().optional(),
   address: z.string().optional(),
+                vatNumber: z.string().trim().max(40).optional(),
 });
 const purchase = z.object({
   payment: z.object({ day: z.string().date(), cashCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER), bankCents: z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER) }).optional(),
@@ -136,6 +138,7 @@ export function operationRoutes(repo: ConvexAccountRepository) {
   const app = new OpenAPIHono<{ Variables: Variables }>();
   app.use('*', authMiddleware(repo));
   registerCashbookRoutes(app);
+  registerExchangeRoutes(app);
   registerExportRoutes(app);
   registerHistoryRoutes(app);
   registerPaginatedReads(app);
@@ -510,6 +513,7 @@ export function operationRoutes(repo: ConvexAccountRepository) {
                 email: z.string().email().optional(),
                 phone: z.string().optional(),
                 address: z.string().optional(),
+                vatNumber: z.string().trim().max(40).optional(),
               }),
             },
           },

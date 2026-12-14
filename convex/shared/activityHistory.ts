@@ -1,8 +1,8 @@
 import {v} from 'convex/values';
 import {activityHistorySources,type ActivityHistoryQuery,type ActivityHistoryRow} from '../../packages/domain/src/history';
 export const activityHistoryArgs={source:v.string(),size:v.optional(v.number()),cursor:v.optional(v.string()),search:v.optional(v.string()),from:v.optional(v.number()),to:v.optional(v.number()),status:v.optional(v.string()),origin:v.optional(v.string()),paymentStatus:v.optional(v.string()),eventKind:v.optional(v.string())};
-const statuses:Record<string,string[]>={purchases:['pending','active','cancelled'],sales:['active','cancelled'],consignments:['pending','open','closed'],payments:['recorded'],events:['recorded'],receipts:['active'],gifts:['active','cancelled'],openings:['active','cancelled']};
-const origins:Record<string,string[]>={purchases:['purchase'],sales:['purchase','supplier','consignment'],consignments:['consignment'],payments:['consignment'],events:['consignment'],receipts:['supplier'],gifts:['purchase','supplier'],openings:['supplier']};
+const statuses:Record<string,string[]>={exchanges:['recorded'],purchases:['pending','active','cancelled'],sales:['active','cancelled'],consignments:['pending','open','closed'],payments:['recorded'],events:['recorded'],receipts:['active'],gifts:['active','cancelled'],openings:['active','cancelled']};
+const origins:Record<string,string[]>={exchanges:[],purchases:['purchase'],sales:['purchase','supplier','consignment'],consignments:['consignment'],payments:['consignment'],events:['consignment'],receipts:['supplier'],gifts:['purchase','supplier'],openings:['supplier']};
 export function historyOptions(input:any){
  const args={...input,size:input.size??25,search:input.search??'',status:input.status??'all',origin:input.origin??'all',paymentStatus:input.paymentStatus??'all',eventKind:input.eventKind??'all'};
  if(!activityHistorySources.includes(args.source)||!Number.isInteger(args.size)||args.size<1||args.size>50||args.search.length>200||(args.cursor?.length??0)>10000)throw new Error('INVALID_HISTORY_FILTER');

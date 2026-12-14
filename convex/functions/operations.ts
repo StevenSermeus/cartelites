@@ -53,6 +53,7 @@ export const createSeller = mutation({
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     address: v.optional(v.string()),
+    vatNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     const ownerId = await requireOwner(ctx);
@@ -72,6 +73,7 @@ export const createSeller = mutation({
     return ctx.db.insert('sellers', {
       ...args,
       operationDigest,
+      vatNumber: args.vatNumber?.trim().toUpperCase() || undefined,
       name,
       ownerId,
       createdAt: Date.now(),
@@ -86,6 +88,7 @@ export const updateSeller = mutation({
     email: v.optional(v.string()),
     phone: v.optional(v.string()),
     address: v.optional(v.string()),
+    vatNumber: v.optional(v.string()),
   },
   handler: async (ctx, args) => {
     await requireOwner(ctx);
@@ -100,6 +103,7 @@ export const updateSeller = mutation({
       email: args.email?.trim() || undefined,
       phone: args.phone?.trim() || undefined,
       address: args.address?.trim() || undefined,
+      vatNumber: args.vatNumber?.trim().toUpperCase() || undefined,
     });
     return sellerId;
   },

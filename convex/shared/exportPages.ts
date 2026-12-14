@@ -1,5 +1,5 @@
 import {v} from 'convex/values';
-export const exportResources=['purchases','sales','stock','stockLots','consignments','payments','contacts'] as const;
+export const exportResources=['exchanges','purchases','sales','stock','stockLots','consignments','payments','contacts'] as const;
 export type ExportResource=typeof exportResources[number];
 export const exportArgs={resource:v.string(),size:v.optional(v.number()),cursor:v.optional(v.string())};
 export function exportOptions(args:{resource:string;size?:number;cursor?:string}){

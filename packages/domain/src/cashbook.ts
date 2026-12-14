@@ -17,6 +17,10 @@ export type CashbookDay = {
     cashCount?: CashCount | null;
     revision: number;
   } | null;
+  exchangesCashReceivedCents?: number;
+  exchangesBankReceivedCents?: number;
+  exchangesCashPaidCents?: number;
+  exchangesBankPaidCents?: number;
   salesCashCents: number;
   salesBankCents: number;
   purchasesCashCents: number;

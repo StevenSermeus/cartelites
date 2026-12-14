@@ -222,12 +222,14 @@ export const detail = query({
       .query('stockLots')
       .withIndex('by_item', (q) => q.eq('itemId', itemId))
       .collect();
+    const exchange = item.exchangeId ? await ctx.db.get(item.exchangeId) : null;
     return {
       item,
       lots: await Promise.all(
         lots.map(async (l) => ({
           ...l,
-          receipt: l.receiptId ? await ctx.db.get(l.receiptId) : null,
+          source: item.exchangeId ? { kind: 'exchange', operationId: item.exchangeId } : undefined,
+          receipt: exchange ? { reference: exchange.reference, supplier: exchange.client.name } : l.receiptId ? await ctx.db.get(l.receiptId) : null,
         })),
       ),
       openings: await ctx.db
