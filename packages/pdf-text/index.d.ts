@@ -5,3 +5,8 @@ export class PdfUnicodeText {
   draw(text: string, x: number, y: number, size: number, bold?: boolean): string;
   finish(objects: string[]): void;
 }
+
+export class PdfTextError extends Error {
+  readonly code: 'PDF_UNSUPPORTED_CHARACTER';
+  constructor(character: string);
+}

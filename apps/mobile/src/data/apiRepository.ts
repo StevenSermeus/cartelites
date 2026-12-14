@@ -1,3 +1,4 @@
+import type { PurchaseSummary } from '../../../../packages/domain/src/purchaseSummary';
 import type { BusinessLanguage } from '../../../../packages/domain/src/scannerLanguages';
 import type { CatalogueReference } from '@tcg-marge/domain';
 import { shareScopedFile } from './scopedShare';
@@ -147,6 +148,7 @@ export type PurchaseItem = {
   photos?: Attachment[];
 };
 export type Purchase = {
+  summary?: PurchaseSummary;
   buyerNote?: string;
   sellerNote?: string;
   _id: string;
@@ -290,6 +292,7 @@ async function requestTransport<T = unknown>(
   if (!response.ok) {
     const payload = await scopedJson<{
       error?: string;
+      message?: string;
       conflictId?: string;
     }>(response, scope, {});
     if (
@@ -350,6 +353,8 @@ async function requestTransport<T = unknown>(
       INVALID_LABEL_SELECTION: 'Sélection d’étiquettes invalide. Actualisez le stock.',
     };
     const error = new Error(
+      (['PDF_UNSUPPORTED_CHARACTER', 'PDF_LAYOUT_INVALID'].includes(payload.error ?? '') ? payload.message : undefined) ||
+      (payload.error === 'RECEIPT_UNAVAILABLE' ? 'La préparation du document a échoué. Réessayez ; si le problème persiste, indiquez la référence du rachat.' : undefined) ||
       (payload.error && messages[payload.error]) ||
         payload.error ||
         `Le serveur a refusé l’opération (${response.status}).`,

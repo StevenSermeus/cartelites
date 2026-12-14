@@ -1,3 +1,4 @@
+import { PdfTextError } from '@tcg-marge/pdf-text';
 import { createExchangeReceiptPdf, type ExchangeReceipt } from '../receipts/exchangeReceipt.js';
 import {
   createConsignmentDocumentPdf,
@@ -159,7 +160,12 @@ export function receiptRoutes(repo: ConvexAccountRepository) {
     await next();
   });
   app.onError((error, c) => {
-    const code = [
+    const renderMessage = error instanceof PdfTextError ? error.message : [
+      'Les coordonnees du bordereau sont trop longues pour tenir sur une page.',
+      'La description d’une carte est trop longue pour tenir sur une page.',
+      'Les couleurs du bordereau doivent être au format #RRGGBB.',
+    ].includes(error.message) ? error.message : undefined;
+    const code = error instanceof PdfTextError ? error.code : renderMessage ? 'PDF_LAYOUT_INVALID' : [
       'CLIENT_REPRESENTATIVE_REQUIRED',
       'SIGNATORY_REQUIRED',
       'PURCHASE_COST_UNKNOWN',
@@ -175,7 +181,7 @@ export function receiptRoutes(repo: ConvexAccountRepository) {
       'RECEIPT_ITEMS_LIMIT',
     ].find((code) => error.message.includes(code));
     return c.json(
-      { error: code ?? 'RECEIPT_UNAVAILABLE' },
+      { error: code ?? 'RECEIPT_UNAVAILABLE', ...(renderMessage ? { message: renderMessage } : {}) },
       code?.startsWith('ARCHIVE_') ? 503 : 409,
     );
   });

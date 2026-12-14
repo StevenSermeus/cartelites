@@ -102,21 +102,46 @@ export function PurchaseDetailPage() {
           />
           <section className="purchase-dossier-summary">
             <div>
-              <span>
-                {purchase.hasMoreItems ? 'Montant partiel non affiché' : 'Montant du rachat'}
-              </span>
+              <span>Montant du rachat</span>
               <strong>
-                {!purchase.hasMoreItems &&
-                purchase.items.every((item) => item.purchasePriceCents != null)
-                  ? formatMoney(
-                      purchase.items.reduce((total, item) => total + item.purchasePriceCents!, 0),
-                    )
+                {purchase.summary?.totalCostCents != null
+                  ? formatMoney(purchase.summary.totalCostCents)
                   : 'Coût à compléter'}
               </strong>
+              <small>{purchase.summary?.itemCount ?? purchase.items.length} article(s)</small>
+            </div>
+            <div>
+              <span>Versement enregistré</span>
+              <strong>
+                {purchase.summary?.payment
+                  ? formatMoney(purchase.summary.payment.totalCents)
+                  : 'Non renseigné'}
+              </strong>
+              {purchase.summary?.payment && (
+                <small>
+                  Espèces {formatMoney(purchase.summary.payment.cashCents)} · Virement{' '}
+                  {formatMoney(purchase.summary.payment.bankCents)}
+                </small>
+              )}
+              {purchase.summary?.paymentNeedsReview && (
+                <small role="status">
+                  Le versement diffère du montant actuel : à vérifier dans le livre de caisse.
+                </small>
+              )}
+            </div>
+            <div>
+              <span>Bénéfice potentiel brut</span>
+              <strong>
+                {purchase.summary?.potentialProfitCents != null
+                  ? formatMoney(purchase.summary.potentialProfitCents)
+                  : 'À compléter'}
+              </strong>
               <small>
-                {purchase.items.length}
-                {purchase.hasMoreItems ? '+' : ''} article(s)
+                {purchase.summary?.expectedSalesCents != null
+                  ? `Ventes prévues : ${formatMoney(purchase.summary.expectedSalesCents)}`
+                  : `${purchase.summary?.missingPrices ?? 0} prix de vente à renseigner`}
               </small>
+              <small>Pour tout le rachat aux prix affichés, avant TVA et frais.</small>
             </div>
             <p>
               {purchase.status === 'pending'

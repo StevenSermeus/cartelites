@@ -1,3 +1,4 @@
+import { summarizePurchase } from '../../packages/domain/src/purchaseSummary';
 import { normalizeStockSearch } from '../shared/stockSearch';
 import { stockAgeBuckets, addStockPotential } from '../../packages/domain/src/stockCashPotential';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
@@ -35,12 +36,18 @@ async function saleRecord(ctx: QueryCtx, sale: Doc<'sales'>) {
     vatRegime: item?.vatRegime, purchaseOccurredAt: item?.purchaseOccurredAt,
     sellerId: sale.sellerId ?? source?.sellerId, sellerName: source?.sellerName ?? '', purchaseReference: source?.purchaseReference ?? '' };
 }
-async function sourceRecord(ctx: QueryCtx, record: Doc<'purchases'> | Doc<'consignments'>, deposit: boolean) {
+async function sourceRecord(ctx: QueryCtx, record: Doc<'purchases'> | Doc<'consignments'>, deposit: boolean, includeSummary = false) {
   const seller = await ctx.db.get(record.sellerId);
   const items = deposit
     ? await ctx.db.query('items').withIndex('by_consignment', q => q.eq('consignmentId', record._id as Id<'consignments'>)).take(51)
     : await ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', record._id as Id<'purchases'>)).take(51);
-  return { ...record, sellerName: seller?.name ?? '', items: await Promise.all(items.slice(0, 50).map(i => itemRecord(ctx, i))), hasMoreItems: items.length > 50 };
+  let summary;
+  if (!deposit && includeSummary) {
+    const allItems = items.length <= 50 ? items : await ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', record._id as Id<'purchases'>)).collect();
+    const payment = await ctx.db.query('purchaseSettlements').withIndex('by_purchase', q => q.eq('purchaseId', record._id as Id<'purchases'>)).unique();
+    summary = summarizePurchase(allItems, payment);
+  }
+  return { ...record, ...(summary ? { summary } : {}), sellerName: seller?.name ?? '', items: await Promise.all(items.slice(0, 50).map(i => itemRecord(ctx, i))), hasMoreItems: items.length > 50 };
 }
 async function balanceRecord(ctx: QueryCtx, seller: Doc<'sellers'>) {
   // Aggregation stays server-side; only the scalar balance is returned, never the full ledger.
@@ -55,10 +62,10 @@ async function balanceRecord(ctx: QueryCtx, seller: Doc<'sellers'>) {
   return { _id: seller._id, sellerId: seller._id, sellerName: seller.name, earnedCents, paidCents, balanceCents: earnedCents - paidCents, hasDeposits };
 }
 type Row = Record<string, unknown>;
-async function enrich(ctx: QueryCtx, resource: Resource, record: unknown): Promise<Row> {
+async function enrich(ctx: QueryCtx, resource: Resource, record: unknown, includeSummary = false): Promise<Row> {
   if (resource === 'stock') return itemRecord(ctx, record as Doc<'items'>);
   if (resource === 'sales') return saleRecord(ctx, record as Doc<'sales'>);
-  if (resource === 'purchases' || resource === 'consignments') return sourceRecord(ctx, record as Doc<'purchases'> | Doc<'consignments'>, resource === 'consignments');
+  if (resource === 'purchases' || resource === 'consignments') return sourceRecord(ctx, record as Doc<'purchases'> | Doc<'consignments'>, resource === 'consignments', includeSummary);
   if (resource === 'balances') return balanceRecord(ctx, record as Doc<'sellers'>);
   if (resource === 'payments') {
     const payment = record as Doc<'consignmentPayments'>;
@@ -175,7 +182,7 @@ export const record = query({ args: { resource: v.string(), id: v.string() }, ha
   const resource = resourceOf(args.resource), id = ctx.db.normalizeId(tables[resource], args.id);
   if (!id) return null;
   const found = await ctx.db.get(id);
-  return found ? enrich(ctx, resource, found) : null;
+  return found ? enrich(ctx, resource, found, true) : null;
 } });
 
 export const dashboardSummary = query({ args: {}, handler: async ctx => {

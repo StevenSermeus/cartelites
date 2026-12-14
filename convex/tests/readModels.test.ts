@@ -178,3 +178,23 @@ test('sale search includes the displayed buyer name for active and cancelled sal
   const missing = await user.query(browse, { resource: 'sales', size: 20, search: 'autre client' });
   assert.equal(missing.items.length, 0);
 });
+
+test('purchase detail totals all articles and uses the recorded payment, beyond the 50 displayed items', async () => {
+  const t = convexTest(schema, modules), user = await authenticated(t, 'staff');
+  const id = await t.run(async ctx => {
+    const sellerId = await ctx.db.insert('sellers', { ownerId: 'staff', operationId: 's-summary', operationDigest: '', name: 'Client', createdAt: 1 });
+    const purchaseId = await ctx.db.insert('purchases', { ownerId: 'staff', operationId: 'p-summary', operationDigest: '', sellerId, reference: 'R-SUMMARY', occurredAt: 1, createdAt: 1, status: 'active' });
+    for (let i = 0; i < 55; i++) await ctx.db.insert('items', { purchaseId, ownerId: 'staff', operationId: `summary-${i}`, name: 'Carte', purchaseOccurredAt: 1, createdAt: 1, status: 'available', vatRegime: 'margin', purchasePriceCents: 100, askingPriceCents: 300 });
+    await ctx.db.insert('purchaseSettlements', { purchaseId, day: '2026-12-14', cashCents: 2000, bankCents: 3500, revision: 1, updatedAt: 1, updatedBy: 'staff' });
+    return purchaseId;
+  });
+  const result = await user.query(record, { resource: 'purchases', id });
+  assert.equal(result.items.length, 50);
+  assert.equal(result.hasMoreItems, true);
+  assert.equal(result.summary.itemCount, 55);
+  assert.equal(result.summary.totalCostCents, 5500);
+  assert.equal(result.summary.expectedSalesCents, 16500);
+  assert.equal(result.summary.potentialProfitCents, 11000);
+  assert.deepEqual(result.summary.payment, { day: '2026-12-14', cashCents: 2000, bankCents: 3500, totalCents: 5500 });
+  assert.equal(result.summary.paymentNeedsReview, false);
+});

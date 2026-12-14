@@ -17,7 +17,25 @@ const utf16 = (text) =>
     text.charCodeAt(i).toString(16).padStart(4, '0'),
   ).join('');
 export const normalizePdfText = (text) =>
-  text.normalize('NFC').replace(/[’‘]/g, "'").replace(/[–—]/g, '-');
+  text
+    .normalize('NFC')
+    // Copy/paste and localized formatting introduce nonprinting characters.
+    // They must not be sent to a glyph font as if they were visible letters.
+    .replace(/[\p{Cf}\uFE00-\uFE0F\u{E0100}-\u{E01EF}]/gu, '')
+    .replace(/\s/gu, ' ')
+    .replace(/\p{Cc}/gu, '')
+    .replace(/[’‘]/g, "'")
+    .replace(/[–—]/g, '-');
+
+export class PdfTextError extends Error {
+  code = 'PDF_UNSUPPORTED_CHARACTER';
+  constructor(character) {
+    super(
+      `Le caractère « ${character} » (U+${character.codePointAt(0).toString(16).toUpperCase()}) n’est pas disponible dans la police PDF.`,
+    );
+    this.name = 'PdfTextError';
+  }
+}
 const units = (text) => [...text].reduce((n, c) => n + (c.codePointAt(0) > 255 ? 2 : 1), 0);
 
 /** Retain Unicode, wrap CJK at glyph boundaries, and never split a surrogate pair. */
@@ -85,8 +103,7 @@ export class PdfUnicodeText {
     const key = `${character}:${bold}`;
     if (this.glyphs.has(key)) return this.glyphs.get(key);
     const source = unicodeFont().charToGlyph(character);
-    if (!source.index)
-      throw new Error(`Le caractère « ${character} » n’est pas disponible dans la police PDF.`);
+    if (!source.index) throw new PdfTextError(character);
     let group = this.groups.at(-1);
     if (!group || group.length === 255) {
       group = [];

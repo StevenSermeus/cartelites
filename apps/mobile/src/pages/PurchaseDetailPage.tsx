@@ -62,6 +62,37 @@ export function PurchaseDetailPage({
             description={purchase.sellerName}
             onPress={() => navigation.navigate('ContactDetail', { id: purchase.sellerId })}
           />
+          <RecordCard
+            title="Montant du rachat"
+            value={
+              purchase.summary?.totalCostCents != null
+                ? formatShopMoney(purchase.summary.totalCostCents / 100)
+                : 'Coût à compléter'
+            }
+            description={`${purchase.summary?.itemCount ?? purchase.items.length} article(s)`}
+          />
+          <RecordCard
+            title="Versement enregistré"
+            value={
+              purchase.summary?.payment
+                ? formatShopMoney(purchase.summary.payment.totalCents / 100)
+                : 'Non renseigné'
+            }
+            description={
+              purchase.summary?.payment
+                ? `Espèces ${formatShopMoney(purchase.summary.payment.cashCents / 100)} · Virement ${formatShopMoney(purchase.summary.payment.bankCents / 100)}${purchase.summary.paymentNeedsReview ? ' · Montant différent du rachat : à vérifier dans le livre de caisse.' : ''}`
+                : 'Aucun règlement renseigné dans le livre de caisse.'
+            }
+          />
+          <RecordCard
+            title="Bénéfice potentiel brut"
+            value={
+              purchase.summary?.potentialProfitCents != null
+                ? formatShopMoney(purchase.summary.potentialProfitCents / 100)
+                : 'À compléter'
+            }
+            description={`${purchase.summary?.expectedSalesCents != null ? `Ventes prévues ${formatShopMoney(purchase.summary.expectedSalesCents / 100)}` : `${purchase.summary?.missingPrices ?? 0} prix de vente à renseigner`}. Pour tout le rachat aux prix affichés, avant TVA et frais.`}
+          />
           <ReceiptSigning
             kind="purchase"
             targetId={id}

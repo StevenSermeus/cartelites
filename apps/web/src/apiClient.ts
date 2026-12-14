@@ -19,8 +19,10 @@ export async function rawRequest<T = unknown>(path: string, init: RequestInit = 
   assertAccountScope?.();
   csrfToken = r.headers.get('X-CSRF-Token') ?? csrfToken;
   if (!r.ok) {
-    const payload = (await r.json().catch(() => ({}))) as { error?: string };
+    const payload = (await r.json().catch(() => ({}))) as { error?: string; message?: string };
     const failure=(message:string)=>new RequestFailure(message,r.status,payload.error);
+    if (['PDF_UNSUPPORTED_CHARACTER', 'PDF_LAYOUT_INVALID'].includes(payload.error ?? '')) throw failure(payload.message || 'Le contenu du document ne peut pas être mis en page.');
+    if (payload.error === 'RECEIPT_UNAVAILABLE') throw failure('La préparation du document a échoué. Réessayez ; si le problème persiste, indiquez la référence du rachat.');
     if (payload.error === 'AUTH_SERVICE_UNAVAILABLE') throw failure('Le service de connexion est momentanément indisponible. Réessayez dans un instant.');
     if (payload.error === 'SALE_NOT_FOUND') throw failure('Cette vente est introuvable. Actualisez l’historique.');
     if (payload.error === 'LABEL_NOT_FOUND') throw failure('Carte introuvable.');

@@ -1,3 +1,4 @@
+import type { PurchaseSummary } from '../../../packages/domain/src/purchaseSummary';
 import type { BusinessLanguage, CatalogueReference } from '../../../packages/domain/src/index';
 import { type SalePayment } from './salePayment';
 export type Item = {
@@ -87,6 +88,7 @@ export type CatalogCard = {
   availableLanguages?: CatalogLanguage[];
 };
 export type Purchase = {
+  summary?: PurchaseSummary;
   hasMoreItems?: boolean;
   buyerNote?: string;
   sellerNote?: string;

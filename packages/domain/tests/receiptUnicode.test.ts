@@ -130,3 +130,17 @@ test('documents exceeding 255 distinct Unicode glyphs use separate embedded subs
   assert.equal(extract(pdf), text);
   assert.equal((pdf.match(/\/Subtype \/Type3/g) ?? []).length, 2);
 });
+
+test('pasted invisible characters and narrow spaces do not prevent receipt generation', () => {
+  const dirty = {
+    ...input,
+    client: { name: '山田\u200b 太郎\ufeff', address: 'Tokyo\u202f/\u200e東京都' },
+    items: [{ ...input.items[0], name: 'デオキシス\u200b ★\ufe0f', gradingNotes: 'FR\u2060 / JP' }],
+  };
+  for (const create of [apiPurchase, createPurchaseReceiptPdf]) {
+    const pdf = create(dirty, logo, identity);
+    assert.ok(pdf.startsWith('%PDF'));
+    assert.match(extract(pdf), /デオキシス ★/);
+  }
+  assert.doesNotThrow(() => new PdfUnicodeText().draw('1\u202f200\tEUR\n', 0, 0, 10));
+});
