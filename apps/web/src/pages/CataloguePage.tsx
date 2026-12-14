@@ -35,7 +35,7 @@ export function CataloguePage() {
     size: ['12', '24', '48'].includes(params.get('size') || '') ? params.get('size')! : '12',
     search: params.get('q') ?? '',
     tcg: params.get('tcg') ?? 'all',
-    sort: params.get('sort') ?? 'recent',
+    sort: params.get('sort') ?? 'recommended',
     gradingStatus: params.get('gradingStatus') ?? 'all',
   });
   for (const key of ['series', 'language', 'min', 'max', 'gradingCompany', 'gradingGrade'])
@@ -281,9 +281,10 @@ export function CataloguePage() {
           <label>
             Trier
             <select
-              value={params.get('sort') ?? 'recent'}
+              value={params.get('sort') ?? 'recommended'}
               onChange={(event) => change('sort', event.target.value)}
             >
+              <option value="recommended">Recommandées</option>
               <option value="recent">Nouveautés</option>
               <option value="name">Nom</option>
               <option value="price-asc">Prix croissant</option>

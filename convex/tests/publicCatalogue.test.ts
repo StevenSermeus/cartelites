@@ -215,3 +215,20 @@ test('large shared purchase is read once and only page photos are hydrated', asy
   assert.equal((await t.query(api.operations.publicCatalogue, args)).totalCount, 0,
     'eligibility must be checked afresh on the next query');
 });
+
+test('recommended is the default and promotes affordable AR before pagination', async () => {
+ const t=convexTest(schema,modules);
+ const ids=await t.run(async ctx=>{
+  const ids=[];
+  for(const [name,price] of [['Common',100],['Pikachu AR',2000],['Pikachu SAR',20000]] as const)ids.push(await ctx.db.insert('items',{
+   ownerId:'owner',operationId:name,origin:'supplier',quantity:1,purchaseOccurredAt:Date.now(),name,
+   askingPriceCents:price,vatRegime:'margin',status:'available',createdAt:Date.now(),
+  }));
+  return ids;
+ });
+ const args={paginationOpts:{numItems:1,cursor:null},search:'',gradingStatus:'all',gradingCompany:'',gradingGrade:''};
+ const first=await t.query(api.operations.publicCatalogue,args);
+ assert.equal(first.page[0].id,ids[1]);
+ const next=await t.query(api.operations.publicCatalogue,{...args,sort:'recommended',paginationOpts:{numItems:1,cursor:first.continueCursor}});
+ assert.equal(next.page[0].id,ids[2]);
+});

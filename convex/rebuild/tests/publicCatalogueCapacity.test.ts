@@ -104,3 +104,26 @@ test('budget bounds are independent of active filters and exclude hidden prices 
  assert.deepEqual(filtered.priceRange,all.priceRange);
  assert.equal(filtered.totalCount,0);
 });
+
+test('recommendations rank globally before paging and ignore hidden prices', async () => {
+ const {t,ids}=await largeFixture(3,1);
+ await t.run(async ctx=>{
+  for(const id of ids.items)await ctx.db.patch(id,{createdAt:Date.now()});
+  const ar=await ctx.db.get(ids.items[1]),sar=await ctx.db.get(ids.items[2]);
+  await ctx.db.patch(ar!.productId,{publicAttributes:{rarity:'AR'}});
+  await ctx.db.patch(sar!.productId,{variant:'SAR'});
+  await ctx.db.patch(ids.items[2],{askingPriceCents:20000});
+ });
+ const args={...base,sort:'recommended',paginationOpts:{numItems:1,cursor:null}};
+ const first=await t.query(query('operations:publicCatalogue'),args);
+ assert.equal(first.page[0].id,ids.items[1]);
+ const next=await t.query(query('operations:publicCatalogue'),{...args,paginationOpts:{numItems:1,cursor:first.continueCursor}});
+ assert.equal(next.page[0].id,ids.items[2]);
+ assert.equal((await t.query(query('operations:publicCatalogue'),{...args,sort:undefined})).page[0].id,ids.items[1]);
+ await t.run(ctx=>ctx.db.patch(ids.items[2],{askingPriceCents:2000}));
+ assert.equal((await t.query(query('operations:publicCatalogue'),args)).page[0].id,ids.items[1]);
+ await t.run(ctx=>ctx.db.patch(ids.items[1],{priceVisible:false}));
+ assert.equal((await t.query(query('operations:publicCatalogue'),args)).page[0].id,ids.items[2]);
+ await t.run(ctx=>ctx.db.patch(ids.items[0],{createdAt:Date.now()-150*86400000}));
+ assert.equal((await t.query(query('operations:publicCatalogue'),args)).page[0].id,ids.items[0]);
+});

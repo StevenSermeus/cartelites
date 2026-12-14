@@ -1,3 +1,4 @@
+import { catalogueRecommendationScore } from '../../../packages/domain/src/catalogueRanking';
 import { matchesCatalogueGrade } from '../../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions } from '../../../packages/domain/src/seriesFilter';
 /** Public catalogue projection. Never hydrate acquisition lines, contacts, terms or evidence.
@@ -66,7 +67,7 @@ export async function publicCataloguePage(ctx:QueryCtx,args:CatalogueArgs){
  if((args.paginationOpts.cursor?.length??0)>20||(args.paginationOpts.cursor!==null&&!/^\d+$/.test(args.paginationOpts.cursor))||!Number.isSafeInteger(offset)||offset<0)throw new Error('INVALID_CURSOR');
  if(args.search.length>200||(args.series?.length??0)>300||(args.language?.length??0)>20||args.gradingCompany.length>100||args.gradingGrade.length>100)throw new Error('INVALID_QUERY');
  if(args.tcg&&!['all','pokemon','riftbound','other'].includes(args.tcg)||!['all','graded','ungraded'].includes(args.gradingStatus))throw new Error('INVALID_QUERY');
- if(args.sort&&!['recent','name','price-asc','price-desc'].includes(args.sort))throw new Error('INVALID_SORT');
+ if(args.sort&&!['recommended','recent','name','price-asc','price-desc'].includes(args.sort))throw new Error('INVALID_SORT');
  for(const price of [args.minPrice,args.maxPrice])if(price!==undefined&&(!Number.isSafeInteger(price)||price<0))throw new Error('INVALID_PRICE');
  if(args.minPrice!==undefined&&args.maxPrice!==undefined&&args.minPrice>args.maxPrice)throw new Error('INVALID_PRICE');
  if(await catalogueImporting(ctx))return {page:[],totalCount:0,isDone:true,continueCursor:'0',gradingCompanies:[],languages:[],series:[],priceRange:{min:0,max:0}};
@@ -77,7 +78,9 @@ export async function publicCataloguePage(ctx:QueryCtx,args:CatalogueArgs){
  const languages=[...new Set(candidates.flatMap(({row})=>row.language?[row.language]:[]))].sort();
  const search=args.search.trim().toLocaleLowerCase();
  const filtered=candidates.filter(({row:item})=>(matchesSeries(item,args.series))&&(!args.language||item.language===args.language)&&(!args.tcg||args.tcg==='all'||itemTcg(item)===args.tcg)&&(!search||[item.name,item.description,item.series,item.identifier,item.gradingCompany,item.gradingGrade].join(' ').toLocaleLowerCase().includes(search))&&(args.minPrice===undefined||item.salePriceCents===undefined||item.salePriceCents>=args.minPrice)&&(args.maxPrice===undefined||item.salePriceCents===undefined||item.salePriceCents<=args.maxPrice)&&(args.gradingStatus!=='graded'||!!item.gradingCompany)&&(args.gradingStatus!=='ungraded'||!item.gradingCompany)&&(!args.gradingCompany||item.gradingCompany===args.gradingCompany)&&matchesCatalogueGrade(item.gradingGrade,args.gradingGrade));
- filtered.sort((a,b)=>(args.sort==='name'?a.row.name.localeCompare(b.row.name,'fr',{numeric:true}):args.sort==='price-asc'?(a.row.salePriceCents??Number.MAX_SAFE_INTEGER)-(b.row.salePriceCents??Number.MAX_SAFE_INTEGER):args.sort==='price-desc'?(b.row.salePriceCents??-1)-(a.row.salePriceCents??-1):b.createdAt-a.createdAt)||a.row.id.localeCompare(b.row.id));
+ const now=Date.now();
+ const scores=new Map(filtered.map(value=>[value.row.id,catalogueRecommendationScore({...value.row,stockedAt:value.createdAt},now)]));
+ filtered.sort((a,b)=>(args.sort==='name'?a.row.name.localeCompare(b.row.name,'fr',{numeric:true}):args.sort==='price-asc'?(a.row.salePriceCents??Number.MAX_SAFE_INTEGER)-(b.row.salePriceCents??Number.MAX_SAFE_INTEGER):args.sort==='price-desc'?(b.row.salePriceCents??-1)-(a.row.salePriceCents??-1):args.sort==='recent'?b.createdAt-a.createdAt:scores.get(b.row.id)!-scores.get(a.row.id)!)||a.row.id.localeCompare(b.row.id));
  const page=await Promise.all(filtered.slice(offset,offset+size).map(value=>reader.withPhotos(value)));
  const priceRange={min:0,max:candidates.reduce((max,{row})=>Math.max(max,row.salePriceCents??0),0)};
  return {page,gradingCompanies,languages,series,priceRange,totalCount:filtered.length,continueCursor:String(offset+page.length),isDone:offset+page.length>=filtered.length};

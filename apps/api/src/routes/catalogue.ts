@@ -9,7 +9,7 @@ const price = z.string().regex(/^\d+(?:\.\d{1,2})?$/).transform(value => Math.ro
   .refine(value => Number.isSafeInteger(value) && value >= 0);
 const catalogueQuery = z.object({
   tcg: z.enum(['all','pokemon','riftbound','other']).default('all'),
-  sort: z.enum(['recent','name','price-asc','price-desc']).optional(),
+  sort: z.enum(['recommended','recent','name','price-asc','price-desc']).optional(),
   size: z.coerce.number().int().min(1).max(48).default(12),
   cursor: z.string().regex(/^\d+$/).refine(value=>Number.isSafeInteger(Number(value))).optional(),
   series: z.string().max(300).optional(), search: z.string().max(200).default(''), language: z.string().max(20).optional(),

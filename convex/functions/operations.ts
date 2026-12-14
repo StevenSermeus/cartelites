@@ -1,3 +1,4 @@
+import { catalogueRecommendationScore } from '../../packages/domain/src/catalogueRanking';
 import { purchasePaymentValidator, insertPurchasePayment } from '../shared/purchasePayment';
 import { assertCatalogLink } from '../shared/catalogLinks';
 import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
@@ -839,6 +840,7 @@ export const publicCatalogue = query({
     gradingGrade: v.string(),
     sort: v.optional(
       v.union(
+        v.literal('recommended'),
         v.literal('recent'),
         v.literal('name'),
         v.literal('price-asc'),
@@ -876,8 +878,12 @@ export const publicCatalogue = query({
       .query('items')
       .withIndex('by_status', (q) => q.eq('status', 'available'))
       .collect();
-    if (args.sort)
-      items.sort((a, b) => {
+    const now = Date.now();
+    const scores = new Map(items.map(item => [item._id, catalogueRecommendationScore({
+      ...item, salePriceCents: item.priceVisible === false ? undefined : item.askingPriceCents,
+      stockedAt: item.createdAt ?? item._creationTime,
+    }, now)]));
+    items.sort((a, b) => {
         const order =
           args.sort === 'name'
             ? a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' })
@@ -887,7 +893,8 @@ export const publicCatalogue = query({
               : args.sort === 'price-desc'
                 ? (b.priceVisible === false ? -1 : (b.askingPriceCents ?? 0)) -
                   (a.priceVisible === false ? -1 : (a.askingPriceCents ?? 0))
-                : b._creationTime - a._creationTime;
+                : args.sort === 'recent' ? b._creationTime - a._creationTime
+                  : scores.get(b._id)! - scores.get(a._id)!;
         return order || a._id.localeCompare(b._id);
       });
     const gradingCompanies = new Set<string>(),
