@@ -163,3 +163,55 @@ test('public catalogue facets span pages and filters without exposing hidden gra
  assert.equal(empty.page.length,0);assert.deepEqual(empty.gradingCompanies,['CGC','PSA']);assert.deepEqual(empty.languages,['en','fr']);
  assert.equal(JSON.stringify(page).includes('PRIVATE'),false);
 });
+
+test('large shared purchase is read once and only page photos are hydrated', async () => {
+  const t = convexTest(schema, modules);
+  const purchaseId = await t.run(async ctx => {
+    const sellerId = await ctx.db.insert('sellers', {
+      ownerId: 'owner', operationId: 'bulk-seller', operationDigest: '{}', name: 'Seller', createdAt: 1,
+    });
+    const id = await ctx.db.insert('purchases', {
+      ownerId: 'owner', operationId: 'bulk', sellerId, occurredAt: 1,
+      reference: 'PRIVATE', status: 'active', createdAt: 1,
+      operationDigest: JSON.stringify({ items: Array.from({ length: 500 }, (_, i) => ({ name: `Card ${i}`, notes: 'x'.repeat(300) })) }),
+    });
+    for (let i = 0; i < 500; i++) await ctx.db.insert('items', {
+      ownerId: 'owner', operationId: `bulk-${i}`, purchaseId: id, purchaseOccurredAt: 1,
+      name: `Card ${i}`, askingPriceCents: 200, vatRegime: 'margin', status: 'available', createdAt: 1,
+    });
+    return id;
+  });
+  const { publicCatalogue } = await import('../functions/operations');
+  const args = { paginationOpts: { numItems: 12, cursor: null }, search: '', gradingStatus: 'all', gradingCompany: '', gradingGrade: '' };
+  let parentReads = 0, bytesRead = 0, photoQueries = 0;
+  const page = await t.run(async ctx => {
+    const db = new Proxy(ctx.db, { get(target, key) {
+      if (key === 'get') return async (id: any) => {
+        const row = await target.get(id);
+        if (id === purchaseId) parentReads++;
+        bytesRead += Buffer.byteLength(JSON.stringify(row));
+        assert.ok(bytesRead < 16777216, 'catalogue exceeded the Convex read budget');
+        return row;
+      };
+      if (key === 'query') return (table: any) => {
+        if (table === 'attachments') photoQueries++;
+        return target.query(table);
+      };
+      const value = (target as any)[key];
+      return typeof value === 'function' ? value.bind(target) : value;
+    }});
+    return (publicCatalogue as any)._handler({ ...ctx, db }, args);
+  });
+  assert.equal(parentReads, 1);
+  assert.ok(bytesRead < 1048576);
+  assert.equal(photoQueries, 12);
+  assert.equal(page.page.length, 12);
+  assert.equal(page.totalCount, 500);
+  assert.equal(page.continueCursor, '12');
+  assert.equal(page.isDone, false);
+  assert.ok(page.page.every((row: any) => row.hasPhoto === false));
+  assert.equal(JSON.stringify(page).includes('PRIVATE'), false);
+  await t.run(ctx => ctx.db.patch(purchaseId, { status: 'cancelled' }));
+  assert.equal((await t.query(api.operations.publicCatalogue, args)).totalCount, 0,
+    'eligibility must be checked afresh on the next query');
+});

@@ -20,7 +20,7 @@ export async function financialSnapshot(
   const client = await ctx.db.get(sellerId);
   if (!client) throw new Error("SELLER_NOT_FOUND");
   const [allSales, allPayments] = await Promise.all([
-    ctx.db.query("sales").collect(),
+    ctx.db.query("sales").withIndex("by_seller", (q) => q.eq("sellerId", sellerId)).collect(),
     ctx.db
       .query("consignmentPayments")
       .withIndex("by_seller", (q) => q.eq("sellerId", sellerId))

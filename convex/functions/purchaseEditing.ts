@@ -2,7 +2,7 @@ import { assertCatalogLink } from '../shared/catalogLinks';
 import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
 import { mutation } from './itemActivity';
 import { v } from 'convex/values';
-import { query } from './_generated/server';
+import { query } from './readQuery';
 import { stockOwner, checkReplay, integer } from './stockLedger';
 import { productFields } from './inventoryValidators';
 import type { Id } from './_generated/dataModel';

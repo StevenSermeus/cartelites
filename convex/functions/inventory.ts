@@ -5,7 +5,7 @@ import { mutation } from './itemActivity';
 import { shopDay } from './shopCalendar';
 import { v } from 'convex/values';
 import { paginationOptsValidator } from 'convex/server';
-import { query } from './_generated/server';
+import { query } from './readQuery';
 import type { Id } from './_generated/dataModel';
 import { productFields } from './inventoryValidators';
 import { stockOwner, checkReplay, integer, validDate, consume, restore } from './stockLedger';

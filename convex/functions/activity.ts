@@ -1,4 +1,4 @@
-import {query} from './_generated/server';
+import {query} from './readQuery';
 import {requireLiveSession} from './sessionGuard';
 import {activityHistoryArgs,historyOptions,historyMatches,historyBase,knownAmount,sumKnown} from '../shared/activityHistory';
 import type {ActivityHistoryRow,ActivityHistorySource} from '../../packages/domain/src/history';

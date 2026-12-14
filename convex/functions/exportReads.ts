@@ -1,7 +1,10 @@
-import {query,type QueryCtx} from './_generated/server';
+import {query,type QueryCtx} from './readQuery';
 import type {Doc} from './_generated/dataModel';
 import {requireLiveSession} from './sessionGuard';
 import {exportArgs,exportOptions,exportResult} from '../shared/exportPages';
+// Replay bodies are internal idempotency data, not export fields. Repeating a
+// full basket once per exported card can exceed the response-size limit.
+function sourceFields<T extends {operationDigest:string}>(row:T){const {operationDigest,...fields}=row;return fields;}
 async function flatItem(ctx:QueryCtx,item:Doc<'items'>){
  const source=item.exchangeId?await ctx.db.get(item.exchangeId):item.consignmentId?await ctx.db.get(item.consignmentId):item.purchaseId?await ctx.db.get(item.purchaseId):null;
  const seller=source?await ctx.db.get(source.sellerId):null;
@@ -29,8 +32,8 @@ export const page=query({args:exportArgs,handler:async(ctx,args)=>{
  const raw=await ctx.db.query('items').paginate(options),rows=[];
  for(const item of raw.page){
   if(resource==='stock'){if(item.status!=='available')continue;const dto=await flatItem(ctx,item);if(dto.sourceStatus==='active'&&!dto.contractPending)rows.push(dto);}
-  else if(resource==='purchases'&&item.purchaseId){const purchase=await ctx.db.get(item.purchaseId);if(!purchase)throw new Error('EXPORT_REFERENCE_MISSING');rows.push({...purchase,exportRowId:item._id,sellerName:(await ctx.db.get(purchase.sellerId))?.name??'',items:[await flatItem(ctx,item)]});}
-  else if(resource==='consignments'&&item.consignmentId){const dossier=await ctx.db.get(item.consignmentId);if(!dossier)throw new Error('EXPORT_REFERENCE_MISSING');rows.push({...dossier,exportRowId:item._id,sellerName:(await ctx.db.get(dossier.sellerId))?.name??'',items:[await flatItem(ctx,item)]});}
+  else if(resource==='purchases'&&item.purchaseId){const purchase=await ctx.db.get(item.purchaseId);if(!purchase)throw new Error('EXPORT_REFERENCE_MISSING');rows.push({...sourceFields(purchase),exportRowId:item._id,sellerName:(await ctx.db.get(purchase.sellerId))?.name??'',items:[await flatItem(ctx,item)]});}
+  else if(resource==='consignments'&&item.consignmentId){const dossier=await ctx.db.get(item.consignmentId);if(!dossier)throw new Error('EXPORT_REFERENCE_MISSING');rows.push({...sourceFields(dossier),exportRowId:item._id,sellerName:(await ctx.db.get(dossier.sellerId))?.name??'',items:[await flatItem(ctx,item)]});}
  }
  return exportResult(resource,raw,rows);
 }});

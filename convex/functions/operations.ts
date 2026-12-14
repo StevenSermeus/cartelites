@@ -15,7 +15,8 @@ import { consume, restore, integer } from './stockLedger';
 import { paginationOptsValidator } from 'convex/server';
 import { v } from 'convex/values';
 import type { Doc, Id } from './_generated/dataModel';
-import { type MutationCtx, type QueryCtx, internalQuery, query } from './_generated/server';
+import { type MutationCtx, type QueryCtx } from './_generated/server';
+import { internalQuery, query } from './readQuery';
 import { splitConsignmentPrice } from './consignmentOperations';
 import {
   allocateSalePayments,
@@ -958,7 +959,6 @@ export const publicCatalogue = query({
           gradingCompany: item.gradingCompany,
           gradingGrade: item.gradingGrade,
           catalogueImageUrl: item.catalogueImageUrl,
-          hasPhoto: Boolean(await cataloguePhoto(ctx, item._id)),
           ...(item.priceVisible === false ? {} : { salePriceCents: item.askingPriceCents }),
           quantity: item.quantity ?? 1,
         };
@@ -967,7 +967,14 @@ export const publicCatalogue = query({
     const filtered = rows.filter((row) => row !== null);
     const offset = args.paginationOpts.cursor ? Number(args.paginationOpts.cursor) : 0;
     const start = Number.isSafeInteger(offset) && offset >= 0 ? offset : 0;
-    const page = filtered.slice(start, start + args.paginationOpts.numItems);
+    // Photos do not participate in filtering, sorting or facets. Hydrate only
+    // the requested page instead of reading attachments for the whole stock.
+    const page = await Promise.all(
+      filtered.slice(start, start + args.paginationOpts.numItems).map(async (row) => ({
+        ...row,
+        hasPhoto: Boolean(await cataloguePhoto(ctx, row.id)),
+      })),
+    );
     const nextOffset = start + page.length;
     return {
       page,

@@ -2,7 +2,7 @@ import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilter
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
 import { labelStatus, tracksLabel, type LabelSource } from '../../packages/domain/src/cardLabels';
 import { v } from 'convex/values';
-import { query, type QueryCtx } from './_generated/server';
+import { query, type QueryCtx } from './readQuery';
 import type { Doc, Id } from './_generated/dataModel';
 
 import { requireLiveSession as authenticate } from './sessionGuard';
