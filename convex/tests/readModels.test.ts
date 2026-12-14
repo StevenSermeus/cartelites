@@ -113,6 +113,25 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(total('stockDelta'), summary.stockValueCents);
   assert.equal(total('unitsDelta'), summary.stockUnits);
   assert.equal(total('cashIn') - total('cashOut'), summary.cashFlowCents);
+  // Excluding both remaining and sold stock removes their entire stock history, never cash.
+  await t.run(async ctx => {
+    for (const item of await ctx.db.query('items').collect()) {
+      if (item.origin !== 'consignment') await ctx.db.patch(item._id, { excludedFromStockValuation: true });
+    }
+  });
+  const excluded = await user.query(dashboard, {});
+  assert.equal(excluded.summary.stockValueCents, 0);
+  assert.equal(excluded.summary.stockUnits, 0);
+  assert.equal(excluded.summary.excludedStockUnits, 3);
+  assert.equal(excluded.summary.cashFlowCents, summary.cashFlowCents);
+  assert.equal(excluded.summary.vatCollectedCents, summary.vatCollectedCents);
+  assert.ok(excluded.days.every((row: any) => row.stockDelta === 0 && row.unitsDelta === 0));
+  await t.run(async ctx => {
+    for (const item of await ctx.db.query('items').collect()) await ctx.db.patch(item._id, { excludedFromStockValuation: false });
+  });
+  const restored = await user.query(dashboard, {});
+  assert.equal(restored.summary.stockValueCents, summary.stockValueCents);
+  assert.deepEqual(restored.days, days);
 });
 
 test('stock product filters include legacy cards, exclude other types and bind pagination cursors', async () => {

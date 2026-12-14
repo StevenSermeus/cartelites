@@ -88,6 +88,15 @@ test('dashboard values owned lots at cost and reconciles dated stock and cash mo
  assert.equal(summary.cashInCents,1210);assert.equal(summary.cashOutCents,1100);assert.equal(summary.cashFlowCents,110);assert.equal(summary.depositorPayoutCents,100);
  const total=(field:string)=>days.reduce((n:number,day:any)=>n+day[field],0);
  assert.equal(total('stockDelta'),summary.stockValueCents);assert.equal(total('unitsDelta'),summary.stockUnits);assert.equal(total('cashIn')-total('cashOut'),summary.cashFlowCents);
+ await t.run(ctx=>ctx.db.patch(itemId,{excludedFromStockValuation:true}));
+ const excluded=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ assert.equal(excluded.summary.stockValueCents,0);assert.equal(excluded.summary.stockUnits,0);
+ assert.equal(excluded.summary.cashFlowCents,summary.cashFlowCents);
+ assert.equal(excluded.summary.vatCollectedCents,summary.vatCollectedCents);
+ assert.ok(excluded.days.every((day:any)=>day.stockDelta===0&&day.unitsDelta===0));
+ await t.run(ctx=>ctx.db.patch(itemId,{excludedFromStockValuation:false}));
+ const restored=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ assert.equal(restored.summary.stockValueCents,summary.stockValueCents);assert.deepEqual(restored.days,days);
 });
 test('dashboard fails explicitly on unsafe aggregate amounts instead of returning rounded totals',async()=>{
  const {t,run}=await fixture(0,2,1);await t.run(async ctx=>{for(const line of await ctx.db.query('purchaseLines').collect())await ctx.db.patch(line._id,{costCents:Number.MAX_SAFE_INTEGER});});

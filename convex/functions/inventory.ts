@@ -27,6 +27,7 @@ export const updateProduct = mutation({
     identifier: v.string(),
     askingPriceCents: v.number(),
     priceVisible: v.optional(v.boolean()),
+    excludedFromStockValuation: v.optional(v.boolean()),
     hiddenFromCatalogue: v.boolean(),
     language: productFields.language,
     condition: productFields.condition,
@@ -83,6 +84,7 @@ export const updateProduct = mutation({
       throw new Error('PRICE_BELOW_AGREEMENT');
     await ctx.db.patch(itemId, {
       ...fields,
+      excludedFromStockValuation: fields.excludedFromStockValuation ?? item.excludedFromStockValuation,
       revision: (item.revision ?? 0) + 1,
       priceVisible: fields.priceVisible ?? item.priceVisible ?? true,
       tcg: fields.tcg ?? item.tcg,

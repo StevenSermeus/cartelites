@@ -13,6 +13,7 @@ export type Item = {
   labelPrintedAt?: number;
   labelPriceCents?: number | null;
   labelCondition?: string;
+  excludedFromStockValuation?: boolean;
   hiddenFromCatalogue?: boolean;
   priceVisible?: boolean;
   description?: string;

@@ -82,7 +82,7 @@ export const record=query({args:{resource:v.string(),id:v.string()},handler:asyn
 export const dashboardSummary=query({args:{},handler:async ctx=>{
  await actor(ctx);
  const summary={purchaseCents:0,salesCents:0,pendingCents:0,unknownCents:0,cashCents:0,transferCents:0,giftLossCents:0,giftCount:0,unknownGiftCostCount:0,unknownCostCount:0,cashAfterPurchasesCents:0,gains:0,losses:0,commissions:0,consignmentSales:0,net:0,purchaseCount:0,saleCount:0,dueCents:0,regularizationCents:0,
-  stockValueCents:0,stockUnits:0,unknownStockCostCount:0,consignmentStockUnits:0,cashInCents:0,cashOutCents:0,cashFlowCents:0,depositorPayoutCents:0,vatCollectedCents:0};
+  excludedStockUnits:0,stockValueCents:0,stockUnits:0,unknownStockCostCount:0,consignmentStockUnits:0,cashInCents:0,cashOutCents:0,cashFlowCents:0,depositorPayoutCents:0,vatCollectedCents:0};
  const byTcg=[{key:'pokemon',label:'Pokémon',stockCount:0,marginCents:0},{key:'riftbound',label:'Riftbound',stockCount:0,marginCents:0},{key:'other',label:'Autres / non renseignés',stockCount:0,marginCents:0}],byOrigin=[{key:'purchase',label:'Achat-revente',stockCount:0,marginCents:0},{key:'consignment',label:'Dépôt-vente',stockCount:0,marginCents:0}];
  const add=(a:number,b:number)=>{const value=a+b;if(!Number.isSafeInteger(value))throw new Error('AMOUNT_OVERFLOW');return value;};
  const days=new Map<string,{key:string;purchases:number;sales:number;gains:number;losses:number;stockDelta:number;unitsDelta:number;cashIn:number;cashOut:number}>();
@@ -133,11 +133,12 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
  // Owned stock only, valued at cost: deposit lots stay the depositor's property. Movement deltas are dated by
  // their operation so the client can rebuild past balances backwards from today's exact lot values.
  const [lots,movements,settlements]=await Promise.all([ctx.db.query('stockLots').collect(),ctx.db.query('stockMovements').collect(),ctx.db.query('purchaseSettlements').collect()]);
- const ownedLot=(lot:Doc<'stockLots'>)=>lot.source.kind!=='consignment'&&(lot.source.kind!=='purchase'||activePurchases.has(lot.source.purchaseId));
+ const ownedLot=(lot:Doc<'stockLots'>)=>!itemMap.get(lot.stockItemId)?.excludedFromStockValuation&&lot.source.kind!=='consignment'&&(lot.source.kind!=='purchase'||activePurchases.has(lot.source.purchaseId));
  const lotMap=new Map(lots.map(lot=>[lot._id,lot])),operationMap=new Map(stockOperations.map(op=>[op._id,op])),itemLots=new Map<string,Doc<'stockLots'>[]>();
  for(const lot of lots)if(ownedLot(lot)&&lot.remainingQuantity>0)itemLots.set(lot.stockItemId,[...(itemLots.get(lot.stockItemId)??[]),lot]);
  for(const item of items)if(item.status==='available'&&item.quantity>0){
   if(item.origin==='consignment'){summary.consignmentStockUnits=add(summary.consignmentStockUnits,item.quantity);continue;}
+  if(item.excludedFromStockValuation){summary.excludedStockUnits=add(summary.excludedStockUnits,item.quantity);continue;}
   const owned=itemLots.get(item._id);
   if(!owned)continue;
   summary.stockUnits=add(summary.stockUnits,owned.reduce((n,lot)=>add(n,lot.remainingQuantity),0));

@@ -330,6 +330,13 @@ test('product editor changes catalogue fields without changing stock or acquisit
   assert.equal(after.item.quantity, before.item.quantity);
   assert.equal(after.item.taxRateBps, before.item.taxRateBps);
   assert.deepEqual(after.lots, before.lots);
+  await user.mutation(api.inventory.updateProduct, { ...fields, excludedFromStockValuation: true });
+  assert.equal((await user.query(api.inventory.detail, { itemId })).item.excludedFromStockValuation, true);
+  await user.mutation(api.inventory.updateProduct, fields);
+  assert.equal((await user.query(api.inventory.detail, { itemId })).item.excludedFromStockValuation, true);
+  await user.mutation(api.inventory.updateProduct, { ...fields, excludedFromStockValuation: false });
+  assert.equal((await user.query(api.inventory.detail, { itemId })).item.excludedFromStockValuation, false);
+
   await assert.rejects(t.mutation(api.inventory.updateProduct, fields), /UNAUTHENTICATED/);
   await assert.rejects(
     (await authenticated(t, 'employee', 'realtime:read'))

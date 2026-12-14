@@ -149,7 +149,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   await authenticate(ctx);
   const summary = { purchaseCents: 0, salesCents: 0, pendingCents: 0, unknownCents: 0, cashCents: 0, transferCents: 0,
     giftLossCents: 0, giftCount: 0, unknownGiftCostCount: 0, cashAfterPurchasesCents: 0, gains: 0, losses: 0, commissions: 0, consignmentSales: 0, net: 0, purchaseCount: 0, saleCount: 0, dueCents: 0, regularizationCents: 0,
-    stockValueCents: 0, stockUnits: 0, unknownStockCostCount: 0, consignmentStockUnits: 0, cashInCents: 0, cashOutCents: 0, cashFlowCents: 0, depositorPayoutCents: 0, vatCollectedCents: 0 };
+    excludedStockUnits: 0, stockValueCents: 0, stockUnits: 0, unknownStockCostCount: 0, consignmentStockUnits: 0, cashInCents: 0, cashOutCents: 0, cashFlowCents: 0, depositorPayoutCents: 0, vatCollectedCents: 0 };
   const byTcg = [
     { key: 'pokemon', label: 'Pokémon', stockCount: 0, marginCents: 0 },
     { key: 'riftbound', label: 'Riftbound', stockCount: 0, marginCents: 0 },
@@ -167,6 +167,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     tcgGroup(item).stockCount += item.quantity ?? 1;
     byOrigin[deposit ? 1 : 0].stockCount += item.quantity ?? 1;
     if (deposit) { summary.consignmentStockUnits += item.quantity ?? 1; continue; }
+    if (item.excludedFromStockValuation) { summary.excludedStockUnits += item.quantity ?? 1; continue; }
     summary.stockUnits += item.quantity ?? 1;
     if (item.origin === 'supplier') summary.stockValueCents += (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0);
     else if (item.purchasePriceCents == null) summary.unknownStockCostCount++;
@@ -186,7 +187,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     let totalCents = 0;
     for await (const item of ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id))) {
       summary.purchaseCents += item.purchasePriceCents ?? 0; day.purchases += item.purchasePriceCents ?? 0;
-      day.stockDelta += item.purchasePriceCents ?? 0; day.unitsDelta += item.quantity ?? 1;
+      if (!item.excludedFromStockValuation) { day.stockDelta += item.purchasePriceCents ?? 0; day.unitsDelta += item.quantity ?? 1; }
       totalCents += item.purchasePriceCents ?? 0;
     }
     // A cashbook settlement records the real payment day and amount; otherwise the buyback is paid on its date.
@@ -197,16 +198,25 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   for await (const receipt of ctx.db.query('supplierReceipts')) {
     summary.purchaseCents += receipt.totalCostCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += receipt.totalCostCents;
     cashOut(receipt.occurredAt, receipt.totalCostCents);
-    for await (const lot of ctx.db.query('stockLots').withIndex('by_receipt', q => q.eq('receiptId', receipt._id))) { const day = bucket(lot.occurredAt); day.stockDelta += lot.totalCostCents; day.unitsDelta += lot.received; }
+    for await (const lot of ctx.db.query('stockLots').withIndex('by_receipt', q => q.eq('receiptId', receipt._id))) { if ((await ctx.db.get(lot.itemId))?.excludedFromStockValuation) continue; const day = bucket(lot.occurredAt); day.stockDelta += lot.totalCostCents; day.unitsDelta += lot.received; }
   }
   for await (const opening of ctx.db.query('stockOpenings')) {
     if (opening.cancelledAt !== undefined) continue;
-    bucket(opening.occurredAt).unitsDelta += opening.quantity * opening.packSize - opening.quantity;
+    const sourceIncluded = !(await ctx.db.get(opening.sourceId))?.excludedFromStockValuation;
+    const targetIncluded = !(await ctx.db.get(opening.targetId))?.excludedFromStockValuation;
+    const cost = opening.allocations.reduce((total, allocation) => total + allocation.costCents, 0);
+    const day = bucket(opening.occurredAt);
+    if (sourceIncluded) { day.unitsDelta -= opening.quantity; day.stockDelta -= cost; }
+    if (targetIncluded) { day.unitsDelta += opening.quantity * opening.packSize; day.stockDelta += cost; }
   }
   for await (const exchange of ctx.db.query('exchanges')) {
     const day = bucket(exchange.occurredAt);
-    day.stockDelta += exchange.incoming.reduce((total, line) => total + line.costCents, 0) - exchange.outgoingCostCents;
-    day.unitsDelta += exchange.incoming.reduce((total, line) => total + line.quantity, 0) - exchange.outgoing.reduce((total, line) => total + line.quantity, 0);
+    for (const [lines, sign] of [[exchange.incoming, 1], [exchange.outgoing, -1]] as const) {
+      for (const line of lines) {
+        if (line.itemId && (await ctx.db.get(line.itemId))?.excludedFromStockValuation) continue;
+        day.stockDelta += sign * line.costCents; day.unitsDelta += sign * line.quantity;
+      }
+    }
     if (exchange.direction === 'received') cashIn(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
     else if (exchange.direction === 'paid') cashOut(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
   }
@@ -227,18 +237,18 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     tcgGroup(item).marginCents += margin;
     byOrigin[deposit ? 1 : 0].marginCents += margin;
     const day = bucket(sale.occurredAt); if (sale.paymentStatus === 'received') day.sales += sale.salePriceCents; day.gains += Math.max(0, margin); day.losses += Math.max(0, -margin);
-    if (!deposit) { day.stockDelta -= cost; day.unitsDelta -= sale.quantity ?? 1; }
+    if (!deposit && !item?.excludedFromStockValuation) { day.stockDelta -= cost; day.unitsDelta -= sale.quantity ?? 1; }
   }
   for await (const gift of ctx.db.query('stockGifts')) {
     if (gift.cancelledAt !== undefined) continue;
     summary.giftCount++;
-    bucket(gift.occurredAt).unitsDelta -= gift.quantity;
+    const item = await ctx.db.get(gift.itemId);
+    if (!item?.excludedFromStockValuation) bucket(gift.occurredAt).unitsDelta -= gift.quantity;
     if (gift.costCents === undefined) { summary.unknownGiftCostCount++; continue; }
     summary.giftLossCents += gift.costCents;
     summary.losses += gift.costCents;
     bucket(gift.occurredAt).losses += gift.costCents;
-    bucket(gift.occurredAt).stockDelta -= gift.costCents;
-    const item = await ctx.db.get(gift.itemId);
+    if (!item?.excludedFromStockValuation) bucket(gift.occurredAt).stockDelta -= gift.costCents;
     tcgGroup(item).marginCents -= gift.costCents;
     byOrigin[0].marginCents -= gift.costCents;
   }

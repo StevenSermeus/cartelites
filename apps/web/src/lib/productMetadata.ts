@@ -33,6 +33,7 @@ const metadataFields = [
   'gradingGrade',
   'gradingCertificate',
   'askingPriceCents',
+  'excludedFromStockValuation',
   'hiddenFromCatalogue',
   'variant',
   'serialNumber',

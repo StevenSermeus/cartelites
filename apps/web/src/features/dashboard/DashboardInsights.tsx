@@ -26,6 +26,7 @@ type Summary = {
   saleCount: number;
   dueCents: number;
   regularizationCents: number;
+  excludedStockUnits?: number;
   stockValueCents?: number;
   stockUnits?: number;
   unknownStockCostCount?: number;
@@ -308,6 +309,12 @@ export default function DashboardPage({ request, onOpenConsignments }: Props) {
             </div>
           </dl>
         </section>
+      )}
+      {!!s.excludedStockUnits && (
+        <p role="status">
+          {s.excludedStockUnits} article(s) exclus de la valorisation du stock et de son historique.
+          Les flux d’argent restent inclus. Modifiez la fiche article pour les réintégrer.
+        </p>
       )}
       {!!s.unknownStockCostCount && (
         <div className="dashboard-notice" role="status">

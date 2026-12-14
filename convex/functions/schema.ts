@@ -140,6 +140,7 @@ export default defineSchema({
     consignmentId: v.optional(v.id('consignments')),
     productType: v.optional(v.union(v.literal('card'), v.literal('sealed'), v.literal('other'))),
     description: v.optional(v.string()),
+    excludedFromStockValuation: v.optional(v.boolean()),
     hiddenFromCatalogue: v.optional(v.boolean()),
     priceVisible: v.optional(v.boolean()),
     commissionRateBps: v.optional(v.number()),

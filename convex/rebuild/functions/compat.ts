@@ -92,6 +92,7 @@ export async function itemRecord(
       : product.catalogue?.setId,
     serialNumber: item.serial,
     coverPhotoId: item.coverFileId,
+    excludedFromStockValuation: item.excludedFromStockValuation,
     hiddenFromCatalogue: !item.visible,
     askingPriceCents: item.askingPriceCents ?? undefined,
     gradingCompany: company?.name,

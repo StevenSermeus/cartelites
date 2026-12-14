@@ -39,6 +39,7 @@ type Product = {
   gradingCertificate?: string;
   askingPriceCents?: number;
   priceVisible?: boolean;
+  excludedFromStockValuation?: boolean;
   hiddenFromCatalogue?: boolean;
   coverPhotoId?: string;
 };
@@ -304,6 +305,7 @@ export function ProductEditor({
                         gradingCertificate: draft.gradingCertificate ?? '',
                         askingPriceCents,
                         priceVisible: draft.priceVisible ?? true,
+                        excludedFromStockValuation: draft.excludedFromStockValuation ?? false,
                         hiddenFromCatalogue: draft.hiddenFromCatalogue ?? false,
                       }),
                     });
@@ -424,6 +426,22 @@ export function ProductEditor({
                       </>
                     )}
                   </div>
+                  <fieldset className="product-visibility">
+                    <legend>Bilan de la boutique</legend>
+                    <label className="product-check">
+                      <Input
+                        type="checkbox"
+                        checked={draft.excludedFromStockValuation ?? false}
+                        onChange={(e) => change('excludedFromStockValuation', e.target.checked)}
+                      />
+                      Exclure de la valorisation du stock
+                    </label>
+                    <p>
+                      Exclut cet article et son historique du stock valorisé et de la position
+                      globale. Les achats et ventes restent dans le cash-flow. Décochez pour le
+                      réintégrer.
+                    </p>
+                  </fieldset>
                   <fieldset className="product-visibility">
                     <legend>Visibilité dans le catalogue</legend>
                     <label className="product-check">

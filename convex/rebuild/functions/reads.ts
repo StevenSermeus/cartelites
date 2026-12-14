@@ -14,7 +14,7 @@ async function itemDto(ctx:QueryCtx,item:Doc<'stockItems'>,publicOnly=false){
  const publicData={_id:item._id,name:product.name,description:product.description,productType:product.type,tcg:product.tcg,series:product.set,identifier:product.printedIdentifier,language:product.language,variant:product.variant,format:product.format,packSize:product.packSize,catalogueImageUrl:product.catalogue?.imageUrl,condition:item.condition,gradingCompany:company?.name,gradingGrade:current?.grade,gradingCertificate:current?.certificate,askingPriceCents:item.askingPriceCents,quantity:item.quantity,status:item.status,photos};
  if(publicOnly)return publicData;
  const lots=await ctx.db.query('stockLots').withIndex('by_item_fifo',q=>q.eq('stockItemId',item._id)).collect();
- return {...publicData,productId:product._id,revision:item.revision,origin:item.origin,hiddenFromCatalogue:!item.visible,serialNumber:item.serial,gradingNotes:current?.notes,privateNotes:item.privateNotes,lots};
+ return {...publicData,productId:product._id,revision:item.revision,origin:item.origin,excludedFromStockValuation:item.excludedFromStockValuation,hiddenFromCatalogue:!item.visible,serialNumber:item.serial,gradingNotes:current?.notes,privateNotes:item.privateNotes,lots};
 }
 export const stock=query({args:{paginationOpts:paginationOptsValidator,status:v.optional(v.union(v.literal('available'),v.literal('sold'),v.literal('cancelled'),v.literal('returned'),v.literal('donated')))},handler:async(ctx,args)=>{
  await actor(ctx);const page=await ctx.db.query('stockItems').withIndex('by_status',q=>q.eq('status',args.status??'available')).order('desc').paginate(args.paginationOpts);

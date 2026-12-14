@@ -116,6 +116,7 @@ export function registerInventoryRoutes(app: OpenAPIHono<{ Variables: Variables 
           identifier: z.string().max(100),
           askingPriceCents: money,
           priceVisible: z.boolean().optional(),
+          excludedFromStockValuation: z.boolean().optional(),
           hiddenFromCatalogue: z.boolean(),
           language: product.shape.language,
           condition: product.shape.condition,

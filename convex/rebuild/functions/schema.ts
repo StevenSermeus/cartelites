@@ -161,6 +161,7 @@ export default defineSchema({
     .index('by_name', ['name'])
     .index('by_catalog_card', ['catalogue.cardId']),
   stockItems: defineTable({
+    excludedFromStockValuation: v.optional(v.boolean()),
     ...meta,
     productId: v.id('products'),
     tracking: v.union(v.literal('individual'), v.literal('quantity')),
