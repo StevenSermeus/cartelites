@@ -35,6 +35,7 @@ const purchase = z.object({
     .array(
       z.object({
         operationId: z.string().uuid(),
+        productType: z.enum(['card', 'sealed', 'other']).optional(),
         name: z.string().min(1),
         tcg: z.enum(['pokemon', 'riftbound', 'other']).optional(),
         series: z.string().optional(),

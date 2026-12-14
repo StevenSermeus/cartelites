@@ -159,6 +159,7 @@ export type Purchase = {
 };
 export type Attachment = { _id: string; filename: string; contentType: string; size: number };
 export type PurchaseDraft = {
+  productType?: 'card' | 'sealed' | 'other';
   included?: boolean;
   key: string;
   name: string;

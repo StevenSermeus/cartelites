@@ -1,3 +1,4 @@
+import { CatalogueReferenceSchema } from './catalogueReference.js';
 import { exchangeSignedPdf } from './receipts.js';
 import { z, type OpenAPIHono } from '@hono/zod-openapi';
 import { ConvexHttpClient } from 'convex/browser';
@@ -14,6 +15,30 @@ const representative = z.object({
 });
 const cents = z.number().int().min(0).max(Number.MAX_SAFE_INTEGER);
 const line = z.object({
+  tcg: z.enum(['pokemon', 'riftbound', 'other']).optional(),
+  language: z
+    .enum([
+      'fr',
+      'en',
+      'ja',
+      'zh',
+      'zh-Hans',
+      'zh-Hant',
+      'ko',
+      'th',
+      'id',
+      'de',
+      'it',
+      'es',
+      'pt',
+      'es-419',
+      'nl',
+      'ru',
+      'pl',
+    ])
+    .optional(),
+  catalogueReference: CatalogueReferenceSchema.optional(),
+  catalogueImageUrl: z.string().url().optional(),
   name: z.string().trim().min(1).max(300),
   quantity: z.number().int().min(1).max(100000),
   valueCents: cents,

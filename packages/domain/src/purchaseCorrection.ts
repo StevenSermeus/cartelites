@@ -1,5 +1,6 @@
 import { assertCatalogueBusinessLanguage, type CatalogueReference } from './cardCatalogue';
 export type CorrectionLine = {
+  productType?: 'card' | 'sealed' | 'other';
   itemId?: string;
   operationId: string;
   name: string;
@@ -41,6 +42,7 @@ export type CorrectionItem = Omit<
   CorrectionLine,
   'itemId' | 'operationId' | 'marketValueCents' | 'discountPercent' | 'purchasePriceCents'
 > & {
+  photos?: { _id: string; filename: string; contentType?: string }[];
   _id: string;
   operationId?: string;
   marketValueCents?: number;
@@ -93,6 +95,7 @@ export function correctionDraft(
     itemId: item._id,
     operationId: uuid(),
     name: item.name,
+    productType: item.productType,
     tcg: item.tcg,
     language: item.language,
     condition: item.condition,
@@ -192,6 +195,7 @@ export function correctionLine(row: CorrectionDraft): CorrectionLine {
     itemId: row.itemId,
     operationId: row.operationId,
     name: row.name.trim(),
+    productType: row.productType,
     tcg: row.tcg,
     language: row.language,
     condition: row.condition,

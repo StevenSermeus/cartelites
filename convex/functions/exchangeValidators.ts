@@ -1,6 +1,11 @@
 import { v } from 'convex/values';
-import { allocation } from './inventoryValidators';
+import { catalogueReference } from '../shared/catalogueReference';
+import { allocation, productFields } from './inventoryValidators';
 export const exchangeLineFields = {
+  tcg: productFields.tcg,
+  language: productFields.language,
+  catalogueReference: v.optional(catalogueReference),
+  catalogueImageUrl: v.optional(v.string()),
   vatRegime: v.optional(v.union(v.literal('margin'), v.literal('other'))),
   taxRateBps: v.optional(v.number()),
   name: v.string(),

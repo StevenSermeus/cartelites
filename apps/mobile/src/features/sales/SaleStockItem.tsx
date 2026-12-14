@@ -1,9 +1,8 @@
 import { Minus, Plus } from 'lucide-react-native';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable } from 'react-native';
 import type { Item } from '../../data/apiRepository';
 import { usePalette } from '../../theme/usePalette';
-import { formatShopMoney } from '../../theme/shopFormatting';
-import { ItemThumbnail } from '../shared/ItemThumbnail';
+import { StockItemCard } from '../shared/StockItemCard';
 import { BasketQuantityControl } from './BasketQuantityControl';
 
 /** Selection never adds a row or changes the space reserved for actions. */
@@ -24,34 +23,7 @@ export function SaleStockItem({
   const selected = quantity !== undefined;
   const single = maximum <= 1;
   return (
-    <View
-      style={{
-        flexDirection: 'row',
-        alignItems: 'center',
-        gap: 12,
-        padding: 12,
-        borderRadius: 16,
-        borderWidth: 1,
-        borderColor: selected ? colors.foreground : colors.border,
-        backgroundColor: colors.surface,
-      }}
-    >
-      <ItemThumbnail item={item} style={{ width: 48, height: 66, borderRadius: 8 }} />
-      <View style={{ flex: 1, gap: 4 }}>
-        <Text style={{ color: colors.foreground, fontWeight: '600', fontSize: 16 }}>
-          {item.name}
-        </Text>
-        <Text style={{ color: colors.muted, lineHeight: 20 }}>
-          {[item.series, `${maximum} disponible${maximum > 1 ? 's' : ''}`]
-            .filter(Boolean)
-            .join(' · ')}
-        </Text>
-        <Text style={{ color: colors.foreground, fontWeight: '600' }}>
-          {item.askingPriceCents == null
-            ? 'Prix à définir'
-            : formatShopMoney(item.askingPriceCents / 100)}
-        </Text>
-      </View>
+    <StockItemCard item={item} selected={selected} available={maximum}>
       {single ? (
         <Pressable
           accessibilityRole="button"
@@ -86,6 +58,6 @@ export function SaleStockItem({
           onChange={onChange}
         />
       )}
-    </View>
+    </StockItemCard>
   );
 }

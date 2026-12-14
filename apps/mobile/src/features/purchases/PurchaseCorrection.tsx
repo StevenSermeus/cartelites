@@ -1,28 +1,38 @@
-import { useEffect, useState } from 'react';
-import { Text, View } from 'react-native';
 import * as Crypto from 'expo-crypto';
 import { Button } from 'heroui-native/button';
+import { useEffect, useState } from 'react';
+import { Text } from 'react-native';
 import {
-  correctionDraft,
-  correctionPlan,
-  correctionError,
-  correctionPricePatch,
-  newCorrectionDraft,
   type CorrectionDraft,
   type CorrectionSnapshot,
+  correctionDraft,
+  correctionError,
+  correctionPlan,
+  correctionPricePatch,
+  newCorrectionDraft,
 } from '../../../../../packages/domain/src/purchaseCorrection';
-import { useResource } from '../../hooks/useResource';
-import { useFinancialOperation } from '../../hooks/useFinancialOperation';
-import { ScreenLayout } from '../../layouts/ScreenLayout';
+import { FinancialFeedback } from '../../components/forms/FinancialFeedback';
+import { FormField } from '../../components/forms/FormField';
+import { LoadState } from '../../components/workspace/LoadState';
 import { NativeDetail } from '../../components/workspace/NativeDetail';
 import { PageHeading } from '../../components/workspace/PageHeading';
-import { FormField } from '../../components/forms/FormField';
-import { GradeField } from '../../components/forms/GradeField';
-import { FinancialFeedback } from '../../components/forms/FinancialFeedback';
-import { LoadState } from '../../components/workspace/LoadState';
-import { usePalette } from '../../theme/usePalette';
+import { RecordCard } from '../../components/workspace/RecordCard';
+import type { PurchaseDraft } from '../../data/apiRepository';
+import {
+  correctionFormChanges,
+  correctionFormCost,
+  correctionFormRow,
+} from '../../data/purchaseCorrectionForm';
+import { useFinancialOperation } from '../../hooks/useFinancialOperation';
+import { useResource } from '../../hooks/useResource';
+import { ScreenLayout } from '../../layouts/ScreenLayout';
 import { formatShopMoney } from '../../theme/shopFormatting';
-import { GradingCompanyPicker } from './PurchaseEditor';
+import { usePalette } from '../../theme/usePalette';
+import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
+import { ItemThumbnail } from '../shared/ItemThumbnail';
+import { ProductEditorSheet } from '../shared/ProductEditorSheet';
+import { ProductPicker } from '../shared/ProductPicker';
+import { PurchaseLineForm } from './PurchaseLineForm';
 export function PurchaseCorrection({
   id,
   onClose,
@@ -37,14 +47,16 @@ export function PurchaseCorrection({
     operation = useFinancialOperation(path),
     [rows, setRows] = useState<CorrectionDraft[]>([]),
     [error, setError] = useState(''),
+    [editing, setEditing] = useState(''),
     [review, setReview] = useState<ReturnType<typeof correctionPlan> | null>(null),
     colors = usePalette();
   useEffect(() => {
-    if (!data.data) return;
+    const snapshot = data.data;
+    if (!snapshot) return;
     try {
       setRows(
-        data.data.items
-          .filter((item) => !data.data!.lockedIds.includes(item._id))
+        snapshot.items
+          .filter((item) => !snapshot.lockedIds.includes(item._id))
           .map((item) => correctionDraft(item, Crypto.randomUUID)),
       );
       setError('');
@@ -53,6 +65,27 @@ export function PurchaseCorrection({
       setError(correctionError(reason));
     }
   }, [data.data]);
+  const selectedRow = rows.find((row) => row.key === editing);
+  const original = (row: CorrectionDraft) =>
+    data.data?.items.find((item) => item._id === row.itemId);
+  const thumbnail = (row: CorrectionDraft, large = false) =>
+    row.itemId ? (
+      <ItemThumbnail
+        item={{
+          _id: row.itemId,
+          name: row.name,
+          catalogueImageUrl: row.catalogueImageUrl,
+          photos: original(row)?.photos,
+        }}
+        style={{ width: large ? 110 : 40, height: large ? 153 : 56, borderRadius: 6 }}
+      />
+    ) : (
+      <CatalogueThumbnail
+        image={row.catalogueImageUrl}
+        name={row.name}
+        size={large ? 'large' : 'small'}
+      />
+    );
   function patch(key: string, changes: Partial<CorrectionDraft>) {
     setRows((previous) =>
       previous.map((row) =>
@@ -109,88 +142,83 @@ export function PurchaseCorrection({
             {data.data.lockedIds.length} article(s) protégé(s), conservé(s) sans modification.
           </Text>
         ) : null}
-        {!review &&
-          !operation.frozen &&
-          rows.map((row) => (
-            <View
-              key={row.key}
-              style={{ padding: 16, gap: 12, backgroundColor: colors.surface, borderRadius: 16 }}
-            >
-              <FormField
-                label="Désignation"
-                value={row.name}
-                onChangeText={(name) => patch(row.key, { name })}
-              />
-              <FormField
-                label="Série"
-                value={row.series ?? ''}
-                onChangeText={(series) => patch(row.key, { series })}
-              />
-              <FormField
-                label="Numéro"
-                value={row.identifier ?? ''}
-                onChangeText={(identifier) => patch(row.key, { identifier })}
-              />
-              <FormField
-                label="Cote"
-                keyboardType="decimal-pad"
-                value={row.marketInput}
-                onChangeText={(marketInput) => patch(row.key, { marketInput })}
-              />
-              <FormField
-                label="Part reversée (%)"
-                keyboardType="decimal-pad"
-                value={row.percentInput}
-                onChangeText={(percentInput) => patch(row.key, { percentInput })}
-              />
-              <FormField
-                label="Prix d’achat"
-                keyboardType="decimal-pad"
-                placeholder="Vide = cote × part reversée"
-                value={row.purchaseInput ?? ''}
-                onChangeText={(purchaseInput) => patch(row.key, { purchaseInput })}
-              />
-              <FormField
-                label="Prix de revente"
-                keyboardType="decimal-pad"
-                value={row.askingInput}
-                onChangeText={(askingInput) => patch(row.key, { askingInput })}
-              />
-              <GradingCompanyPicker
-                value={row.gradingCompany}
-                onChange={(gradingCompany) => patch(row.key, { gradingCompany })}
-              />
-              {!!row.gradingCompany && (
-                <GradeField
-                  value={row.gradingGrade ?? ''}
-                  onChange={(gradingGrade) => patch(row.key, { gradingGrade })}
-                />
-              )}
-              <Button
-                variant="secondary"
-                onPress={() =>
-                  setRows((previous) => previous.filter((value) => value.key !== row.key))
-                }
-              >
-                <Button.Label>Retirer du dossier</Button.Label>
-              </Button>
-            </View>
-          ))}
         {!review && !operation.frozen && (
           <>
-            <Button
-              variant="secondary"
-              onPress={() =>
-                setRows((previous) => [...previous, newCorrectionDraft(Crypto.randomUUID)])
-              }
-            >
-              <Button.Label>Ajouter une carte</Button.Label>
-            </Button>
+            <ProductPicker
+              disabled={!data.data || rows.length + (data.data?.lockedIds.length ?? 0) >= 500}
+              onSelect={(product) => {
+                const row: CorrectionDraft = {
+                  ...newCorrectionDraft(Crypto.randomUUID),
+                  name: product.name,
+                  productType: product.productType,
+                  tcg: product.tcg,
+                  language: product.language as PurchaseDraft['language'],
+                  series: product.series,
+                  identifier: product.number,
+                  catalogueReference: product.reference,
+                  catalogueImageUrl: product.image,
+                };
+                setRows((previous) => [...previous, row]);
+                setEditing(row.key);
+              }}
+            />
+            {rows.map((row) => {
+              const cost = correctionFormCost(row, original(row));
+              return (
+                <RecordCard
+                  key={row.key}
+                  leading={thumbnail(row)}
+                  title={row.name || 'Article à compléter'}
+                  description={
+                    [
+                      row.series,
+                      row.identifier,
+                      row.productType === 'sealed' ? 'Scellé' : undefined,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ') || 'Touchez pour compléter'
+                  }
+                  value={cost === null ? 'Prix à compléter' : formatShopMoney(cost / 100)}
+                  onPress={() => setEditing(row.key)}
+                />
+              );
+            })}
             <Button isDisabled={!data.data || !!data.error} onPress={check}>
               <Button.Label>Vérifier la correction</Button.Label>
             </Button>
           </>
         )}
+        <ProductEditorSheet
+          visible={!!selectedRow && !review && !operation.frozen}
+          title="Article du rachat"
+          onClose={() => setEditing('')}
+        >
+          {selectedRow && (
+            <PurchaseLineForm
+              key={selectedRow.key}
+              row={correctionFormRow(selectedRow)}
+              onChange={(next) => patch(selectedRow.key, correctionFormChanges(selectedRow, next))}
+              onRemove={() => {
+                setRows((previous) => previous.filter((row) => row.key !== selectedRow.key));
+                setEditing('');
+              }}
+              correction={{
+                image: thumbnail(selectedRow, true),
+                existing: !!selectedRow.itemId,
+                purchaseCents: correctionFormCost(selectedRow, original(selectedRow)),
+                priceEditor: (
+                  <FormField
+                    label="Prix d’achat corrigé (facultatif)"
+                    keyboardType="decimal-pad"
+                    placeholder="Coût conservé sauf changement de cote ou de part"
+                    value={selectedRow.purchaseInput ?? ''}
+                    onChangeText={(purchaseInput) => patch(selectedRow.key, { purchaseInput })}
+                  />
+                ),
+              }}
+            />
+          )}
+        </ProductEditorSheet>
         {review && (
           <>
             <Text style={{ color: colors.foreground, fontSize: 20, fontWeight: '600' }}>

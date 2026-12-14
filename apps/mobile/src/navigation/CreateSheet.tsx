@@ -1,3 +1,5 @@
+import { usePurchaseDraft } from '../features/purchases/PurchaseDraftProvider';
+import { useFinancialOperation } from '../hooks/useFinancialOperation';
 import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { useNavigation } from '@react-navigation/native';
@@ -8,6 +10,7 @@ import { useOpenPage } from './useOpenPage';
 import { MotionModal } from '../features/shared/MotionModal';
 import { usePalette } from '../theme/usePalette';
 export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: () => void }) {
+  const drafts = usePurchaseDraft(), operation = useFinancialOperation('/purchases');
   const colors = usePalette(),
     insets = useSafeAreaInsets(),
     open = useOpenPage(),
@@ -23,7 +26,12 @@ export function CreateSheet({ visible, onClose }: { visible: boolean; onClose: (
       label: 'Nouveau rachat',
       hint: 'Choisir le vendeur puis estimer les cartes',
       Icon: HandCoins,
-      run: () => open('purchaseContact'),
+      run: () => {
+        if (!drafts.ready || !operation.ready) { open('purchases'); return; }
+        if (operation.frozen) { open('purchaseReview'); return; }
+        drafts.start();
+        open('purchaseContact');
+      },
     },
     {
       label: 'Nouveau dépôt-vente',

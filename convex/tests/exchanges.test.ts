@@ -358,3 +358,52 @@ test('legacy enterprise exchanges can identify their representative before signi
   });
   assert.equal((await prepare()).snapshot.representative.name, 'Paul Martin');
 });
+
+test('sealed products can be received and exchanged again with quantities and costs intact', async () => {
+  const { t, user, input } = await setup();
+  const id = await user.mutation(m('exchanges:create'), {
+    ...input,
+    incoming: [
+      {
+        name: 'Boosters scellés',
+        productType: 'sealed',
+        quantity: 2,
+        valueCents: 1300,
+        askingPriceCents: 900,
+      },
+    ],
+  });
+  const first = await t.run((ctx) => ctx.db.get(id));
+  const sealedId = first!.incoming[0].itemId!;
+  const sealed = await t.run((ctx) => ctx.db.get(sealedId));
+  assert.equal(sealed?.productType, 'sealed');
+  assert.equal(sealed?.quantity, 2);
+  const nextId = await user.mutation(m('exchanges:create'), {
+    ...input,
+    operationId: 'trade-sealed',
+    occurredAt: time + 1000,
+    outgoing: [{ itemId: sealedId, name: 'Boosters scellés', quantity: 1, valueCents: 900 }],
+    incoming: [{ name: 'Coffret scellé', productType: 'sealed', quantity: 1, valueCents: 900 }],
+  });
+  const next = await t.run((ctx) => ctx.db.get(nextId));
+  assert.equal(next?.outgoing[0].productType, 'sealed');
+  assert.equal(next?.transferredCostCents, 500);
+  assert.equal(
+    (await t.run((ctx) => ctx.db.get(next!.incoming[0].itemId!)))?.productType,
+    'sealed',
+  );
+});
+
+test('incoming catalogue selections keep their reference and language and reject mismatches atomically', async () => {
+  const { t, user, input } = await setup();
+  const reference = { provider: 'cardcorpus', setId: 'base', cardId: '25', printedLanguage: 'fr', catalogueVersion: 'v1' };
+  const incoming = [{ ...input.incoming[0], productType: 'card', tcg: 'pokemon', language: 'fr', catalogueReference: reference, catalogueImageUrl: 'https://example.test/card.png' }];
+  await assert.rejects(user.mutation(m('exchanges:create'), { ...input, incoming: [{ ...incoming[0], language: 'en' }] }));
+  assert.equal((await t.run((ctx) => ctx.db.query('exchanges').collect())).length, 0);
+  const id = await user.mutation(m('exchanges:create'), { ...input, incoming });
+  const exchange = await t.run((ctx) => ctx.db.get(id));
+  const item = await t.run((ctx) => ctx.db.get(exchange!.incoming[0].itemId!));
+  assert.deepEqual(item?.catalogueReference, reference);
+  assert.equal(item?.language, 'fr');
+  assert.equal(item?.catalogueImageUrl, incoming[0].catalogueImageUrl);
+});

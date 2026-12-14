@@ -45,3 +45,10 @@ export function readPurchaseSnapshot(raw: string): { revision: number; state: Lo
   }
   return { revision: parsed.revision, state: parsed.state };
 }
+
+export function startLocalPurchase(state: LocalPurchaseState, draft: LocalPurchaseDraft): LocalPurchaseState {
+  return { activeId: draft.id, drafts: [...state.drafts.filter(hasPurchaseContent), draft] };
+}
+export function resumeLocalPurchase(state: LocalPurchaseState, id: string): LocalPurchaseState {
+  return state.drafts.some((draft) => draft.id === id) ? { ...state, activeId: id } : state;
+}

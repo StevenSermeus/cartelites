@@ -1,5 +1,12 @@
+import type { CatalogueReference } from './cardCatalogue';
+import type { BusinessLanguage } from './scannerLanguages';
 import { moneyInput, moneyDraft } from './cashbook';
 export type ExchangeLine = {
+  tcg?: 'pokemon' | 'riftbound' | 'other';
+  language?: BusinessLanguage;
+  catalogueReference?: CatalogueReference;
+  catalogueImageUrl?: string;
+
   name: string;
   quantity: number;
   valueCents: number;
@@ -138,6 +145,11 @@ export function discountedTradeValue(estimate: number, discount: number) {
   return Number((BigInt(estimate) * BigInt(10000 - Math.round(discount * 100)) + 5000n) / 10000n);
 }
 export type ExchangeDraftLine = {
+  tcg?: 'pokemon' | 'riftbound' | 'other';
+  language?: BusinessLanguage;
+  catalogueReference?: CatalogueReference;
+  catalogueImageUrl?: string;
+
   itemId?: string;
   name: string;
   quantity: string;
@@ -179,6 +191,10 @@ export function exchangeLinePayload(line: ExchangeDraftLine): ExchangeLine {
     estimatedValueCents: estimate,
     discountPercent: discount,
     productType: line.productType,
+    tcg: line.tcg,
+    language: line.language,
+    catalogueReference: line.catalogueReference,
+    catalogueImageUrl: line.catalogueImageUrl,
     series: line.series.trim(),
     identifier: line.identifier.trim(),
   };

@@ -35,10 +35,17 @@ export const detail = query({
         ),
       )
     ).filter((id) => id !== null);
-    return { purchase, items, lockedIds, expectedDigest: JSON.stringify([purchase, items]) };
+    const illustratedItems = await Promise.all(items.map(async (item) => {
+      const photos = await ctx.db.query('attachments').withIndex('by_item', (q) => q.eq('itemId', item._id)).collect();
+      return { ...item, photos: photos
+        .sort((a, b) => Number(b._id === item.coverPhotoId) - Number(a._id === item.coverPhotoId))
+        .map(({ _id, filename, contentType }) => ({ _id, filename, contentType })) };
+    }));
+    return { purchase, items: illustratedItems, lockedIds, expectedDigest: JSON.stringify([purchase, items]) };
   },
 });
 const line = v.object({
+  productType: v.optional(productFields.productType),
   itemId: v.optional(v.id('items')),
   operationId: v.string(),
   name: v.string(),

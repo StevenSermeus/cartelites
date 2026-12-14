@@ -224,3 +224,66 @@ test('exchange signing archives both signatures and dossier downloads the same i
   assert.match(pdf.filename, /echange-.*-signe.pdf/);
   assert.deepEqual(Buffer.from(pdf.pdfBase64, 'base64'), stored);
 });
+
+test('purchase API forwards sealed product types and rejects unsupported types', async (t) => {
+  const body = {
+    operationId: randomUUID(),
+    sellerId: 'seller',
+    occurredAt: Date.now(),
+    reference: 'R-SEALED',
+    items: [
+      {
+        operationId: randomUUID(),
+        name: 'Display',
+        productType: 'sealed',
+        purchasePriceCents: 9000,
+        vatRegime: 'margin',
+      },
+    ],
+  };
+  let calls = 0;
+  t.mock.method(ConvexHttpClient.prototype, 'mutation', async (ref, args) => {
+    calls++;
+    assert.equal(getFunctionName(ref), 'operations:createPurchase');
+    assert.deepEqual(args, body);
+    return { purchaseId: 'purchase', itemIds: ['display'] };
+  });
+  assert.equal((await app().request('/purchases', post(body))).status, 201);
+  assert.equal(
+    (
+      await app().request(
+        '/purchases',
+        post({ ...body, items: [{ ...body.items[0], productType: 'invalid' }] }),
+      )
+    ).status,
+    400,
+  );
+  assert.equal(calls, 1);
+});
+
+test('exchange API keeps selected catalogue metadata on incoming cards', async (t) => {
+  const body = {
+    ...input,
+    incoming: [
+      {
+        ...input.incoming[0],
+        productType: 'card',
+        tcg: 'pokemon',
+        language: 'fr',
+        catalogueImageUrl: 'https://example.test/card.png',
+        catalogueReference: {
+          provider: 'catalog',
+          cardId: 'card',
+          setId: 'set',
+          printedLanguage: 'fr',
+          catalogueVersion: 'v1',
+        },
+      },
+    ],
+  };
+  t.mock.method(ConvexHttpClient.prototype, 'mutation', async (_ref, args) => {
+    assert.deepEqual(args, body);
+    return 'exchange';
+  });
+  assert.equal((await app().request('/exchanges', post(body))).status, 201);
+});

@@ -24,7 +24,7 @@ export function PurchaseContact() {
           isDisabled={!drafts.active.clientId || !drafts.active.date}
           onPress={() => open('purchaseCards')}
         >
-          <Button.Label>Continuer vers les cartes</Button.Label>
+          <Button.Label>Continuer vers les articles</Button.Label>
         </Button>
       }
     >

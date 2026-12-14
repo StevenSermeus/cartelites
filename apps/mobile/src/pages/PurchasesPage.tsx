@@ -65,7 +65,7 @@ export function PurchasesPage({
             <View key={draft.id} style={{ gap: 4 }}>
               <RecordCard
                 title={draft.clientName || 'Rachat en préparation'}
-                description={`Brouillon · ${draft.date} · ${draft.rows.length} carte(s)`}
+                description={`Brouillon · ${draft.date} · ${draft.rows.length} article(s)`}
                 onPress={() => {
                   if (operation.frozen) {
                     navigation.navigate('purchaseReview');

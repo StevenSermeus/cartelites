@@ -123,6 +123,7 @@ export const createPurchase = mutation({
     items: v.array(
       v.object({
         operationId: v.string(),
+        productType: v.optional(v.union(v.literal('card'), v.literal('sealed'), v.literal('other'))),
         name: v.string(),
         tcg: v.optional(v.union(v.literal('pokemon'), v.literal('riftbound'), v.literal('other'))),
         series: v.optional(v.string()),

@@ -1,3 +1,5 @@
+import { productCatalogue } from '../shared/catalogueReference';
+import { assertCatalogLink } from '../shared/catalogLinks';
 import { ConvexError, v } from 'convex/values';
 import { paginationOptsValidator } from 'convex/server';
 import { query } from './_generated/server';
@@ -56,6 +58,10 @@ export const create = mutation({
       invalid('Article donné en double.');
     if (args.incoming.some((l) => l.itemId))
       invalid('Les articles reçus doivent être de nouvelles entrées.');
+    for (const entry of args.incoming) {
+      productCatalogue(entry);
+      await assertCatalogLink(ctx, entry);
+    }
     const outgoing: Doc<'exchanges'>['outgoing'] = [];
     for (const entry of args.outgoing) {
       const item = entry.itemId ? await ctx.db.get(entry.itemId) : null;
@@ -142,6 +148,10 @@ export const create = mutation({
         name: entry.name.trim(),
         series: entry.series,
         identifier: entry.identifier,
+        tcg: entry.tcg,
+        language: entry.language,
+        catalogueReference: entry.catalogueReference,
+        catalogueImageUrl: entry.catalogueImageUrl,
         quantity: entry.quantity,
         purchaseOccurredAt: args.occurredAt,
         askingPriceCents: entry.askingPriceCents,

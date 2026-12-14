@@ -83,7 +83,7 @@ export function PurchaseDetailPage({
           {purchase.status !== 'cancelled' && (
             <>
               <Button variant="secondary" onPress={() => setEditing(true)}>
-                <Button.Label>Corriger les cartes et les prix</Button.Label>
+                <Button.Label>Corriger les articles et les prix</Button.Label>
               </Button>
               <DateField
                 label="Date du rachat"

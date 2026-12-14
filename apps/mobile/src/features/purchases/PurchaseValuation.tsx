@@ -61,10 +61,10 @@ export function PurchaseValuation({
           label="Total à verser"
           value={money(totals.purchaseCents)}
           rows={[
-            ['Valeur estimée des cartes', money(totals.marketCents)],
+            ['Valeur estimée des articles', money(totals.marketCents)],
             ['Gain théorique', money(totals.theoreticalGainCents)],
           ]}
-          note="Si toutes les cartes sont revendues à leur valeur estimée. Avant TVA, frais et commissions."
+          note="Si tous les articles sont revendus à leur valeur estimée. Avant TVA, frais et commissions."
         />
       ) : (
         <Text style={{ color: colors.secondary }}>
@@ -72,7 +72,7 @@ export function PurchaseValuation({
         </Text>
       )}
       {button(
-        'Appliquer un % à plusieurs cartes',
+        'Appliquer un % à plusieurs articles',
         () => {
           setKeys(included.map((r) => r.key));
           setError('');
@@ -110,7 +110,7 @@ export function PurchaseValuation({
               {button(
                 keys.length === included.length
                   ? 'Tout désélectionner'
-                  : 'Sélectionner toutes les cartes',
+                  : 'Sélectionner tous les articles',
                 () => setKeys(keys.length === included.length ? [] : included.map((r) => r.key)),
               )}
               {included.map((row) => (
@@ -144,7 +144,7 @@ export function PurchaseValuation({
             </ScrollView>
             <View style={{ padding: 16, gap: 8 }}>
               {button(
-                `Appliquer à ${keys.length} carte(s)`,
+                `Appliquer à ${keys.length} article(s)`,
                 () => {
                   try {
                     const next = applyPurchasePercent(rows, keys, value);

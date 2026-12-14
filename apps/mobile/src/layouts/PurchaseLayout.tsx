@@ -1,3 +1,4 @@
+import { PurchaseDraftSwitcher } from '../features/purchases/PurchaseDraftSwitcher';
 import { usePurchaseDraft, purchaseEntry } from '../features/purchases/PurchaseDraftProvider';
 import { purchaseEntriesTotal } from '../../../../packages/domain/src/purchaseEntry';
 import { formatShopMoney } from '../theme/shopFormatting';
@@ -8,7 +9,7 @@ import { ScreenLayout } from './ScreenLayout';
 import { useOpenPage } from '../navigation/useOpenPage';
 import { StepProgress } from '../components/flow/StepProgress';
 import { FlowFooter } from '../components/flow/FlowFooter';
-const stepLabels = ['Vendeur', 'Cartes', 'Vérifier'];
+const stepLabels = ['Vendeur', 'Articles', 'Vérifier'];
 export function PurchaseLayout({
   id,
   search,
@@ -32,6 +33,7 @@ export function PurchaseLayout({
       scrollRef={scrollRef}
       search={
         <View style={{ gap: 8 }}>
+          <PurchaseDraftSwitcher />
           <StepProgress
             steps={stepLabels}
             current={current}
@@ -43,7 +45,7 @@ export function PurchaseLayout({
       footer={
         <FlowFooter
           summary={[
-            { label: 'Cartes', value: String(rows.length) },
+            { label: 'Articles', value: String(rows.length) },
             {
               label: 'À verser',
               value: !rows.length

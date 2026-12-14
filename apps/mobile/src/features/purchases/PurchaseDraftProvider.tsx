@@ -4,22 +4,8 @@ import { shopDay } from '../../data/shopCalendar';
 import type { PurchaseDraft } from '../../data/apiRepository';
 import type { PurchaseEntry } from '../../../../../packages/domain/src/purchaseEntry';
 const empty = (): PurchaseDraft[] => [];
-type CardsUi = {
-  query: string;
-  tcg: 'pokemon' | 'riftbound' | 'other';
-  language: string;
-  page: number;
-  cursors: (string | undefined)[];
-  editing: string;
-};
-const emptyCardsUi: CardsUi = {
-  query: '',
-  tcg: 'pokemon',
-  language: 'fr',
-  page: 1,
-  cursors: [undefined],
-  editing: '',
-};
+type CardsUi = { editing: string };
+const emptyCardsUi: CardsUi = { editing: '' };
 type Value = ReturnType<typeof useLocalPurchaseDrafts> & {
   cardsUi: CardsUi;
   updateCardsUi: (update: Partial<CardsUi> | ((previous: CardsUi) => Partial<CardsUi>)) => void;

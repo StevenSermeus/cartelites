@@ -1,5 +1,6 @@
 import { assertCatalogueBusinessLanguage, type CatalogueReference } from './cardCatalogue';
 export type PurchaseEntry = {
+  productType?: 'card' | 'sealed' | 'other';
   localPhoto?: { dataUrl: string; filename: string; operationId: string };
   key: string;
   name: string;
@@ -72,11 +73,12 @@ export function purchaseEntryPayload(row: PurchaseEntry) {
     throw new Error('Renseignez la note de la carte gradée.');
   return {
     name: row.name.trim(),
+    productType: row.productType ?? 'card',
     tcg: row.tcg,
     series: row.series.trim() || undefined,
     identifier: row.identifier.trim() || undefined,
     language: row.language,
-    condition: row.condition,
+    condition: !row.productType || row.productType === 'card' ? row.condition : undefined,
     marketValueCents: value.marketCents,
     discountPercent: moneyInput(row.discountPercent)! / 100,
     purchasePriceCents: value.purchaseCents,

@@ -721,7 +721,7 @@ export function CardScannerPage({
           <Button.Label>
             {busy
               ? 'Ajout en cours…'
-              : `Ajouter ${selected.length} carte${selected.length > 1 ? 's' : ''} au ${route.params?.destination === 'deposit' ? 'dépôt-vente' : 'rachat'}`}
+              : `Ajouter ${selected.length} carte${selected.length > 1 ? 's' : ''} ${route.params?.destination === 'exchange' ? 'à l’échange' : route.params?.destination === 'deposit' ? 'au dépôt-vente' : 'au rachat'}`}
           </Button.Label>
         </Button>
       )}

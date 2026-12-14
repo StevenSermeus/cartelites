@@ -260,3 +260,71 @@ test('purchase correction rejects forged catalog links atomically without changi
   );
   assert.deepEqual(await t.run((ctx) => ctx.db.get(itemIds[0])), before);
 });
+
+test('a mixed purchase stores sealed products and preserves their type after correction', async () => {
+  const { t, user } = await fixture();
+  const sellerId = await user.mutation(api.operations.createSeller, {
+    operationId: 'sealed-seller',
+    name: 'Vendeur',
+  });
+  const args = {
+    operationId: 'mixed-purchase',
+    sellerId,
+    occurredAt: 2000,
+    reference: 'R-SEALED',
+    items: ['card', 'sealed', 'other'].map((productType, index) => ({
+      operationId: `mixed-${index}`,
+      name: `Article ${index}`,
+      productType: productType as 'card' | 'sealed' | 'other',
+      marketValueCents: 12000,
+      discountPercent: 75,
+      purchasePriceCents: 9000,
+      vatRegime: 'margin' as const,
+    })),
+  };
+  const result = await user.mutation(api.operations.createPurchase, args);
+  assert.deepEqual(await user.mutation(api.operations.createPurchase, args), result);
+  const items = await t.run(async (ctx) => Promise.all(result.itemIds.map((id) => ctx.db.get(id))));
+  assert.deepEqual(
+    items.map((item) => item?.productType),
+    ['card', 'sealed', 'other'],
+  );
+  assert.equal(
+    items.reduce((total, item) => total + (item?.purchasePriceCents ?? 0), 0),
+    27000,
+  );
+  await user.mutation(api.operations.validatePurchase, { purchaseId: result.purchaseId });
+  const detail = await user.query(api.purchaseEditing.detail, { purchaseId: result.purchaseId });
+  await user.mutation(api.purchaseEditing.save, {
+    purchaseId: result.purchaseId,
+    operationId: 'sealed-edit',
+    expectedDigest: detail.expectedDigest,
+    removedIds: [],
+    items: [
+      {
+        itemId: result.itemIds[1],
+        operationId: 'edit-line',
+        name: 'Display corrigé',
+        marketValueCents: 12000,
+        discountPercent: 75,
+      },
+    ],
+  });
+  assert.equal((await t.run((ctx) => ctx.db.get(result.itemIds[1])))?.productType, 'sealed');
+});
+
+test('correction detail includes saved photos without changing the concurrency digest and accepts added sealed items', async () => {
+  const { t, user, purchaseId, itemIds } = await fixture();
+  const before = await user.query(api.purchaseEditing.detail, { purchaseId });
+  const photoId = await t.run(async (ctx) => {
+    const item = await ctx.db.get(itemIds[0]);
+    return ctx.db.insert('attachments', { ownerId: item!.ownerId, itemId: itemIds[0], filename: 'mew.jpg', contentType: 'image/jpeg', objectKey: 'private/mew.jpg', size: 12, createdAt: 2000 });
+  });
+  const detail = await user.query(api.purchaseEditing.detail, { purchaseId });
+  assert.equal(detail.expectedDigest, before.expectedDigest);
+  assert.deepEqual(detail.items.find((item) => item._id === itemIds[0])?.photos, [{ _id: photoId, filename: 'mew.jpg', contentType: 'image/jpeg' }]);
+  const result = await user.mutation(api.purchaseEditing.save, { purchaseId, operationId: 'add-sealed', expectedDigest: detail.expectedDigest, removedIds: [], items: [{ operationId: 'sealed-line', name: 'Display', productType: 'sealed', marketValueCents: 12000, discountPercent: 75 }] });
+  const added = await t.run((ctx) => ctx.db.get(result.itemIds[0]));
+  assert.equal(added?.productType, 'sealed');
+  assert.equal(added?.purchasePriceCents, 9000);
+});

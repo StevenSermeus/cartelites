@@ -16,7 +16,7 @@ export function useScannerSessions() {
   return value;
 }
 export function usePhotoScanner(
-  destination: 'purchase' | 'deposit',
+  destination: 'purchase' | 'deposit' | 'exchange',
   draftId: string,
   accept: (photo: ScanSelection[]) => boolean,
 ) {

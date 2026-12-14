@@ -50,3 +50,23 @@ test('payment choices survive restart independently for each purchase draft', ()
   assert.deepEqual(restored.state.drafts[0].payment, payment);
   assert.equal(restored.state.drafts[1].payment, undefined);
 });
+
+test('starting another purchase, switching back and restarting preserve both complete drafts', async () => {
+  const { startLocalPurchase, resumeLocalPurchase } = await import('../src/data/localPurchaseDrafts');
+  const first = draft('first', 'alice');
+  first.rows[0].name = 'Mew';
+  first.rows[0].marketValue = '150';
+  first.rows[0].catalogueImageUrl = 'https://example.test/mew.png';
+  let state: LocalPurchaseState = { activeId: first.id, drafts: [first] };
+  state = startLocalPurchase(state, draft('second', 'bob'));
+  state = updateLocalPurchase(state, 'rows', (rows) => rows.map((row) => ({ ...row, name: 'Display', productType: 'sealed', marketValue: '120' })));
+  state = resumeLocalPurchase(state, 'first');
+  assert.equal(state.activeId, 'first');
+  assert.equal(resumeLocalPurchase(state, 'missing'), state);
+  const restored = readPurchaseSnapshot(JSON.stringify({ version: 1, revision: 10, state: purchaseSnapshot(state) })).state;
+  assert.equal(restored.activeId, 'first');
+  assert.equal(restored.drafts.length, 2);
+  assert.deepEqual(restored.drafts[0].rows[0], { ...first.rows[0], searchHasMore: false });
+  assert.equal(restored.drafts[1].rows[0].productType, 'sealed');
+  assert.equal(restored.drafts[1].rows[0].marketValue, '120');
+});

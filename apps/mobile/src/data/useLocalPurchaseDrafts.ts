@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Crypto from 'expo-crypto';
 import { getApiBaseUrl, readSession } from '../auth/session';
-import { hasPurchaseContent, purchaseSnapshot, readPurchaseSnapshot, updateLocalPurchase, type LocalPurchaseDraft, type LocalPurchaseState } from './localPurchaseDrafts';
+import { startLocalPurchase, resumeLocalPurchase, hasPurchaseContent, purchaseSnapshot, readPurchaseSnapshot, updateLocalPurchase, type LocalPurchaseDraft, type LocalPurchaseState } from './localPurchaseDrafts';
 import { persistDraftPhoto, rebaseDraftPhoto } from './purchaseDraftPhotos';
 import type { PurchaseDraft } from './apiRepository';
 
@@ -98,14 +98,14 @@ export function useLocalPurchaseDrafts(authenticated: boolean, freshRows: () => 
   function set<K extends 'clientId' | 'clientName' | 'date' | 'step' | 'rows' | 'buyerNote' | 'sellerNote' | 'payment'>(key: K, value: LocalPurchaseDraft[K] | ((previous: LocalPurchaseDraft[K]) => LocalPurchaseDraft[K])) {
     setState(previous => updateLocalPurchase(previous, key, value));
   }
-  const start = () => { const draft = blank(); setState(previous => ({ activeId: draft.id, drafts: [...previous.drafts.filter(hasPurchaseContent), draft] })); };
+  const start = () => { const draft = blank(); setState(previous => startLocalPurchase(previous, draft)); };
   const remove = (id: string) => setState(previous => {
     const drafts = previous.drafts.filter(draft => draft.id !== id);
     if (id !== previous.activeId) return { ...previous, drafts };
     const draft = blank(); return { activeId: draft.id, drafts: [...drafts, draft] };
   });
   return { active, drafts: state.drafts.filter(hasPurchaseContent), ready, error, saving, start, remove,
-    resume: (id: string) => setState(previous => ({ ...previous, activeId: id })),
+    resume: (id: string) => setState(previous => resumeLocalPurchase(previous, id)),
     setClientId: (value: Parameters<typeof set<'clientId'>>[1]) => set('clientId', value),
     setPayment: (value: LocalPurchaseDraft['payment']) => set('payment', value),
     setBuyerNote: (value: string) => set('buyerNote', value),

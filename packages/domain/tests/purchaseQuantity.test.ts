@@ -61,3 +61,29 @@ test('quantity includes the existing card and rejects invalid quantities and ove
   );
   assert.throws(() => expandPurchaseQuantity(rows, 'missing', '2', () => 'copy'));
 });
+
+test('sealed purchase quantities preserve product type and unit valuation through submission', () => {
+  const sealed: PurchaseEntry = {
+    key: 'display',
+    productType: 'sealed',
+    name: 'Display Pokémon',
+    tcg: 'pokemon',
+    series: 'Écarlate et Violet',
+    identifier: 'DISPLAY-36',
+    language: 'fr',
+    condition: 'M',
+    marketValue: '120',
+    discountPercent: '75',
+    askingPrice: '125',
+  };
+  let id = 0;
+  const rows = expandPurchaseQuantity([sealed], sealed.key, '3', () => `sealed-${++id}`);
+  assert.equal(purchaseEntriesTotal(rows), 27000);
+  for (const row of rows) {
+    const payload = purchaseEntryPayload(row);
+    assert.equal(payload.productType, 'sealed');
+    assert.equal(payload.purchasePriceCents, 9000);
+    assert.equal(payload.askingPriceCents, 12500);
+  }
+  assert.equal(purchaseEntryPayload({ ...sealed, productType: undefined }).productType, 'card');
+});

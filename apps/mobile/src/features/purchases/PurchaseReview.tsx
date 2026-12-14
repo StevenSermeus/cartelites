@@ -55,7 +55,7 @@ export function PurchaseReview() {
       if (existing) payload = JSON.parse(existing.body);
       else {
         if (occurredAt === undefined || !draft.clientId || !draft.rows.length || !client.data)
-          throw new Error('Choisissez un contact, une date et au moins une carte.');
+          throw new Error('Choisissez un contact, une date et au moins un article.');
         payload = {
           operationId: Crypto.randomUUID(),
           sellerId: draft.clientId,
@@ -128,7 +128,7 @@ export function PurchaseReview() {
         rows={[
           ['Vendeur', sellerName],
           ['Date', occurredAt === undefined ? '—' : formatShopDate(occurredAt)],
-          ['Cartes', String(draft.rows.length)],
+          ['Articles', String(draft.rows.length)],
           ...(valuation
             ? ([['Gain théorique', money(valuation.theoreticalGainCents)]] as [string, string][])
             : []),
@@ -144,11 +144,11 @@ export function PurchaseReview() {
       {incomplete > 0 && (
         <Text accessibilityRole="alert" style={{ color: colors.primary, fontWeight: '600' }}>
           {incomplete === 1
-            ? '1 carte n’a pas de prix valide : touchez-la pour la corriger.'
-            : `${incomplete} cartes n’ont pas de prix valide : touchez-les pour les corriger.`}
+            ? '1 article n’a pas de prix valide : touchez-le pour la corriger.'
+            : `${incomplete} articles n’ont pas de prix valide : touchez-les pour les corriger.`}
         </Text>
       )}
-      <SectionTitle label={`Cartes (${draft.rows.length})`} />
+      <SectionTitle label={`Articles (${draft.rows.length})`} />
       {draft.rows.map((row) => {
         const value = purchaseEntryValue(row);
         return (
@@ -173,7 +173,7 @@ export function PurchaseReview() {
             description={
               [row.series, row.identifier, value && `${row.discountPercent} % de la cote`]
                 .filter(Boolean)
-                .join(' · ') || 'Touchez pour compléter cette carte'
+                .join(' · ') || 'Touchez pour compléter cet article'
             }
             value={value ? money(value.purchaseCents) : 'Prix à corriger'}
           />
