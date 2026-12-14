@@ -205,12 +205,19 @@ export async function sendBrotherStrips(
 }
 
 /** Keep physical scale: crop unprintable margins instead of shrinking the QR. */
-export async function rasterizeBrotherSvg(svg: string): Promise<RawImageData> {
-  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+export async function rasterizeBrotherSvg(svg: SVGSVGElement): Promise<RawImageData> {
+  // outerHTML is HTML, not XML: it emits &nbsp; in French prices, which is not
+  // a defined SVG/XML entity and makes Image.decode() reject the whole label.
+  const source = new XMLSerializer().serializeToString(svg);
+  const url = URL.createObjectURL(new Blob([source], { type: 'image/svg+xml' }));
   try {
     const image = new Image();
     image.src = url;
-    await image.decode();
+    try {
+      await image.decode();
+    } catch {
+      throw new Error('Conversion de l’image de l’étiquette impossible. Aucune impression n’a été envoyée.');
+    }
     const canvas = document.createElement('canvas');
     canvas.width = brotherRaster.pageWidth;
     canvas.height = brotherRaster.pageHeight;

@@ -435,7 +435,7 @@ export function LabelPrintDialog({
       if (svgs.length !== strips.length || !svgs.length)
         throw new Error('Aperçu indisponible. Fermez puis rouvrez l’impression.');
       const pages = await Promise.all(
-        svgs.map(async (svg) => encodeBrotherStrip(await rasterizeBrotherSvg(svg.outerHTML))),
+        svgs.map(async (svg) => encodeBrotherStrip(await rasterizeBrotherSvg(svg))),
       );
       await sendBrotherStrips(
         device,
@@ -453,7 +453,7 @@ export function LabelPrintDialog({
       setPhase(sending ? 'confirm' : 'ready');
       if (!(e instanceof Error && e.name === 'NotFoundError')) {
         setError(
-          `${e instanceof Error ? e.message : 'Connexion USB impossible.'}${sending ? ' Sélectionnez uniquement les étiquettes réellement sorties.' : ' Fermez P-touch Editor si l’imprimante est déjà utilisée.'}`,
+          `${e instanceof Error ? e.message : 'Impression impossible.'}${sending ? ' Sélectionnez uniquement les étiquettes réellement sorties.' : ''}`,
         );
       }
     } finally {
