@@ -1,6 +1,7 @@
 /** Admin-only fixture maintenance. Invoked by the explicit loopback-only repair script. */
 import { v } from 'convex/values';
-import { internalMutation, internalQuery } from './_generated/server';
+import { internalQuery } from './_generated/server';
+import { internalMutation } from './stockSearch';
 
 export const inspect = internalQuery({ args: {}, handler: async (ctx) => {
   const purchases = (await ctx.db.query('purchases').collect()).filter((p) => /^DEMO-\d{5}$/.test(p.reference));

@@ -1,3 +1,4 @@
+import {withStockSearch} from '../shared/stockSearch';
 import {makeFunctionReference} from 'convex/server';
 import {mutation as baseMutation,internalMutation as baseInternalMutation} from './_generated/server';
 import {v} from 'convex/values';
@@ -49,8 +50,8 @@ async function projectSource(ctx:any,table:string,r:any):Promise<void>{
   }
  }else if(table==='consignmentEvents')await put('event',r.itemId,r.kind==='return'?'consignment-return':'consignment-terms',r.kind==='return'?-1:0,r.occurredAt);
 }
-export const mutation=((definition:any)=>baseMutation(withActivity(definition,tables,projectActivity))) as typeof baseMutation;
-export const internalMutation=((definition:any)=>baseInternalMutation(withActivity(definition,tables,projectActivity))) as typeof baseInternalMutation;
+export const mutation=((definition:any)=>baseMutation(withActivity(withStockSearch(definition),tables,projectActivity))) as typeof baseMutation;
+export const internalMutation=((definition:any)=>baseInternalMutation(withActivity(withStockSearch(definition),tables,projectActivity))) as typeof baseInternalMutation;
 // Maintenance is never public: invoke with explicit self-hosted admin credentials.
 export const rebuild=baseInternalMutation({args:{restart:v.optional(v.boolean())},handler:(ctx,args)=>rebuildActivity(ctx,tables.filter(t=>t!=='purchases'),projectActivity,args.restart??false)});
 

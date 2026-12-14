@@ -115,7 +115,9 @@ export default defineSchema({
     .index('by_owner_operation', ['ownerId', 'operationId'])
     .index('by_owner', ['ownerId'])
     .index('by_seller', ['sellerId']),
+  stockSearchBuilds: defineTable({ version: v.number(), cursor: v.union(v.string(), v.null()), complete: v.boolean(), processed: v.number() }).index('by_version', ['version']),
   items: defineTable({
+    stockSearchText: v.optional(v.string()),
     exchangeId: v.optional(v.id('exchanges')),
     tradeValueCents: v.optional(v.number()),
     publicId: v.optional(v.string()),
@@ -219,7 +221,8 @@ export default defineSchema({
     .index('by_consignment', ['consignmentId'])
     .index('by_owner_operation', ['ownerId', 'operationId'])
     .index('by_public_id', ['publicId'])
-    .index('by_catalog_card', ['catalogueReference.cardId']),
+    .index('by_catalog_card', ['catalogueReference.cardId'])
+    .searchIndex('search_stock', { searchField: 'stockSearchText', filterFields: ['status', 'purchaseId', 'consignmentId', 'origin', 'hiddenFromCatalogue', 'productType', 'tcg', 'gradingCompany'] }),
   labelPrintJobs: defineTable({
     ownerId: v.string(),
     operationId: v.string(),

@@ -9,7 +9,7 @@ import test from 'node:test';
 
 const { publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 });
 const pem = publicKey.export({ type: 'spki', format: 'pem' }).toString();
-for (const failure of ['', 'env', 'deploy']) {
+for (const failure of ['', 'env', 'deploy', 'run']) {
   test(`deployment orders environment before code and propagates ${failure || 'success'}`, () => {
     const dir = mkdtempSync(join(tmpdir(), 'tcg-deploy-test-'));
     try {
@@ -29,7 +29,7 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
       });
       assert.equal(result.status, failure ? 1 : 0);
       const calls = readFileSync(log, 'utf8').trim().split('\n').map(JSON.parse);
-      assert.equal(calls.length, failure === 'env' ? 1 : 2);
+      assert.equal(calls.length, failure === 'env' ? 1 : failure === 'deploy' ? 2 : 3);
       assert.deepEqual(calls[0].args.slice(0, 5), ['exec', 'convex', 'env', 'set', '--force']);
       const values = Object.fromEntries(calls[0].content.split('\n').map(line => {
         const at = line.indexOf('='); return [line.slice(0, at), JSON.parse(line.slice(at + 1))];
@@ -43,6 +43,7 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
       assert.equal(jwks.keys[0].d, undefined);
       assert.equal(values.JWT_PRIVATE_KEY_PEM, undefined);
       assert.equal(existsSync(calls[0].file), false);
+      if (calls.length > 2) assert.deepEqual(calls[2].args, ['exec', 'convex', 'run', '--prod', 'stockSearch:build', '{}']);
       if (calls.length > 1) assert.deepEqual(calls[1].args, ['exec', 'convex', 'deploy', '--typecheck', 'enable', '--skip-large-indexes-check']);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });

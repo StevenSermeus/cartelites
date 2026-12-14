@@ -1,3 +1,4 @@
+import { normalizeStockSearch } from '../shared/stockSearch';
 import { stockAgeBuckets, addStockPotential } from '../../packages/domain/src/stockCashPotential';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
@@ -18,7 +19,8 @@ export async function itemRecord(ctx: QueryCtx, item: Doc<'items'>) {
   const source = item.exchangeId ? await ctx.db.get(item.exchangeId) : item.consignmentId ? await ctx.db.get(item.consignmentId) : item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
   const seller = source ? await ctx.db.get(source.sellerId) : null;
   const photos = await ctx.db.query('attachments').withIndex('by_item', q => q.eq('itemId', item._id)).take(11);
-  return { ...item, origin: item.origin ?? 'purchase', productType: item.productType ?? 'card', purchasePriceCents: item.purchasePriceCents ?? 0,
+  const { stockSearchText: _searchText, ...record } = item;
+  return { ...record, origin: item.origin ?? 'purchase', productType: item.productType ?? 'card', purchasePriceCents: item.purchasePriceCents ?? 0,
     purchaseReference: source?.reference ?? '', sellerId: source?.sellerId, sellerName: seller?.name ?? '',
     contractPending: source && 'flowVersion' in source && source.flowVersion === 2 && source.contractStatus !== 'signed',
     sourceStatus: item.origin === 'supplier' ? 'active' : source && 'status' in source ? source.status : undefined, photos: photos.sort((a,b)=>Number(b._id===item.coverPhotoId)-Number(a._id===item.coverPhotoId)).slice(0, 10), hasMorePhotos: photos.length > 10 };
@@ -86,10 +88,39 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     try { const saved = JSON.parse(cursor); if (saved.signature !== signature || typeof saved.value !== 'string') throw new Error(); continuation = saved.value; }
     catch { throw new Error('INVALID_CURSOR'); }
   }
-  // A bounded scan supports substring search on legacy rows without requiring a disruptive backfill.
+  // Stock text search uses the database index; other resources retain their legacy scan.
   // Filters can produce short/empty pages; the continuation remains authoritative.
   let raw;
-  if (resource === 'stock' && args.purchaseId) {
+  const stockSearch = resource === 'stock' ? normalizeStockSearch(args.search ?? '') : '';
+  if (stockSearch) {
+    if (stockSearch.split(' ').length > 16) throw new Error('La recherche est limitée à 16 mots.');
+    const build = await ctx.db.query('stockSearchBuilds').withIndex('by_version', q => q.eq('version', 1)).unique();
+    if (!build?.complete) throw new Error('L’index de recherche du stock est en préparation. Réessayez dans quelques instants.');
+    const purchaseId = args.purchaseId ? ctx.db.normalizeId('purchases', args.purchaseId) : undefined;
+    const consignmentId = args.consignmentId ? ctx.db.normalizeId('consignments', args.consignmentId) : undefined;
+    if (purchaseId === null || consignmentId === null) throw new Error('INVALID_FILTER');
+    raw = await ctx.db.query('items').withSearchIndex('search_stock', q => {
+      let search = q.search('stockSearchText', stockSearch);
+      if ((!args.status && !purchaseId && !consignmentId) || args.status === 'available') search = search.eq('status', 'available');
+      else if (args.status && args.status !== 'all') search = search.eq('status', args.status as Doc<'items'>['status']);
+      if (purchaseId) search = search.eq('purchaseId', purchaseId);
+      if (consignmentId) search = search.eq('consignmentId', consignmentId);
+      if (args.origin && args.origin !== 'all' && args.origin !== 'purchase') search = search.eq('origin', args.origin as Doc<'items'>['origin']);
+      if (args.visibility === 'hidden') search = search.eq('hiddenFromCatalogue', true);
+      if (args.productType && args.productType !== 'all' && args.productType !== 'card') search = search.eq('productType', args.productType);
+      if (args.gradingCompany && args.gradingCompany !== 'all') search = search.eq('gradingCompany', args.gradingCompany);
+      return search;
+    }).filter(q => q.and(
+      q.eq(q.field('removedPurchaseId'), undefined),
+      args.origin === 'purchase' ? q.or(q.eq(q.field('origin'), 'purchase'), q.eq(q.field('origin'), undefined)) : true,
+      args.visibility === 'visible' ? q.neq(q.field('hiddenFromCatalogue'), true) : true,
+      args.productType === 'card' ? q.or(q.eq(q.field('productType'), 'card'), q.eq(q.field('productType'), undefined)) : true,
+      args.gradingStatus === 'graded' ? q.and(q.neq(q.field('gradingCompany'), undefined), q.neq(q.field('gradingCompany'), '')) : true,
+      args.gradingStatus === 'ungraded' ? q.or(q.eq(q.field('gradingCompany'), undefined), q.eq(q.field('gradingCompany'), '')) : true,
+      args.from !== undefined ? q.gte(q.field('purchaseOccurredAt'), args.from) : true,
+      args.to !== undefined ? q.lte(q.field('purchaseOccurredAt'), args.to) : true,
+    )).paginate({ cursor: continuation, numItems: size });
+  } else if (resource === 'stock' && args.purchaseId) {
     const id = ctx.db.normalizeId('purchases', args.purchaseId); if (!id) throw new Error('INVALID_FILTER');
     raw = await ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', id)).order('desc').paginate({ cursor: continuation, numItems: size });
   } else if (resource === 'stock' && args.consignmentId) {
@@ -132,6 +163,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     const date = Number(row.occurredAt ?? row.purchaseOccurredAt ?? row.createdAt);
     if((args.from!==undefined||args.to!==undefined)&&!Number.isFinite(date))return false;
     if (args.from !== undefined && date < args.from || args.to !== undefined && date > args.to) return false;
+    if (resource === 'stock') return true; // Text matching is performed by the database search index.
     const haystack = normalize([row._id, row.name, row.email, row.phone, row.address, row.vatNumber, row.reference, row.sellerName, row.customerName, row.itemName, row.series, row.identifier, row.gradingCertificate, row.purchaseReference].join(' '));
     return words.every(word => haystack.includes(word));
   });

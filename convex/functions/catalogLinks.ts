@@ -1,5 +1,6 @@
 import { catalogImage } from '../../packages/domain/src/localCatalog';
-import { query, internalMutation, mutation } from './_generated/server';
+import { query } from './_generated/server';
+import { internalMutation, mutation } from './stockSearch';
 import { v } from 'convex/values';
 import { marketLinksDefinition, stockArgs, stockSize } from '../shared/catalogLinks';
 import { resolveDefinition, resolvePublishedRecord } from '../shared/catalog';

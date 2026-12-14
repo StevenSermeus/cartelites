@@ -37,6 +37,8 @@ try {
   // Coolify is noninteractive. Index removals are reviewed in Git; removing an
   // index preserves its documents. This permits the approved catalogue reduction.
   convex(['deploy', '--typecheck', 'enable', '--skip-large-indexes-check']);
+  // Populate existing stock before Compose starts the new API/web containers.
+  convex(['run', '--prod', 'stockSearch:build', '{}']);
 } finally {
   rmSync(directory, { recursive: true, force: true });
 }

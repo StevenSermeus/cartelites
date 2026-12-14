@@ -3,6 +3,7 @@ import test from 'node:test';
 import { convexTest } from 'convex-test';
 import { makeFunctionReference } from 'convex/server';
 import schema from '../functions/schema';
+import { stockSearchText } from '../shared/stockSearch';
 const modules = {
   './functions/demoCatalogueRepair.ts': () => import('../functions/demoCatalogueRepair'),
   './functions/_generated/server.js': () => import('../functions/_generated/server.js'),
@@ -25,7 +26,9 @@ test('repair changes only catalogue identity and preserves purchase, prices and 
   const purchase = await t.run((ctx) => ctx.db.get(purchaseId));
   assert.equal((await t.mutation(repair, args)).updated, 1);
   const after = await t.run((ctx) => ctx.db.get(itemId));
-  assert.deepEqual(after, { ...before, name: 'Pikachu', tcg: 'pokemon', language: 'fr', series: 'Set de Base', identifier: '58/102', catalogueCardId: 'base1-58', catalogueSetId: 'base1', catalogueImageUrl: args.rows[0].catalogueImageUrl });
+  assert.equal(after?.stockSearchText, stockSearchText(after!));
+  const { stockSearchText: _searchText, ...businessFields } = after!;
+  assert.deepEqual(businessFields, { ...before, name: 'Pikachu', tcg: 'pokemon', language: 'fr', series: 'Set de Base', identifier: '58/102', catalogueCardId: 'base1-58', catalogueSetId: 'base1', catalogueImageUrl: args.rows[0].catalogueImageUrl });
   assert.deepEqual(await t.run((ctx) => ctx.db.get(purchaseId)), purchase);
 });
 test('repair refuses unrelated references and operation identities', async () => {
