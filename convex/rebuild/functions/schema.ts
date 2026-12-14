@@ -1,3 +1,4 @@
+import { dashboardFinanceTables } from '../../shared/dashboardFinance';
 import { cashbookTables } from '../../shared/cashbookSchema';
 import { marketTables } from '../../shared/marketCapture';
 import { catalogTables } from '../../shared/catalogSchema';
@@ -73,6 +74,7 @@ const snapshot = v.object({
   json: v.string(),
 });
 export default defineSchema({
+  ...dashboardFinanceTables,
   ...cashbookTables,
   ...marketTables,
   ...catalogTables,

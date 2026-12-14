@@ -83,13 +83,15 @@ test('dashboard values owned lots at cost and reconciles dated stock and cash mo
   await ctx.db.insert('salePayments',{saleId:sale,occurredAt:Date.now(),cashCents:0,transferCents:1210,status:'active',createdAt:Date.now()});
   await ctx.db.insert('purchaseSettlements',{purchaseId:line.purchaseId,day:settlementDay,cashCents:1000,bankCents:0,revision:1,updatedBy:'staff',updatedAt:date});
  });
- const {summary,days}=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ const {summary,days,stockAging}=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ assert.equal(stockAging[0].costCents,700);assert.equal(stockAging[0].askingCents,1400);assert.equal(stockAging[0].units,7);
  assert.equal(summary.stockValueCents,700);assert.equal(summary.stockUnits,7);assert.equal(summary.vatCollectedCents,210);
  assert.equal(summary.cashInCents,1210);assert.equal(summary.cashOutCents,1100);assert.equal(summary.cashFlowCents,110);assert.equal(summary.depositorPayoutCents,100);
  const total=(field:string)=>days.reduce((n:number,day:any)=>n+day[field],0);
  assert.equal(total('stockDelta'),summary.stockValueCents);assert.equal(total('unitsDelta'),summary.stockUnits);assert.equal(total('cashIn')-total('cashOut'),summary.cashFlowCents);
  await t.run(ctx=>ctx.db.patch(itemId,{excludedFromStockValuation:true}));
  const excluded=await run((ctx:any)=>(dashboardSummary as any)._handler(ctx,{}));
+ assert.equal(excluded.stockAging.reduce((n:number,b:any)=>n+b.askingCents,0),0);
  assert.equal(excluded.summary.stockValueCents,0);assert.equal(excluded.summary.stockUnits,0);
  assert.equal(excluded.summary.cashFlowCents,summary.cashFlowCents);
  assert.equal(excluded.summary.vatCollectedCents,summary.vatCollectedCents);

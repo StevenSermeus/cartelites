@@ -1,3 +1,4 @@
+import { stockAgeBuckets, addStockPotential } from '../../packages/domain/src/stockCashPotential';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
 import { labelStatus, tracksLabel, type LabelSource } from '../../packages/domain/src/cardLabels';
@@ -150,6 +151,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   const summary = { purchaseCents: 0, salesCents: 0, pendingCents: 0, unknownCents: 0, cashCents: 0, transferCents: 0,
     giftLossCents: 0, giftCount: 0, unknownGiftCostCount: 0, cashAfterPurchasesCents: 0, gains: 0, losses: 0, commissions: 0, consignmentSales: 0, net: 0, purchaseCount: 0, saleCount: 0, dueCents: 0, regularizationCents: 0,
     excludedStockUnits: 0, stockValueCents: 0, stockUnits: 0, unknownStockCostCount: 0, consignmentStockUnits: 0, cashInCents: 0, cashOutCents: 0, cashFlowCents: 0, depositorPayoutCents: 0, vatCollectedCents: 0 };
+  const stockAging = stockAgeBuckets(), valuationTime = Date.now();
   const byTcg = [
     { key: 'pokemon', label: 'Pokémon', stockCount: 0, marginCents: 0 },
     { key: 'riftbound', label: 'Riftbound', stockCount: 0, marginCents: 0 },
@@ -169,6 +171,12 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     if (deposit) { summary.consignmentStockUnits += item.quantity ?? 1; continue; }
     if (item.excludedFromStockValuation) { summary.excludedStockUnits += item.quantity ?? 1; continue; }
     summary.stockUnits += item.quantity ?? 1;
+    if (item.origin === 'supplier') {
+      for (const lot of await lotsOf(item._id)) addStockPotential(stockAging, valuationTime, lot.occurredAt, lot.remaining, lot.remainingCostCents, item.askingPriceCents);
+    } else {
+      const purchase = item.purchaseId ? await ctx.db.get(item.purchaseId) : null;
+      addStockPotential(stockAging, valuationTime, purchase!.occurredAt, item.quantity ?? 1, item.purchasePriceCents, item.askingPriceCents);
+    }
     if (item.origin === 'supplier') summary.stockValueCents += (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0);
     else if (item.purchasePriceCents == null) summary.unknownStockCostCount++;
     else summary.stockValueCents += item.purchasePriceCents;
@@ -259,7 +267,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   summary.net = summary.gains - summary.losses + summary.commissions;
   // Charts only need the latest year; totals above are all-time.
   const since = Date.now() - 366 * 86400000;
-  return { summary, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
+  return { summary, stockAging, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
 } });
 
 export const stockSeries = query({ args: { tcg: v.optional(v.string()), includeUnavailable: v.optional(v.boolean()) }, handler: async (ctx, args) => {

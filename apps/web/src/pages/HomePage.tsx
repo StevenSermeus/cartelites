@@ -149,7 +149,7 @@ export function HomePage() {
         </section>
       </div>
       <details className="dashboard-details">
-        <summary>Bilan de la boutique · ventes, marges et tendances</summary>
+        <summary>Bilan de la boutique · cash et potentiel du stock</summary>
         <DashboardInsights
           request={request}
           onOpenConsignments={() => navigate('/admin/consignments/payouts')}

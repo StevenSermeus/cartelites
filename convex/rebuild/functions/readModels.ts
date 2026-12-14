@@ -1,3 +1,4 @@
+import { stockAgeBuckets, addStockPotential } from '../../../packages/domain/src/stockCashPotential';
 import { matchesCatalogueGrade } from '../../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../../packages/domain/src/seriesFilter';
 import {v} from 'convex/values';
@@ -83,6 +84,7 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
  await actor(ctx);
  const summary={purchaseCents:0,salesCents:0,pendingCents:0,unknownCents:0,cashCents:0,transferCents:0,giftLossCents:0,giftCount:0,unknownGiftCostCount:0,unknownCostCount:0,cashAfterPurchasesCents:0,gains:0,losses:0,commissions:0,consignmentSales:0,net:0,purchaseCount:0,saleCount:0,dueCents:0,regularizationCents:0,
   excludedStockUnits:0,stockValueCents:0,stockUnits:0,unknownStockCostCount:0,consignmentStockUnits:0,cashInCents:0,cashOutCents:0,cashFlowCents:0,depositorPayoutCents:0,vatCollectedCents:0};
+ const stockAging=stockAgeBuckets(), valuationTime=Date.now();
  const byTcg=[{key:'pokemon',label:'Pokémon',stockCount:0,marginCents:0},{key:'riftbound',label:'Riftbound',stockCount:0,marginCents:0},{key:'other',label:'Autres / non renseignés',stockCount:0,marginCents:0}],byOrigin=[{key:'purchase',label:'Achat-revente',stockCount:0,marginCents:0},{key:'consignment',label:'Dépôt-vente',stockCount:0,marginCents:0}];
  const add=(a:number,b:number)=>{const value=a+b;if(!Number.isSafeInteger(value))throw new Error('AMOUNT_OVERFLOW');return value;};
  const days=new Map<string,{key:string;purchases:number;sales:number;gains:number;losses:number;stockDelta:number;unitsDelta:number;cashIn:number;cashOut:number}>();
@@ -142,6 +144,7 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
   const owned=itemLots.get(item._id);
   if(!owned)continue;
   summary.stockUnits=add(summary.stockUnits,owned.reduce((n,lot)=>add(n,lot.remainingQuantity),0));
+  for(const lot of owned)addStockPotential(stockAging,valuationTime,lot.acquiredAt,lot.remainingQuantity,lot.remainingCostCents,item.askingPriceCents);
   for(const lot of owned)if(lot.remainingCostCents===null)summary.unknownStockCostCount++;else summary.stockValueCents=add(summary.stockValueCents,lot.remainingCostCents);
  }
  for(const movement of movements){const lot=lotMap.get(movement.lotId),operation=operationMap.get(movement.operationId);if(!lot||!operation||!ownedLot(lot))continue;
@@ -157,7 +160,7 @@ export const dashboardSummary=query({args:{},handler:async ctx=>{
  const depositors=new Set(consignments.map(dossier=>dossier.depositorId));
  for(const contact of contacts)if(depositors.has(contact._id)){const balance=balances.get(contact._id)??0;summary.dueCents=add(summary.dueCents,Math.max(0,balance));summary.regularizationCents=add(summary.regularizationCents,Math.max(0,-balance));}
  summary.cashAfterPurchasesCents=add(summary.salesCents,-summary.purchaseCents);summary.net=add(add(summary.gains,-summary.losses),summary.commissions);
- return {summary,byTcg,byOrigin,days:[...days.values()].filter(d=>Date.parse(d.key)>=Date.now()-366*86400000).sort((a,b)=>a.key.localeCompare(b.key))};
+ return {summary,stockAging,byTcg,byOrigin,days:[...days.values()].filter(d=>Date.parse(d.key)>=Date.now()-366*86400000).sort((a,b)=>a.key.localeCompare(b.key))};
 }});
 
 export const stockSeries=query({args:{tcg:v.optional(v.string()),includeUnavailable:v.optional(v.boolean())},handler:async(ctx,args)=>{

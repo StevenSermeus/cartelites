@@ -1,66 +1,47 @@
+import { dashboardCash } from '../../../../../packages/domain/src/dashboardCash';
 import './dashboard.css';
 import { Button } from '../../components/ui/button';
-import { currencySymbol, shopCurrency, shopTimezone } from '../../shopFormat';
+import { shopCurrency, shopTimezone } from '../../shopFormat';
 import { realtime } from '../../realtime';
 import { useEffect, useMemo, useRef, useState } from 'react';
 
-type Period = 'day' | 'month';
+import {
+  estimatedStockCash,
+  type StockAgeBucket,
+} from '../../../../../packages/domain/src/stockCashPotential';
 type Summary = {
-  unknownCostCount?: number;
-  giftLossCents?: number;
-  giftCount?: number;
-  unknownGiftCostCount?: number;
-  cashAfterPurchasesCents?: number;
-  purchaseCents: number;
-  salesCents: number;
-  pendingCents: number;
-  unknownCents: number;
-  cashCents: number;
-  transferCents: number;
-  gains: number;
-  losses: number;
-  commissions: number;
-  consignmentSales: number;
-  net: number;
-  purchaseCount: number;
-  saleCount: number;
-  dueCents: number;
-  regularizationCents: number;
-  excludedStockUnits?: number;
-  stockValueCents?: number;
-  stockUnits?: number;
-  unknownStockCostCount?: number;
-  consignmentStockUnits?: number;
   cashInCents?: number;
   cashOutCents?: number;
   cashFlowCents?: number;
-  depositorPayoutCents?: number;
+  stockValueCents?: number;
+  stockUnits?: number;
+  dueCents: number;
   vatCollectedCents?: number;
+  unknownStockCostCount?: number;
+  excludedStockUnits?: number;
 };
-type Day = {
-  key: string;
-  purchases: number;
-  sales: number;
-  gains: number;
-  losses: number;
-  stockDelta?: number;
-  unitsDelta?: number;
-  cashIn?: number;
-  cashOut?: number;
+type Day = { key: string; cashIn?: number; cashOut?: number };
+type Data = { summary: Summary; days: Day[]; stockAging?: StockAgeBucket[] };
+type CashEntry = {
+  _id: string;
+  kind: 'opening' | 'contribution' | 'withdrawal' | 'expense';
+  amountCents: number;
+  day: string;
+  note: string;
+  cancelledAt?: number;
 };
-type Breakdown = { key: string; label: string; stockCount: number; marginCents: number };
-type Data = { summary: Summary; days: Day[]; byTcg?: Breakdown[]; byOrigin?: Breakdown[] };
-type Row = Omit<Day, 'stockDelta' | 'unitsDelta' | 'cashIn' | 'cashOut'> & {
-  label: string;
-  margin: number;
-  stockValue: number;
-  stockUnits: number;
-  cash: number;
-  worth: number;
+type Settings = {
+  reserveCents: number;
+  commitmentsCents: number;
+  discountPercent: number;
+  feesPercent: number;
+  revision: number;
 };
-type Field = 'sales' | 'purchases' | 'margin' | 'stockValue' | 'cash' | 'worth';
+type Finance = { entries: CashEntry[]; settings: Settings | null };
+type Row = { key: string; label: string; spent: number; recovered: number };
+type Field = 'spent' | 'recovered';
 type Tone = 'sales' | 'purchase' | 'margin';
-const toneClasses: Record<Tone, { dot: string; line: string; point: string }> = {
+const toneClasses = {
   sales: {
     dot: 'dashboard-dot-sales',
     line: 'dashboard-line-sales',
@@ -77,13 +58,11 @@ const toneClasses: Record<Tone, { dot: string; line: string; point: string }> = 
     point: 'dashboard-point-margin',
   },
 };
-type Props = { request: <T = unknown>(path: string) => Promise<T>; onOpenConsignments: () => void };
 const euro = (cents: number) =>
   new Intl.NumberFormat('fr-BE', {
     style: 'currency',
     currency: shopCurrency,
-    minimumFractionDigits: 2,
-    maximumFractionDigits: 2,
+    maximumFractionDigits: 0,
   }).format(cents / 100);
 const dayKey = (date: Date) =>
   new Intl.DateTimeFormat('en-CA', {
@@ -92,442 +71,500 @@ const dayKey = (date: Date) =>
     month: '2-digit',
     day: '2-digit',
   }).format(date);
-export default function DashboardPage({ request, onOpenConsignments }: Props) {
-  const [dimension, setDimension] = useState<'tcg' | 'origin'>('tcg');
-  const [metric, setMetric] = useState<'stock' | 'margin'>('stock');
-  const [period, setPeriod] = useState<Period>('month');
+const defaults: Settings = {
+  reserveCents: 0,
+  commitmentsCents: 0,
+  discountPercent: 0,
+  feesPercent: 0,
+  revision: 0,
+};
+const kindLabels = {
+  opening: 'Capital initial',
+  contribution: 'Apport de capital',
+  withdrawal: 'Retrait de capital',
+  expense: 'Frais payés',
+};
+type Props = {
+  request: <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
+  onOpenConsignments: () => void;
+};
+export default function DashboardInsights({ request, onOpenConsignments }: Props) {
   const [data, setData] = useState<Data | null>(null);
-  const [busy, setBusy] = useState(true);
+  const [finance, setFinance] = useState<Finance | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
+  const [period, setPeriod] = useState<'day' | 'month'>('month');
+  const [busy, setBusy] = useState(false);
+  const operation = useRef<string | null>(null);
+  // biome-ignore lint/correctness/useExhaustiveDependencies: retry intentionally reattaches failed subscriptions.
   useEffect(() => {
-    setBusy(true);
     setError('');
-    return realtime.subscribe<Data>(
-      'readModels:dashboardSummary',
-      {},
-      (result) => {
-        setData(result);
-        setBusy(false);
-        setError('');
-      },
-      (error) => {
-        setData(null);
-        setError(error.message);
-        setBusy(false);
-      },
+    const stop = realtime.subscribe<Data>('readModels:dashboardSummary', {}, setData, (e) =>
+      setError(e.message),
     );
+    const stopFinance = realtime.subscribe<Finance>('dashboardFinance:read', {}, setFinance, (e) =>
+      setError(e.message),
+    );
+    return () => {
+      stop();
+      stopFinance();
+    };
   }, [retry]);
+  const today = dayKey(new Date());
+  const settings = finance?.settings ?? defaults;
+  const s = data?.summary;
+  const { expenses, expenseTotal, capital, monthlyCash, hasCapital } = dashboardCash(
+    finance?.entries ?? [],
+    data?.days ?? [],
+    today,
+  );
+  const futureCash = (data?.days ?? [])
+    .filter((d) => d.key > today)
+    .reduce((n, d) => n + (d.cashIn ?? 0) - (d.cashOut ?? 0), 0);
+  const available =
+    s?.cashFlowCents === undefined
+      ? null
+      : capital +
+        s.cashFlowCents -
+        futureCash -
+        expenseTotal -
+        s.dueCents -
+        (s.vatCollectedCents ?? 0) -
+        settings.reserveCents -
+        settings.commitmentsCents;
+  const aging = data?.stockAging;
+  const potential = aging?.reduce(
+    (n, b) => n + estimatedStockCash(b.askingCents, settings.discountPercent, settings.feesPercent),
+    0,
+  );
   const rows = useMemo<Row[]>(() => {
-    const count = period === 'day' ? 30 : 12;
-    const now = new Date();
-    const today = dayKey(now);
-    const [year, month, date] = today.split('-').map(Number);
-    const buckets: Row[] = Array.from({ length: count }, (_, i) => {
-      const d =
+    if (!data) return [];
+    const [year, month, day] = today.split('-').map(Number);
+    return Array.from({ length: period === 'day' ? 30 : 12 }, (_, i) => {
+      const date =
         period === 'day'
-          ? new Date(Date.UTC(year, month - 1, date - count + i + 1, 12))
-          : new Date(Date.UTC(year, month - count + i, 1, 12));
-      const key = period === 'day' ? dayKey(d) : dayKey(d).slice(0, 7);
+          ? new Date(Date.UTC(year, month - 1, day - 29 + i, 12))
+          : new Date(Date.UTC(year, month - 12 + i, 1, 12));
+      const key = dayKey(date).slice(0, period === 'day' ? 10 : 7);
+      let recovered = data.summary.cashInCents ?? 0,
+        spent = (data.summary.cashOutCents ?? 0) + expenseTotal;
+      for (const d of data.days)
+        if (d.key > today || d.key.slice(0, key.length) > key) {
+          recovered -= d.cashIn ?? 0;
+          spent -= d.cashOut ?? 0;
+        }
+      for (const e of expenses) if (e.day.slice(0, key.length) > key) spent -= e.amountCents;
       return {
         key,
-        label:
-          period === 'day'
-            ? d.toLocaleDateString('fr-BE', {
-                timeZone: shopTimezone,
-                day: 'numeric',
-                month: 'short',
-              })
-            : d.toLocaleDateString('fr-BE', {
-                timeZone: shopTimezone,
-                month: 'short',
-                year: '2-digit',
-              }),
-        purchases: 0,
-        sales: 0,
-        gains: 0,
-        losses: 0,
-        margin: 0,
-        stockValue: 0,
-        stockUnits: 0,
-        cash: 0,
-        worth: 0,
+        label: date.toLocaleDateString('fr-BE', {
+          timeZone: shopTimezone,
+          month: 'short',
+          ...(period === 'day' ? { day: 'numeric' } : { year: '2-digit' }),
+        }),
+        recovered,
+        spent,
       };
     });
-    const days = data?.days ?? [];
-    const map = new Map(buckets.map((row) => [row.key, row]));
-    for (const day of days) {
-      const row = map.get(period === 'day' ? day.key : day.key.slice(0, 7));
-      if (row) {
-        row.purchases += day.purchases;
-        row.sales += day.sales;
-        row.gains += day.gains;
-        row.losses += day.losses;
-      }
+  }, [data, expenses, expenseTotal, period, today]);
+  async function write(action: string, payload: unknown) {
+    setBusy(true);
+    setError('');
+    try {
+      await request(`/dashboard/finance/${action}`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      });
+      return true;
+    } catch (e) {
+      setError(e instanceof Error ? e.message : 'Enregistrement impossible.');
+      return false;
+    } finally {
+      setBusy(false);
     }
-    const summary = data?.summary;
-    for (const row of buckets) {
-      row.margin = row.gains - row.losses;
-      // Balances at the end of each period are rebuilt backwards from today's exact totals.
-      let stockValue = summary?.stockValueCents ?? 0;
-      let stockUnits = summary?.stockUnits ?? 0;
-      let cash = summary?.cashFlowCents ?? 0;
-      for (const day of days) {
-        if ((period === 'day' ? day.key : day.key.slice(0, 7)) <= row.key) continue;
-        stockValue -= day.stockDelta ?? 0;
-        stockUnits -= day.unitsDelta ?? 0;
-        cash -= (day.cashIn ?? 0) - (day.cashOut ?? 0);
-      }
-      Object.assign(row, { stockValue, stockUnits, cash, worth: cash + stockValue });
-    }
-    return buckets;
-  }, [data, period]);
-  if (busy && !data)
+  }
+  if (!data || !finance)
     return (
-      <div
-        className="dashboard-page dashboard-workspace"
-        role="status"
-        aria-label="Chargement du tableau de bord"
-      >
-        <div className="dashboard-section-label">
-          <span>Synthèse de la boutique</span>
-          <span>Chargement…</span>
-        </div>
-        <div className="dashboard-stat-strip dashboard-skeleton" aria-hidden="true">
-          {[0, 1, 2, 3].map((index) => (
-            <div key={index}>
-              <span />
-              <strong />
-              <small />
-            </div>
-          ))}
-        </div>
-        <div className="dashboard-loading-panel" aria-hidden="true" />
-      </div>
-    );
-  if (error && !data)
-    return (
-      <section className="dashboard-workspace dashboard-failure" role="alert">
-        <h2>Le tableau de bord est indisponible</h2>
-        <p>{error}</p>
-        <Button variant="outline" onClick={() => setRetry((v) => v + 1)}>
-          Réessayer
-        </Button>
+      <section className="dashboard-workspace" role={error ? 'alert' : 'status'}>
+        <p>{error || 'Chargement du bilan…'}</p>
+        {error && <Button onClick={() => setRetry((n) => n + 1)}>Réessayer</Button>}
       </section>
     );
-  const s = data!.summary;
-  const hasTreasury = s.stockValueCents !== undefined && s.cashFlowCents !== undefined;
-  const cashFlow = s.cashFlowCents ?? 0;
-  const position =
-    cashFlow + (s.stockValueCents ?? 0) + s.pendingCents - s.dueCents - (s.vatCollectedCents ?? 0);
   return (
     <div className="dashboard-page dashboard-workspace">
       {error && (
-        <div className="dashboard-notice" role="alert">
-          <p>Actualisation impossible : {error}</p>
-          <Button variant="outline" size="sm" onClick={() => setRetry((v) => v + 1)}>
-            Réessayer
-          </Button>
+        <div role="alert" className="dashboard-notice">
+          {error}
+          <Button onClick={() => setRetry((n) => n + 1)}>Réessayer</Button>
         </div>
       )}
-      <section aria-label="Synthèse, tout l’historique">
+      <section aria-label="Santé financière de la boutique">
         <div className="dashboard-section-label">
-          <span>Synthèse de la boutique</span>
-          <span>Tout l’historique</span>
+          <span>Cash et potentiel du stock</span>
+          <span>{today}</span>
         </div>
         <dl className="dashboard-stat-strip">
           <div>
-            <dt>Ventes encaissées</dt>
-            <dd>{euro(s.salesCents)}</dd>
-            <p>{s.saleCount} vente(s) enregistrée(s)</p>
+            <dt>Cash disponible pour acheter</dt>
+            <dd className={available !== null && available < 0 ? 'dashboard-value-negative' : ''}>
+              {hasCapital && available !== null ? euro(available) : 'À configurer'}
+            </dd>
+            <p>Capital + flux enregistrés − frais, reversements, TVA, réserve et engagements.</p>
           </div>
           <div>
-            <dt>
-              {s.unknownCostCount || s.unknownGiftCostCount
-                ? 'Résultat partiel après dons'
-                : 'Résultat brut après dons'}
-            </dt>
-            <dd className={s.net < 0 ? 'dashboard-value-negative' : ''}>{euro(s.net)}</dd>
-            <p>Ventes actives, encaissées ou non · après coûts et dons, avant frais</p>
+            <dt>Cash généré ce mois-ci</dt>
+            <dd className={monthlyCash < 0 ? 'dashboard-value-negative' : ''}>
+              {euro(monthlyCash)}
+            </dd>
+            <p>Encaissements − décaissements et frais saisis. Apports de capital exclus.</p>
           </div>
           <div>
-            <dt>À encaisser</dt>
-            <dd>{euro(s.pendingCents)}</dd>
-            <p>Paiements en attente</p>
+            <dt>Argent immobilisé en stock</dt>
+            <dd>{s?.stockValueCents === undefined ? 'Indisponible' : euro(s.stockValueCents)}</dd>
+            <p>Coût d’achat du stock restant, hors dépôt-vente.</p>
           </div>
           <div>
-            <dt>À reverser</dt>
-            <dd>{euro(s.dueCents)}</dd>
-            <Button variant="link" size="sm" onClick={onOpenConsignments}>
-              Voir les reversements <span aria-hidden="true">↗</span>
-            </Button>
+            <dt>Cash restant à récupérer · estimé</dt>
+            <dd>{potential === undefined ? 'Indisponible' : euro(potential)}</dd>
+            <p>
+              Prix de vente du stock − décote {settings.discountPercent} % − frais estimés{' '}
+              {settings.feesPercent} %. Avant impôts.
+            </p>
           </div>
         </dl>
       </section>
-      {hasTreasury && (
-        <section aria-label="Stock et trésorerie, tout l’historique">
-          <div className="dashboard-section-label">
-            <span>Stock et trésorerie</span>
-            <span>Aujourd’hui</span>
-          </div>
-          <dl className="dashboard-stat-strip">
-            <div>
-              <dt>Stock au coût</dt>
-              <dd>{euro(s.stockValueCents ?? 0)}</dd>
-              <p>
-                {s.stockUnits ?? 0} article(s) en propre
-                {s.consignmentStockUnits
-                  ? ` · ${s.consignmentStockUnits} en dépôt, hors valeur`
-                  : ''}
-              </p>
-            </div>
-            <div>
-              <dt>Trésorerie nette</dt>
-              <dd className={cashFlow < 0 ? 'dashboard-value-negative' : ''}>{euro(cashFlow)}</dd>
-              <p>
-                {euro(s.cashInCents ?? 0)} encaissés − {euro(s.cashOutCents ?? 0)} décaissés
-              </p>
-            </div>
-            <div>
-              <dt>Trésorerie + stock</dt>
-              <dd
-                className={
-                  cashFlow + (s.stockValueCents ?? 0) < 0 ? 'dashboard-value-negative' : ''
-                }
-              >
-                {euro(cashFlow + (s.stockValueCents ?? 0))}
-              </dd>
-              <p>Argent généré et investissement encore en stock</p>
-            </div>
-            <div>
-              <dt>Position globale</dt>
-              <dd className={position < 0 ? 'dashboard-value-negative' : ''}>{euro(position)}</dd>
-              <p>
-                Trésorerie + stock + à encaisser − à reverser
-                {s.vatCollectedCents !== undefined ? ' − TVA collectée' : ''}, avant frais
-              </p>
-            </div>
-          </dl>
-        </section>
+      {!!s?.unknownStockCostCount && (
+        <p role="status">Coûts incomplets : {s.unknownStockCostCount} lot(s) sans coût connu.</p>
       )}
-      {!!s.excludedStockUnits && (
+      {!!s?.excludedStockUnits && (
+        <p role="status">{s.excludedStockUnits} article(s) exclus de la valorisation.</p>
+      )}
+      {!!aging?.some((b) => b.unpricedUnits) && (
         <p role="status">
-          {s.excludedStockUnits} article(s) exclus de la valorisation du stock et de son historique.
-          Les flux d’argent restent inclus. Modifiez la fiche article pour les réintégrer.
+          Estimation partielle : {aging.reduce((n, b) => n + b.unpricedUnits, 0)} article(s) sans
+          prix de vente.
         </p>
       )}
-      {!!s.unknownStockCostCount && (
-        <div className="dashboard-notice" role="status">
-          <p>
-            {s.unknownStockCostCount} article(s) en stock sans coût d’achat : ils ne sont pas inclus
-            dans la valeur du stock.
-          </p>
-        </div>
-      )}
-      {!!s.unknownCostCount && (
-        <div className="dashboard-notice" role="status">
-          <p>
-            {s.unknownCostCount} ligne(s) d’achat ou de vente avec un coût inconnu. Les totaux
-            d’achat et les marges présentés couvrent uniquement les coûts connus ; le résultat est
-            incomplet.
-          </p>
-        </div>
-      )}
-      {!!s.unknownGiftCostCount && (
-        <div className="dashboard-notice" role="status">
-          <p>
-            {s.unknownGiftCostCount} don(s) sans coût connu : leurs pertes ne sont pas incluses. Le
-            résultat est incomplet.
-          </p>
-        </div>
-      )}
-      <div className="dashboard-columns">
-        <section className="dashboard-activity" aria-labelledby="dashboard-activity-title">
-          <header className="dashboard-section-heading">
-            <div>
-              <h2 id="dashboard-activity-title">Évolution de l’activité</h2>
-              <p>Une vue dans le temps des opérations de la boutique.</p>
-            </div>
-            <div className="dashboard-segmented" role="group" aria-label="Période des graphiques">
+      <div className="dashboard-activity">
+        <header className="dashboard-section-heading">
+          <div>
+            <h2>Cash dépensé et cash récupéré</h2>
+            <p>Flux cumulés de la boutique, hors apports et retraits de capital.</p>
+          </div>
+          <fieldset className="dashboard-segmented" aria-label="Période du graphique">
+            {(['day', 'month'] as const).map((p) => (
               <Button
+                key={p}
                 variant="ghost"
                 size="sm"
-                aria-pressed={period === 'day'}
-                onClick={() => setPeriod('day')}
+                aria-pressed={period === p}
+                onClick={() => setPeriod(p)}
               >
-                30 jours
+                {p === 'day' ? '30 jours' : '12 mois'}
               </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={period === 'month'}
-                onClick={() => setPeriod('month')}
-              >
-                12 mois
-              </Button>
-            </div>
-          </header>
-          <ActivityChart
-            rows={rows}
-            title="Ventes encaissées et achats"
-            first="sales"
-            second="purchases"
-            labels={['Ventes encaissées', 'Achats enregistrés']}
-          />
-          <ActivityChart
-            rows={rows}
-            title="Résultat après dons"
-            first="margin"
-            labels={['Résultat après pertes et dons, avant frais']}
-          />
-          {hasTreasury && (
-            <>
-              <ActivityChart
-                rows={rows}
-                title="Évolution du stock"
-                first="stockValue"
-                tones={['sales']}
-                labels={['Valeur du stock au coût']}
-                note="Stock en fin de période, au coût d’achat · hors dépôt-vente"
-                extra={{ label: 'Articles', value: (row) => String(row.stockUnits) }}
-              />
-              <ActivityChart
-                rows={rows}
-                title="Trésorerie cumulée"
-                first="cash"
-                second="worth"
-                tones={['margin', 'sales']}
-                labels={['Trésorerie nette', 'Trésorerie + stock']}
-                note="Cumul en fin de période des encaissements moins les décaissements"
-              />
-            </>
-          )}
-        </section>
-        <aside className="dashboard-insights" aria-label="Répartition et détail financier">
-          <section className="dashboard-section" aria-labelledby="dashboard-distribution-title">
-            <header className="dashboard-section-heading">
-              <div>
-                <h2 id="dashboard-distribution-title">Répartition</h2>
-                <p>Le poids de chaque jeu ou activité.</p>
-              </div>
-            </header>
-            <div
-              className="dashboard-segmented dashboard-dimension"
-              role="group"
-              aria-label="Répartition par catégorie"
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={dimension === 'tcg'}
-                onClick={() => setDimension('tcg')}
-              >
-                Par TCG
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={dimension === 'origin'}
-                onClick={() => setDimension('origin')}
-              >
-                Par activité
-              </Button>
-            </div>
-            <div
-              className="dashboard-metric-tabs"
-              role="group"
-              aria-label="Indicateur de répartition"
-            >
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={metric === 'stock'}
-                onClick={() => setMetric('stock')}
-              >
-                Stock disponible
-              </Button>
-              <Button
-                variant="ghost"
-                size="sm"
-                aria-pressed={metric === 'margin'}
-                onClick={() => setMetric('margin')}
-              >
-                Résultat après dons
-              </Button>
-            </div>
-            <BreakdownChart
-              title={dimension === 'tcg' ? 'Par TCG' : 'Par activité'}
-              rows={dimension === 'tcg' ? data!.byTcg : data!.byOrigin}
-              metric={metric}
-            />
-          </section>
-          <section className="dashboard-section" aria-labelledby="dashboard-financial-title">
-            <header className="dashboard-section-heading">
-              <div>
-                <h2 id="dashboard-financial-title">Repères financiers</h2>
-                <p>Tout l’historique de la boutique.</p>
-              </div>
-            </header>
-            <dl className="dashboard-financial-rows">
-              <div>
-                <dt>
-                  Achats enregistrés
-                  <small>{s.purchaseCount} achat(s) · rachats et fournisseurs HT</small>
-                </dt>
-                <dd>{euro(s.purchaseCents)}</dd>
-              </div>
-              <div>
-                <dt>
-                  Pertes liées aux dons
-                  <small>{s.giftCount ?? 0} don(s) actif(s) · coût connu</small>
-                </dt>
-                <dd>{euro(s.giftLossCents ?? 0)}</dd>
-              </div>
-              {s.depositorPayoutCents !== undefined && (
-                <div>
-                  <dt>
-                    Reversements aux déposants
-                    <small>Paiements versés pour le dépôt-vente</small>
-                  </dt>
-                  <dd>{euro(s.depositorPayoutCents)}</dd>
-                </div>
-              )}
-              {s.vatCollectedCents !== undefined && (
-                <div>
-                  <dt>
-                    TVA collectée sur ventes
-                    <small>Ventes au régime normal · déduite de la position globale</small>
-                  </dt>
-                  <dd>{euro(s.vatCollectedCents)}</dd>
-                </div>
-              )}
-              <div className="dashboard-financial-total">
-                <dt>
-                  Encaissements − achats
-                  <small>Écart indicatif avant reversements, TVA et frais</small>
-                </dt>
-                <dd>{euro(s.cashAfterPurchasesCents ?? s.salesCents - s.purchaseCents)}</dd>
-              </div>
-            </dl>
-          </section>
-        </aside>
+            ))}
+          </fieldset>
+        </header>
+        <ActivityChart
+          rows={rows}
+          title="L’argent récupéré couvre-t-il les sorties ?"
+          first="recovered"
+          second="spent"
+          labels={['Encaissements cumulés', 'Décaissements cumulés']}
+          note="Dates de paiement · achats, ventes, échanges, reversements et frais saisis inclus"
+        />
+        <StockPotentialChart buckets={aging} settings={settings} />
       </div>
-      <footer className="dashboard-accounting-note">
-        <span>Lecture des résultats</span>
+      <details className="dashboard-finance-settings">
+        <summary>Capital, frais et hypothèses</summary>
         <p>
-          Le résultat déduit une seule fois le coût des articles vendus et donnés. Les achats encore
-          en stock restent un investissement. Les dons ne sont pas déduits à nouveau des
-          encaissements : leur achat est déjà compté.
+          Le capital initial est celui disponible avant la première opération enregistrée. Ce n’est
+          pas le solde bancaire actuel. Les apports ultérieurs sont ajoutés à leur date, sans
+          augmenter le cash généré par l’activité. Les mouvements futurs restent exclus jusqu’à leur
+          date.
         </p>
+        <form
+          className="dashboard-finance-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const form = e.currentTarget,
+              values = new FormData(form);
+            operation.current ??= crypto.randomUUID();
+            const ok = await write('add', {
+              operationId: operation.current,
+              kind: values.get('kind'),
+              day: values.get('day'),
+              amountCents: Math.round(Number(values.get('amount')) * 100),
+              note: values.get('note'),
+            });
+            if (ok) {
+              operation.current = null;
+              form.reset();
+            }
+          }}
+          onChange={() => {
+            operation.current = null;
+          }}
+        >
+          <label>
+            Mouvement
+            <select
+              name="kind"
+              defaultValue={
+                finance.entries.some((e) => e.kind === 'opening' && e.cancelledAt === undefined)
+                  ? 'contribution'
+                  : 'opening'
+              }
+              disabled={busy}
+            >
+              {Object.entries(kindLabels).map(([key, label]) => (
+                <option
+                  key={key}
+                  value={key}
+                  disabled={
+                    key === 'opening' &&
+                    finance.entries.some((e) => e.kind === 'opening' && e.cancelledAt === undefined)
+                  }
+                >
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            Date
+            <input name="day" type="date" required defaultValue={today} disabled={busy} />
+          </label>
+          <label>
+            Montant ({shopCurrency})
+            <input
+              name="amount"
+              type="number"
+              min="0"
+              max="1000000000"
+              step="0.01"
+              required
+              disabled={busy}
+            />
+          </label>
+          <label>
+            Note
+            <input name="note" maxLength={300} placeholder="Ex. apport personnel" disabled={busy} />
+          </label>
+          <Button type="submit" disabled={busy}>
+            Enregistrer le mouvement
+          </Button>
+        </form>
         <p>
-          La trésorerie nette additionne les ventes encaissées et les soultes reçues, puis retire
-          les rachats (à la date de règlement saisie en caisse), les réceptions fournisseurs HT, les
-          soultes payées et les reversements aux déposants. Le stock est valorisé au coût d’achat ;
-          le dépôt-vente n’en fait pas partie. La position globale déduit la TVA collectée au régime
-          normal ; la TVA sur la marge n’est pas estimée.
+          Les transferts entre banque et caisse ne sont pas des apports. Saisissez uniquement les
+          frais réellement payés qui ne figurent pas déjà dans les achats ou reversements.
         </p>
-      </footer>
+        <div className="table-scroll">
+          <table>
+            <caption>Historique du capital et des frais</caption>
+            <thead>
+              <tr>
+                <th>Date</th>
+                <th>Mouvement</th>
+                <th>Montant</th>
+                <th>Note</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody>
+              {[...finance.entries]
+                .sort((a, b) => b.day.localeCompare(a.day))
+                .map((e) => (
+                  <tr key={e._id}>
+                    <td>{e.day}</td>
+                    <td>
+                      {kindLabels[e.kind]}
+                      {e.cancelledAt !== undefined
+                        ? ' · Annulé'
+                        : e.day > today
+                          ? ' · À venir'
+                          : ''}
+                    </td>
+                    <td>{euro(e.amountCents)}</td>
+                    <td>{e.note}</td>
+                    <td>
+                      {e.cancelledAt === undefined && (
+                        <Button
+                          variant="ghost"
+                          size="sm"
+                          disabled={busy}
+                          onClick={() => void write('cancel', { id: e._id })}
+                        >
+                          Annuler
+                        </Button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+            </tbody>
+          </table>
+        </div>
+        <form
+          key={settings.revision}
+          className="dashboard-finance-form"
+          onSubmit={async (e) => {
+            e.preventDefault();
+            const v = new FormData(e.currentTarget);
+            await write('save', {
+              reserveCents: Math.round(Number(v.get('reserve')) * 100),
+              commitmentsCents: Math.round(Number(v.get('commitments')) * 100),
+              discountPercent: Number(v.get('discount')),
+              feesPercent: Number(v.get('fees')),
+              revision: settings.revision,
+            });
+          }}
+        >
+          <label>
+            Réserve de sécurité ({shopCurrency})
+            <input
+              name="reserve"
+              type="number"
+              min="0"
+              max="1000000000"
+              step="0.01"
+              defaultValue={settings.reserveCents / 100}
+              required
+            />
+          </label>
+          <label>
+            Autres paiements à venir ({shopCurrency})
+            <input
+              name="commitments"
+              type="number"
+              min="0"
+              max="1000000000"
+              step="0.01"
+              defaultValue={settings.commitmentsCents / 100}
+              required
+            />
+          </label>
+          <label>
+            Décote sur les prix de vente (%)
+            <input
+              name="discount"
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              defaultValue={settings.discountPercent}
+              required
+            />
+          </label>
+          <label>
+            Frais de revente estimés (%)
+            <input
+              name="fees"
+              type="number"
+              min="0"
+              max="100"
+              step="0.1"
+              defaultValue={settings.feesPercent}
+              required
+            />
+          </label>
+          <Button type="submit" disabled={busy}>
+            Enregistrer les hypothèses
+          </Button>
+        </form>
+        <p>
+          Les engagements sont hors reversements et TVA déjà déduits. La réserve et les engagements
+          réduisent le budget d’achat, pas le cash généré. Estimation du stock basée sur les prix
+          affichés, pas sur une cote actualisée automatiquement. Le coût d’achat déjà payé n’est pas
+          déduit une seconde fois.
+        </p>
+        <Button variant="link" onClick={onOpenConsignments}>
+          Voir les reversements
+        </Button>
+      </details>
+      <p className="dashboard-chart-note">
+        Ce bilan reflète les opérations enregistrées, pas un solde bancaire vérifié. Les frais non
+        saisis et les impôts non calculés ne sont pas inclus. Le cash-flow n’est pas un bénéfice.
+      </p>
     </div>
+  );
+}
+function StockPotentialChart({
+  buckets,
+  settings,
+}: {
+  buckets?: StockAgeBucket[];
+  settings: Settings;
+}) {
+  const max = Math.max(
+    1,
+    ...(buckets ?? []).flatMap((b) => [
+      b.costCents,
+      estimatedStockCash(b.askingCents, settings.discountPercent, settings.feesPercent),
+    ]),
+  );
+  return (
+    <section className="dashboard-chart-panel">
+      <h2>Cash potentiel du stock restant</h2>
+      <p className="dashboard-chart-note">
+        Par ancienneté d’acquisition · coût immobilisé et encaissement estimé à la revente.
+      </p>
+      {!buckets ? (
+        <p role="status">Ancienneté du stock indisponible.</p>
+      ) : !buckets.some((b) => b.units) ? (
+        <p>Aucun stock en propre à valoriser.</p>
+      ) : (
+        <>
+          <div className="dashboard-legend">
+            <span>
+              <i className="dashboard-dot dashboard-dot-purchase" />
+              Coût d’achat
+            </span>
+            <span>
+              <i className="dashboard-dot dashboard-dot-sales" />
+              Cash potentiel estimé
+            </span>
+          </div>
+          <div className="dashboard-aging">
+            {buckets.map((b) => {
+              const estimate = estimatedStockCash(
+                b.askingCents,
+                settings.discountPercent,
+                settings.feesPercent,
+              );
+              return (
+                <div key={b.label}>
+                  <strong>{b.label}</strong>
+                  <div className="dashboard-age-bar">
+                    <span
+                      style={{
+                        width: `${(b.costCents / max) * 100}%`,
+                        background: 'var(--dashboard-purchases)',
+                      }}
+                    />
+                    <small>
+                      Coût : {euro(b.costCents)}
+                      {b.unknownCostUnits ? ' (partiel)' : ''}
+                    </small>
+                  </div>
+                  <div className="dashboard-age-bar">
+                    <span
+                      style={{
+                        width: `${(estimate / max) * 100}%`,
+                        background: 'var(--dashboard-sales)',
+                      }}
+                    />
+                    <small>
+                      Potentiel : {euro(estimate)}
+                      {b.unpricedUnits ? ' (partiel)' : ''}
+                    </small>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </>
+      )}
+    </section>
   );
 }
 
@@ -537,7 +574,7 @@ function ActivityChart({
   first,
   second,
   labels,
-  tones = [first === 'margin' ? 'margin' : 'sales', 'purchase'],
+  tones = ['sales', 'purchase'],
   note = 'Par date d’opération',
   extra,
 }: {
@@ -556,7 +593,7 @@ function ActivityChart({
   const chartRef = useRef<HTMLDivElement>(null);
   const [chartWidth, setChartWidth] = useState(900);
   useEffect(() => {
-    if (!chartRef.current) return;
+    if (!hasValues || !chartRef.current) return;
     const observer = new ResizeObserver((entries) =>
       setChartWidth(Math.max(240, entries[0].contentRect.width)),
     );
@@ -610,8 +647,8 @@ function ActivityChart({
               role="img"
               aria-label={`${title}, montants en ${shopCurrency}`}
             >
-              {ticks.map((tick, i) => (
-                <g key={i}>
+              {ticks.map((tick) => (
+                <g key={tick}>
                   <line
                     className={Math.abs(tick) < 0.001 ? 'dashboard-zero' : 'dashboard-gridline'}
                     x1={left}
@@ -690,164 +727,5 @@ function ActivityChart({
         </>
       )}
     </section>
-  );
-}
-
-function BreakdownChart({
-  title,
-  rows,
-  metric,
-}: {
-  title: string;
-  rows?: Breakdown[];
-  metric: 'stock' | 'margin';
-}) {
-  const container = useRef<HTMLDivElement>(null);
-  const [width, setWidth] = useState(900);
-  useEffect(() => {
-    if (!container.current) return;
-    const observer = new ResizeObserver((entries) =>
-      setWidth(Math.max(240, entries[0].contentRect.width)),
-    );
-    observer.observe(container.current);
-    return () => observer.disconnect();
-  }, [!!rows]);
-  if (!rows)
-    return (
-      <div className="dashboard-unavailable" role="status">
-        <p>Répartition indisponible.</p>
-        <p>Actualisez après la mise à jour du serveur.</p>
-      </div>
-    );
-  const stock = rows.reduce((total, row) => total + row.stockCount, 0);
-  const margin = rows.reduce((total, row) => total + row.marginCents, 0);
-  const percent = (value: number) =>
-    new Intl.NumberFormat('fr-BE', { style: 'percent', maximumFractionDigits: 1 }).format(value);
-  const colors = ['var(--action-tint)', 'var(--success)', 'var(--muted-foreground)'];
-  const low = Math.min(0, ...rows.map((row) => row.marginCents));
-  const high = Math.max(0, ...rows.map((row) => row.marginCents));
-  const scale = (value: number) => 14 + ((value - low) / (high - low || 1)) * (width - 28);
-  return (
-    <div className="dashboard-breakdown-group" ref={container}>
-      <div hidden={metric !== 'stock'} className="dashboard-breakdown">
-        <div className="distribution-chart">
-          <svg
-            viewBox={`0 0 ${width} ${rows.length * 67 + 28}`}
-            className="stock-distribution"
-            role="img"
-            aria-label={`Répartition de ${stock} articles en stock. ${rows.map((row) => `${row.label} : ${row.stockCount}, ${stock ? percent(row.stockCount / stock) : '0 %'}`).join('. ')}`}
-          >
-            {[0, 0.5, 1].map((tick) => (
-              <g key={tick}>
-                <line
-                  x1={14 + tick * (width - 28)}
-                  x2={14 + tick * (width - 28)}
-                  y1="27"
-                  y2={rows.length * 67}
-                  stroke="var(--border)"
-                  strokeDasharray="3 4"
-                />
-                <text
-                  x={14 + tick * (width - 28)}
-                  y={rows.length * 67 + 19}
-                  textAnchor={tick === 0 ? 'start' : tick === 1 ? 'end' : 'middle'}
-                  className="distribution-value"
-                >
-                  {percent(tick)}
-                </text>
-              </g>
-            ))}
-            {rows.map((row, index) => (
-              <g key={row.key}>
-                <text x="14" y={index * 67 + 19} className="distribution-category">
-                  {row.label}
-                </text>
-                <rect
-                  x="14"
-                  y={index * 67 + 28}
-                  width={stock ? (row.stockCount / stock) * (width - 28) : 0}
-                  height="17"
-                  rx="3"
-                  fill={colors[index % colors.length]}
-                >
-                  <title>
-                    {row.stockCount} articles · {stock ? percent(row.stockCount / stock) : '—'}
-                  </title>
-                </rect>
-                <text x="14" y={index * 67 + 59} className="distribution-value">
-                  {row.stockCount} article(s) · {stock ? percent(row.stockCount / stock) : '—'}
-                </text>
-              </g>
-            ))}
-          </svg>
-          <p className="dashboard-chart-note">
-            Stock disponible, articles masqués du catalogue inclus.
-          </p>
-        </div>
-      </div>
-      <div hidden={metric !== 'margin'} className="dashboard-breakdown">
-        <div className="distribution-chart">
-          <svg
-            viewBox={`0 0 ${width} ${rows.length * 67 + 28}`}
-            className="margin-distribution"
-            role="img"
-            aria-label={`Résultat après dons par catégorie : ${rows.map((row) => `${row.label}, ${euro(row.marginCents)}, ${margin > 0 ? percent(row.marginCents / margin) : 'part non calculable'}`).join('. ')}`}
-          >
-            <line
-              x1={scale(0)}
-              x2={scale(0)}
-              y1="27"
-              y2={rows.length * 67}
-              stroke="var(--border)"
-              strokeWidth="1"
-            />
-            {rows.map((row, index) => (
-              <g key={row.key}>
-                <text x="14" y={index * 67 + 19} className="distribution-category">
-                  {row.label}
-                </text>
-                <rect
-                  x={Math.min(scale(0), scale(row.marginCents))}
-                  y={index * 67 + 28}
-                  width={Math.abs(scale(row.marginCents) - scale(0))}
-                  height="17"
-                  rx="3"
-                  fill={row.marginCents < 0 ? 'var(--destructive)' : colors[index % colors.length]}
-                >
-                  <title>
-                    {euro(row.marginCents)} · {margin > 0 ? percent(row.marginCents / margin) : '—'}
-                  </title>
-                </rect>
-                <text x="14" y={index * 67 + 59} className="distribution-value">
-                  {euro(row.marginCents)} · {margin > 0 ? percent(row.marginCents / margin) : '—'}
-                </text>
-              </g>
-            ))}
-            <text
-              x={scale(0)}
-              y={rows.length * 67 + 19}
-              textAnchor="middle"
-              className="distribution-value"
-            >
-              0 {currencySymbol}
-            </text>
-          </svg>
-          <p className="dashboard-chart-note">
-            Résultat après pertes et dons au coût connu, commissions incluses, avant autres frais.
-            Tout l’historique des ventes actives, encaissées ou non.
-          </p>
-          {margin <= 0 && (
-            <p className="dashboard-chart-note">
-              Parts non calculables : marge totale nulle ou négative.
-            </p>
-          )}
-          {rows.some((row) => row.marginCents < 0) && margin > 0 && (
-            <p className="dashboard-chart-note">
-              Les pertes ont une part négative ; les autres contributions peuvent dépasser 100 %.
-            </p>
-          )}
-        </div>
-      </div>
-    </div>
   );
 }

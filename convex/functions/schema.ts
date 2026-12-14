@@ -1,3 +1,4 @@
+import { dashboardFinanceTables } from '../shared/dashboardFinance';
 import { exchangeStoredLine } from './exchangeValidators';
 import { cashbookTables } from '../shared/cashbookSchema';
 import { marketTables } from '../shared/marketCapture';
@@ -11,6 +12,7 @@ import { v } from 'convex/values';
 import { salePaymentStatusValidator, salePaymentValidator } from './salePayments';
 
 export default defineSchema({
+  ...dashboardFinanceTables,
   ...cashbookTables,
   exchanges: defineTable({
     representative: v.optional(v.object({ name: v.string(), capacity: v.string() })),

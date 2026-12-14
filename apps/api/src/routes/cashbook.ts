@@ -32,6 +32,47 @@ export function registerCashbookRoutes(app: OpenAPIHono<{ Variables: Variables }
     client.setAuth(token);
     return client;
   };
+  for (const action of ['add', 'cancel', 'save'] as const) {
+    app.post(`/dashboard/finance/${action}`, async (c) => {
+      const money = z.number().int().nonnegative().max(Number.MAX_SAFE_INTEGER);
+      const schemas = {
+        add: z.object({
+          operationId: z.string().min(1).max(100),
+          kind: z.enum(['opening', 'contribution', 'withdrawal', 'expense']),
+          amountCents: money,
+          day: z.string().date(),
+          note: z.string().max(300),
+        }),
+        cancel: z.object({ id: z.string().min(1).max(100) }),
+        save: z.object({
+          reserveCents: money,
+          commitmentsCents: money,
+          discountPercent: z.number().min(0).max(100),
+          feesPercent: z.number().min(0).max(100),
+          revision: money,
+        }),
+      };
+      const parsed = schemas[action].safeParse(await c.req.json().catch(() => null));
+      if (!parsed.success) return c.json({ error: 'Vérifiez les montants et la date.' }, 400);
+      try {
+        return c.json(
+          await clientFor(c.get('accessToken')).mutation(
+            makeFunctionReference<'mutation'>(`dashboardFinance:${action}`),
+            parsed.data,
+          ),
+        );
+      } catch (error) {
+        if (/CONFLICT|OPENING_EXISTS/.test(String(error)))
+          return c.json(
+            { error: 'Les données ont changé ou le capital initial existe déjà. Actualisez.' },
+            409,
+          );
+        if (/INVALID_|NOT_FOUND/.test(String(error)))
+          return c.json({ error: 'Données invalides.' }, 400);
+        throw error;
+      }
+    });
+  }
   app.get('/cashbook', async (c) => {
     const parsed = z.object({ day }).safeParse(c.req.query());
     if (!parsed.success) return c.json({ error: 'Date invalide.' }, 400);
