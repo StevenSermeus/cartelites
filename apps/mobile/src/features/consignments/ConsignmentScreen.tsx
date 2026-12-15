@@ -1,3 +1,4 @@
+import { conditionLabel } from '../../../../../packages/domain/src/productLabels';
 import {
   manualCatalogLanguages,
   catalogLanguageName,
@@ -1131,13 +1132,12 @@ export function ConsignmentScreen({
                                           }
                                           options={[
                                             { value: '', label: 'Non renseigné' },
-                                            { value: 'M', label: 'M · Neuf' },
-                                            { value: 'NM', label: 'NM · Quasi neuf' },
-                                            { value: 'EX', label: 'EX · Excellent' },
-                                            { value: 'GD', label: 'GD · Bon état' },
-                                            { value: 'LP', label: 'LP · Légèrement joué' },
-                                            { value: 'PL', label: 'PL · Joué' },
-                                            { value: 'PO', label: 'PO · Abîmé' },
+                                            ...['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'].map(
+                                              (value) => ({
+                                                value,
+                                                label: `${value} · ${conditionLabel(value)}`,
+                                              }),
+                                            ),
                                           ]}
                                         />
                                         <GradingCompanyPicker
