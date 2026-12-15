@@ -144,3 +144,14 @@ test('pasted invisible characters and narrow spaces do not prevent receipt gener
   }
   assert.doesNotThrow(() => new PdfUnicodeText().draw('1\u202f200\tEUR\n', 0, 0, 10));
 });
+
+test('symbol fallback embeds visible glyphs and preserves emoji during text extraction', () => {
+  const names = ['Deoxys 🔥 ✨ 🃏', 'ピカチュウ ⚡ 🏆', '噴火龍 💎 ✅'];
+  const symbolInput = { ...input, items: names.map((name) => ({ ...input.items[0], name })) };
+  for (const create of [apiPurchase, createPurchaseReceiptPdf]) {
+    const pdf = create(symbolInput, logo, identity);
+    const text = extract(pdf);
+    for (const name of names) assert.ok(text.includes(name), name);
+    assert.ok(pdf.includes('<d83ddd25>')); // Original U+1F525 in ToUnicode, not a replacement.
+  }
+});

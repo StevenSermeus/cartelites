@@ -15,3 +15,13 @@ Fonts are SIL OFL licensed; see `OFL.txt`. No signed or archived PDFs are rewrit
 `wrapPdfText` counts non-Latin code points as two Latin-width units and never cuts
 surrogate pairs. An unsupported glyph raises an explicit error rather than silently
 replacing the customer's name with a question mark.
+
+Symbols missing from the CJK font use an additional lazily parsed Noto Sans Symbols 2 /
+Noto Emoji / Noto Sans fallback. Glyph outlines use their own font units and retain original
+Unicode mappings. Emoji are monochrome single-codepoint glyphs; joined/color emoji
+sequences are not shaped. No question-mark substitutions are made.
+
+Regenerate `fallback-font-data.js` with `generate-fallback-font.py` and the upstream
+`NotoSansSymbols2-Regular.ttf`, `NotoEmoji[wght].ttf`, and `NotoSans[wdth,wght].ttf` from Google Fonts.
+Their SHA-256 hashes are recorded in the generated file; licenses are in
+`SYMBOLS-OFL.txt`, `EMOJI-OFL.txt`, and `SANS-OFL.txt`.

@@ -73,14 +73,14 @@ test('purchase preparation succeeds with copied invisible characters and Japanes
 test('unsupported visible glyphs return a precise safe error instead of receipt unavailable', async (t) => {
   t.mock.method(ConvexHttpClient.prototype, 'action', async () => ({
     id: 'draft',
-    snapshot: { ...snapshot, items: [{ ...snapshot.items[0], name: 'Carte 🔥' }] },
+    snapshot: { ...snapshot, items: [{ ...snapshot.items[0], name: 'Carte \u{10FFFF}' }] },
     consent: 'Consent',
   }));
   const response = await app().request('/prepare', post());
   assert.equal(response.status, 409);
   const body = await response.json();
   assert.equal(body.error, 'PDF_UNSUPPORTED_CHARACTER');
-  assert.match(body.message, /U\+1F525/);
+  assert.match(body.message, /U\+10FFFF/);
 });
 test('unrecognized upstream errors never expose backend details', async (t) => {
   t.mock.method(ConvexHttpClient.prototype, 'action', async () => {
@@ -88,4 +88,15 @@ test('unrecognized upstream errors never expose backend details', async (t) => {
   });
   const response = await app().request('/prepare', post());
   assert.deepEqual(await response.json(), { error: 'RECEIPT_UNAVAILABLE' });
+});
+
+test('purchase preparation embeds emoji instead of rejecting the whole receipt', async (t) => {
+  t.mock.method(ConvexHttpClient.prototype, 'action', async () => ({
+    id: 'draft',
+    snapshot: { ...snapshot, items: [{ ...snapshot.items[0], name: 'デオキシス 🔥 ✨ 🃏' }] },
+    consent: 'Consent',
+  }));
+  const response = await app().request('/prepare', post());
+  assert.equal(response.status, 200);
+  assert.ok((await response.json()).pdfBase64);
 });

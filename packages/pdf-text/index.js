@@ -1,15 +1,19 @@
 import opentype from 'opentype.js';
 import fontData from './font-data.js';
+import fallbackFontData from './fallback-font-data.js';
 
-let font;
-function unicodeFont() {
-  if (!font) {
-    const binary = atob(fontData);
-    const bytes = Uint8Array.from(binary, (c) => c.charCodeAt(0));
-    font = opentype.parse(bytes.buffer);
-  }
-  return font;
+function lazyFont(data) {
+  let font;
+  return () => {
+    if (!font) {
+      const bytes = Uint8Array.from(atob(data), (c) => c.charCodeAt(0));
+      font = opentype.parse(bytes.buffer);
+    }
+    return font;
+  };
 }
+const unicodeFont = lazyFont(fontData);
+const symbolFont = lazyFont(fallbackFontData);
 const number = (n) => Number(n.toFixed(3)).toString();
 const hexByte = (n) => n.toString(16).padStart(2, '0');
 const utf16 = (text) =>
@@ -62,8 +66,8 @@ export function wrapPdfText(text, max = 92) {
   return lines;
 }
 
-function glyphProgram(glyph, bold) {
-  const scale = 1000 / unicodeFont().unitsPerEm;
+function glyphProgram(glyph, bold, unitsPerEm) {
+  const scale = 1000 / unitsPerEm;
   const bbox = glyph.getBoundingBox();
   const width = glyph.advanceWidth * scale;
   const bounds = [bbox.x1, bbox.y1, bbox.x2, bbox.y2].map((n) => number(n * scale));
@@ -102,7 +106,12 @@ export class PdfUnicodeText {
   glyph(character, bold) {
     const key = `${character}:${bold}`;
     if (this.glyphs.has(key)) return this.glyphs.get(key);
-    const source = unicodeFont().charToGlyph(character);
+    let sourceFont = unicodeFont();
+    let source = sourceFont.charToGlyph(character);
+    if (!source.index) {
+      sourceFont = symbolFont();
+      source = sourceFont.charToGlyph(character);
+    }
     if (!source.index) throw new PdfTextError(character);
     let group = this.groups.at(-1);
     if (!group || group.length === 255) {
@@ -113,6 +122,7 @@ export class PdfUnicodeText {
       character,
       bold,
       source,
+      unitsPerEm: sourceFont.unitsPerEm,
       code: group.length + 1,
       font: `U${this.groups.length}`,
     };
@@ -156,7 +166,7 @@ export class PdfUnicodeText {
     };
     const stream = (text) => `<< /Length ${text.length} >>\nstream\n${text}\nendstream`;
     for (const [index, group] of this.groups.entries()) {
-      const programs = group.map((g) => glyphProgram(g.source, g.bold));
+      const programs = group.map((g) => glyphProgram(g.source, g.bold, g.unitsPerEm));
       const charProcs = programs.map((p, i) => `/g${i + 1} ${add(stream(p.stream))} 0 R`).join(' ');
       const mapping = group.map((g) => `<${hexByte(g.code)}> <${utf16(g.character)}>`);
       const chunks = [];
