@@ -1244,6 +1244,33 @@ a.record-row:hover {
   color: var(--muted-foreground);
 }
 
+.purchase-profit {
+  margin-bottom: 24px;
+}
+.purchase-profit-breakdown {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+  gap: 20px;
+  margin: 20px 0;
+}
+.purchase-profit-breakdown dt {
+  color: var(--muted-foreground);
+  font-size: 14px;
+}
+.purchase-profit-breakdown dd {
+  margin: 8px 0 0;
+  font-size: 24px;
+  font-weight: 700;
+}
+.purchase-profit-result {
+  border-left: 3px solid var(--primary);
+  padding-left: 16px;
+}
+.purchase-profit-partial {
+  border-top: 1px solid var(--border);
+  padding-top: 20px;
+}
+
 .stock-edit-dialog {
   width: calc(100vw - 32px);
   max-width: 900px;

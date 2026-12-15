@@ -50,3 +50,20 @@ test('zero prices remain valid and unsafe amounts fail explicitly', () => {
     /INVALID_PURCHASE_AMOUNT/,
   );
 });
+
+test('partial estimates compare sales and costs on the same priced articles only', () => {
+  const summary = summarizePurchase([
+    { purchasePriceCents: 500, askingPriceCents: 800 },
+    { purchasePriceCents: 200, askingPriceCents: 0 },
+    { purchasePriceCents: 900 },
+    { askingPriceCents: 1000 },
+  ]);
+  assert.equal(summary.potentialProfitCents, null);
+  assert.equal(summary.expectedSalesCents, null);
+  assert.deepEqual(summary.pricedItems, {
+    itemCount: 2, costCents: 700, salesCents: 800, profitCents: 100,
+  });
+  assert.deepEqual(summarizePurchase([{ purchasePriceCents: 100 }]).pricedItems, {
+    itemCount: 0, costCents: 0, salesCents: 0, profitCents: 0,
+  });
+});

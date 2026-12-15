@@ -129,20 +129,6 @@ export function PurchaseDetailPage() {
                 </small>
               )}
             </div>
-            <div>
-              <span>Bénéfice potentiel brut</span>
-              <strong>
-                {purchase.summary?.potentialProfitCents != null
-                  ? formatMoney(purchase.summary.potentialProfitCents)
-                  : 'À compléter'}
-              </strong>
-              <small>
-                {purchase.summary?.expectedSalesCents != null
-                  ? `Ventes prévues : ${formatMoney(purchase.summary.expectedSalesCents)}`
-                  : `${purchase.summary?.missingPrices ?? 0} prix de vente à renseigner`}
-              </small>
-              <small>Pour tout le rachat aux prix affichés, avant TVA et frais.</small>
-            </div>
             <p>
               {purchase.status === 'pending'
                 ? 'Vérifiez les articles, faites signer le document, puis validez le rachat pour mettre les cartes en stock.'
@@ -150,6 +136,73 @@ export function PurchaseDetailPage() {
                   ? 'Ce dossier annulé reste consultable dans votre historique.'
                   : 'Le rachat est validé. Retrouvez ses articles et ses justificatifs ci-dessous.'}
             </p>
+          </section>
+          <section className="detail-panel purchase-profit" aria-labelledby="purchase-profit-title">
+            <h2 id="purchase-profit-title">Gain estimé du rachat</h2>
+            <p>
+              Prix de vente estimés d’après les prix renseignés sur les articles. Gain brut avant
+              TVA et frais.
+            </p>
+            <dl className="purchase-profit-breakdown">
+              <div>
+                <dt>Prix de vente estimé total</dt>
+                <dd>
+                  {purchase.summary?.expectedSalesCents != null
+                    ? formatMoney(purchase.summary.expectedSalesCents)
+                    : 'À compléter'}
+                </dd>
+              </div>
+              <div>
+                <dt>− Coût d’achat total</dt>
+                <dd>
+                  {purchase.summary?.totalCostCents != null
+                    ? formatMoney(purchase.summary.totalCostCents)
+                    : 'À compléter'}
+                </dd>
+              </div>
+              <div className="purchase-profit-result">
+                <dt>= Gain brut estimé</dt>
+                <dd>
+                  {purchase.summary?.potentialProfitCents != null
+                    ? formatMoney(purchase.summary.potentialProfitCents)
+                    : 'À compléter'}
+                </dd>
+              </div>
+            </dl>
+            {!!purchase.summary?.missingPrices && (
+              <p>{purchase.summary.missingPrices} article(s) sans prix de vente estimé.</p>
+            )}
+            {!!purchase.summary?.missingCosts && (
+              <p>{purchase.summary.missingCosts} article(s) sans coût d’achat renseigné.</p>
+            )}
+            {purchase.summary?.pricedItems &&
+              purchase.summary.pricedItems.itemCount > 0 &&
+              purchase.summary.pricedItems.itemCount < purchase.summary.itemCount && (
+                <div className="purchase-profit-partial">
+                  <h3>
+                    Estimation partielle · {purchase.summary.pricedItems.itemCount} /{' '}
+                    {purchase.summary.itemCount} articles chiffrés
+                  </h3>
+                  <dl className="purchase-profit-breakdown">
+                    <div>
+                      <dt>Ventes estimées</dt>
+                      <dd>{formatMoney(purchase.summary.pricedItems.salesCents)}</dd>
+                    </div>
+                    <div>
+                      <dt>− Coût de ces articles</dt>
+                      <dd>{formatMoney(purchase.summary.pricedItems.costCents)}</dd>
+                    </div>
+                    <div className="purchase-profit-result">
+                      <dt>= Gain brut sur ces articles</dt>
+                      <dd>{formatMoney(purchase.summary.pricedItems.profitCents)}</dd>
+                    </div>
+                  </dl>
+                  <p>
+                    Les articles sans coût ou prix de vente sont exclus de cette estimation
+                    partielle.
+                  </p>
+                </div>
+              )}
           </section>
           <div className="actions">
             <Button
@@ -199,7 +252,12 @@ export function PurchaseDetailPage() {
                 <span>
                   {item.purchasePriceCents == null
                     ? 'Coût non renseigné'
-                    : formatMoney(item.purchasePriceCents)}
+                    : `Achat : ${formatMoney(item.purchasePriceCents)}`}
+                  <small>
+                    {item.askingPriceCents == null
+                      ? 'Vente estimée : à renseigner'
+                      : `Vente estimée : ${formatMoney(item.askingPriceCents)}`}
+                  </small>
                 </span>
               </Link>
             ))}

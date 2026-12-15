@@ -5,6 +5,12 @@ export type PurchaseSummary = {
   potentialProfitCents: number | null;
   missingCosts: number;
   missingPrices: number;
+  pricedItems?: {
+    itemCount: number;
+    costCents: number;
+    salesCents: number;
+    profitCents: number;
+  };
   payment: { day: string; cashCents: number; bankCents: number; totalCents: number } | null;
   paymentNeedsReview: boolean;
 };
@@ -17,6 +23,7 @@ export function summarizePurchase(
     sales = 0,
     missingCosts = 0,
     missingPrices = 0;
+  const pricedItems = { itemCount: 0, costCents: 0, salesCents: 0, profitCents: 0 };
   const add = (a: number, b: number) => {
     if (!Number.isSafeInteger(b) || b < 0 || !Number.isSafeInteger(a + b))
       throw new Error('INVALID_PURCHASE_AMOUNT');
@@ -28,7 +35,13 @@ export function summarizePurchase(
     else cost = add(cost, item.purchasePriceCents);
     if (item.askingPriceCents == null) missingPrices++;
     else sales = add(sales, item.askingPriceCents);
+    if (item.purchasePriceCents != null && item.askingPriceCents != null) {
+      pricedItems.itemCount++;
+      pricedItems.costCents = add(pricedItems.costCents, item.purchasePriceCents);
+      pricedItems.salesCents = add(pricedItems.salesCents, item.askingPriceCents);
+    }
   }
+  pricedItems.profitCents = pricedItems.salesCents - pricedItems.costCents;
   const paid = payment
     ? {
         day: payment.day,
@@ -44,6 +57,7 @@ export function summarizePurchase(
     potentialProfitCents: missingCosts || missingPrices ? null : sales - cost,
     missingCosts,
     missingPrices,
+    pricedItems,
     payment: paid,
     paymentNeedsReview: !!paid && (!!missingCosts || paid.totalCents !== cost),
   };

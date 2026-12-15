@@ -195,6 +195,7 @@ test('purchase detail totals all articles and uses the recorded payment, beyond 
   assert.equal(result.summary.totalCostCents, 5500);
   assert.equal(result.summary.expectedSalesCents, 16500);
   assert.equal(result.summary.potentialProfitCents, 11000);
+  assert.deepEqual(result.summary.pricedItems, { itemCount: 55, costCents: 5500, salesCents: 16500, profitCents: 11000 });
   assert.deepEqual(result.summary.payment, { day: '2026-12-14', cashCents: 2000, bankCents: 3500, totalCents: 5500 });
   assert.equal(result.summary.paymentNeedsReview, false);
 });
