@@ -1,5 +1,6 @@
 import './receipt-signing.css';
 import { SignatureSubmission } from '../../../../../packages/domain/src/signatureSubmission';
+import type { PurchaseSummary } from '../../../../../packages/domain/src/purchaseSummary';
 import { formatMoney, shopTimezone } from '../../shopFormat';
 import { useEffect, useRef, useState } from 'react';
 import { SignaturePad } from '../../components/forms/SignaturePad';
@@ -8,6 +9,12 @@ import type { SignatoryProfile } from '../../receiptPdf';
 
 type Request = <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
 type Kind = 'exchange' | 'purchase' | 'consignment' | 'consignment_return';
+type PurchaseContext = {
+  status: string;
+  reference: string;
+  sellerName: string;
+  summary?: PurchaseSummary;
+};
 type Draft = {
   id: string;
   consent: string;
@@ -121,11 +128,7 @@ export function ReceiptSigningPage({
     configured: boolean;
     fromEmail: string;
   } | null>(null);
-  const [purchaseContext, setPurchaseContext] = useState<{
-    reference: string;
-    sellerName: string;
-    items: { purchasePriceCents?: number | null }[];
-  } | null>(null);
+  const [purchaseContext, setPurchaseContext] = useState<PurchaseContext | null>(null);
   const [purchaseStatus, setPurchaseStatus] = useState<string | null>(null);
   const needsProfile =
     profile && (!profile.firstName.trim() || !profile.lastName.trim() || !profile.capacity.trim());
@@ -145,12 +148,7 @@ export function ReceiptSigningPage({
   useEffect(() => {
     void run(async () => {
       if (kind === 'purchase') {
-        const purchase = await request<{
-          status: string;
-          reference: string;
-          sellerName: string;
-          items: { purchasePriceCents?: number | null }[];
-        }>(`/purchases/${encodeURIComponent(targetId)}`);
+        const purchase = await request<PurchaseContext>(`/purchases/${encodeURIComponent(targetId)}`);
         setPurchaseStatus(purchase.status);
         setPurchaseContext(purchase);
       }
@@ -352,15 +350,8 @@ export function ReceiptSigningPage({
           <div>
             <dt>Total du rachat</dt>
             <dd>
-              {purchaseContext.items.length > 0 &&
-              purchaseContext.items.every(
-                (item) =>
-                  typeof item.purchasePriceCents === 'number' &&
-                  Number.isFinite(item.purchasePriceCents),
-              )
-                ? formatMoney(
-                    purchaseContext.items.reduce((sum, item) => sum + item.purchasePriceCents!, 0),
-                  )
+              {purchaseContext.summary?.totalCostCents != null
+                ? formatMoney(purchaseContext.summary.totalCostCents)
                 : 'Montant à compléter'}
             </dd>
           </div>
