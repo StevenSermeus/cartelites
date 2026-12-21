@@ -84,6 +84,7 @@ const filterArgs = {
   tcg: v.optional(v.union(v.literal('all'), v.literal('pokemon'), v.literal('riftbound'), v.literal('other'))), series: v.optional(v.string()),
   gradingStatus: v.optional(v.string()), gradingCompany: v.optional(v.string()), gradingGrade: v.optional(v.string()), gradingText: v.optional(v.string()),
   label: v.optional(v.union(v.literal('all'), v.literal('toPrint'), v.literal('toReprint'), v.literal('upToDate'), v.literal('sold'))),
+  price: v.optional(v.union(v.literal('all'), v.literal('missing'), v.literal('set'))),
 };
 export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
   await authenticate(ctx);
@@ -153,6 +154,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     if (args.consignmentId && String(row.consignmentId) !== args.consignmentId) return false;
     if (args.origin && args.origin !== 'all' && (row.origin ?? 'purchase') !== args.origin) return false;
     if (resource === 'stock' && args.label && args.label !== 'all' && (!tracksLabel(row) || labelStatus(row as unknown as LabelSource) !== args.label)) return false;
+    if (args.price === 'missing' && row.askingPriceCents != null || args.price === 'set' && row.askingPriceCents == null) return false;
     if (args.visibility === 'hidden' && !row.hiddenFromCatalogue) return false;
     if (args.visibility === 'visible' && row.hiddenFromCatalogue) return false;
     if (args.productType && args.productType !== 'all' && (row.productType ?? 'card') !== args.productType) return false;
@@ -203,14 +205,22 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   ];
   const tcgGroup = (item: Doc<'items'> | null) => byTcg.find(group => group.key === (item?.tcg ?? (item && (item.productType ?? 'card') === 'card' ? 'pokemon' : 'other')))!;
   const lotsOf = (itemId: Id<'items'>) => ctx.db.query('stockLots').withIndex('by_item', q => q.eq('itemId', itemId)).collect();
+  // Explains stock + recorded cash against gross profit; amounts not covered land in `otherCents`.
+  const diagnostic = { excludedStockCostCents: 0, purchaseGapCents: 0, exchangeCents: 0, unpaidSaleCount: 0, unpricedStockUnits: 0,
+    purchaseGaps: [] as { purchaseId: Id<'purchases'>; reference: string; day: string; paidCents: number; itemsCents: number; unknownCostCount: number }[] };
   for await (const item of ctx.db.query('items').withIndex('by_status', q => q.eq('status', 'available'))) {
     const deposit = (item.origin ?? (item.consignmentId ? 'consignment' : 'purchase')) === 'consignment';
     if (!deposit && item.origin !== 'supplier' && (!item.purchaseId || (await ctx.db.get(item.purchaseId))?.status !== 'active')) continue;
     tcgGroup(item).stockCount += item.quantity ?? 1;
     byOrigin[deposit ? 1 : 0].stockCount += item.quantity ?? 1;
     if (deposit) { summary.consignmentStockUnits += item.quantity ?? 1; continue; }
-    if (item.excludedFromStockValuation) { summary.excludedStockUnits += item.quantity ?? 1; continue; }
+    if (item.excludedFromStockValuation) {
+      summary.excludedStockUnits += item.quantity ?? 1;
+      diagnostic.excludedStockCostCents += item.origin === 'supplier' ? (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0) : item.purchasePriceCents ?? 0;
+      continue;
+    }
     summary.stockUnits += item.quantity ?? 1;
+    if (item.askingPriceCents == null) diagnostic.unpricedStockUnits += item.quantity ?? 1;
     if (item.origin === 'supplier') {
       for (const lot of await lotsOf(item._id)) addStockPotential(stockAging, valuationTime, lot.occurredAt, lot.remaining, lot.remainingCostCents, item.askingPriceCents);
     } else {
@@ -233,8 +243,9 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     if (purchase.status !== 'active') continue;
     summary.purchaseCount++;
     const day = bucket(purchase.occurredAt);
-    let totalCents = 0;
+    let totalCents = 0, unknownCostCount = 0;
     for await (const item of ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id))) {
+      if (item.purchasePriceCents == null) unknownCostCount++;
       summary.purchaseCents += item.purchasePriceCents ?? 0; day.purchases += item.purchasePriceCents ?? 0;
       if (!item.excludedFromStockValuation) { day.stockDelta += item.purchasePriceCents ?? 0; day.unitsDelta += item.quantity ?? 1; }
       totalCents += item.purchasePriceCents ?? 0;
@@ -243,6 +254,11 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     const settlement = await ctx.db.query('purchaseSettlements').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id)).unique();
     if (settlement) cashOut(settlement.day, settlement.cashCents + settlement.bankCents);
     else cashOut(purchase.occurredAt, totalCents);
+    const paidCents = settlement ? settlement.cashCents + settlement.bankCents : totalCents;
+    if (paidCents !== totalCents || unknownCostCount) {
+      diagnostic.purchaseGapCents += paidCents - totalCents;
+      diagnostic.purchaseGaps.push({ purchaseId: purchase._id, reference: purchase.reference, day: formatter.format(purchase.occurredAt), paidCents, itemsCents: totalCents, unknownCostCount });
+    }
   }
   for await (const receipt of ctx.db.query('supplierReceipts')) {
     summary.purchaseCents += receipt.totalCostCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += receipt.totalCostCents;
@@ -264,8 +280,10 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
       for (const line of lines) {
         if (line.itemId && (await ctx.db.get(line.itemId))?.excludedFromStockValuation) continue;
         day.stockDelta += sign * line.costCents; day.unitsDelta += sign * line.quantity;
+        diagnostic.exchangeCents += sign * line.costCents;
       }
     }
+    diagnostic.exchangeCents += (exchange.direction === 'received' ? 1 : exchange.direction === 'paid' ? -1 : 0) * (exchange.cashCents + exchange.bankCents);
     if (exchange.direction === 'received') cashIn(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
     else if (exchange.direction === 'paid') cashOut(exchange.occurredAt, exchange.cashCents + exchange.bankCents);
   }
@@ -275,6 +293,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     if (sale.paymentStatus === 'received') { summary.salesCents += sale.salePriceCents; summary.cashCents += sale.payment?.cashCents ?? 0; summary.transferCents += sale.payment?.transferCents ?? 0; cashIn(sale.payment?.receivedAt ?? sale.occurredAt, sale.salePriceCents); }
     else if (sale.paymentStatus === 'pending') summary.pendingCents += sale.salePriceCents;
     else summary.unknownCents += sale.salePriceCents;
+    if (sale.paymentStatus !== 'received') diagnostic.unpaidSaleCount++;
     const item = await ctx.db.get(sale.itemId);
     const deposit = (sale.origin ?? item?.origin ?? (sale.consignmentId || item?.consignmentId ? 'consignment' : 'purchase')) === 'consignment';
     const netSales = sale.origin === 'supplier' && sale.taxRateBps !== undefined ? sale.salePriceCents - Math.round(sale.salePriceCents * sale.taxRateBps / (10000 + sale.taxRateBps)) : sale.salePriceCents;
@@ -309,10 +328,30 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   for await (const seller of ctx.db.query('sellers')) { const balance = await balanceRecord(ctx, seller); if (balance.hasDeposits) { summary.dueCents += Math.max(0, balance.balanceCents); summary.regularizationCents += Math.max(0, -balance.balanceCents); } }
   summary.net = summary.gains - summary.losses + summary.commissions;
   const expenses = (await ctx.db.query('dashboardCashEntries').collect()).filter(entry => entry.kind === 'expense' && entry.cancelledAt === undefined);
-  const implied = impliedCapital([...days.values()], expenses, formatter.format(Date.now()));
+  const today = formatter.format(Date.now());
+  const implied = impliedCapital([...days.values()], expenses, today);
+  const recordedCash = [...days.values()].reduce((total, day) => day.key <= today ? total + day.cashIn - day.cashOut : total, 0);
+  const expenseCents = expenses.reduce((total, entry) => entry.day <= today ? total + entry.amountCents : total, 0);
+  const resultCents = recordedCash - expenseCents - summary.dueCents - summary.vatCollectedCents + summary.stockValueCents;
+  const lines = {
+    grossProfitCents: summary.net,
+    unpaidSalesCents: -(summary.pendingCents + summary.unknownCents),
+    expensesCents: -expenseCents,
+    purchaseGapCents: -diagnostic.purchaseGapCents,
+    excludedStockCents: -diagnostic.excludedStockCostCents,
+    exchangesCents: diagnostic.exchangeCents,
+    depositorOverpaidCents: -summary.regularizationCents,
+  };
+  const explained = Object.values(lines).reduce((total, value) => total + value, 0);
+  const capitalDiagnostic = {
+    resultCents, ...lines, otherCents: resultCents - explained,
+    unpaidSaleCount: diagnostic.unpaidSaleCount, unknownStockCostCount: summary.unknownStockCostCount,
+    excludedStockUnits: summary.excludedStockUnits, unpricedStockUnits: diagnostic.unpricedStockUnits, giftCount: summary.giftCount,
+    purchaseGaps: diagnostic.purchaseGaps.sort((a, b) => Math.abs(b.paidCents - b.itemsCents) - Math.abs(a.paidCents - a.itemsCents)).slice(0, 20),
+  };
   // Charts only need the latest year; totals above are all-time.
   const since = Date.now() - 366 * 86400000;
-  return { summary: { ...summary, impliedCapitalCents: implied.capitalCents, impliedCapitalDay: implied.lowestDay }, stockAging, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
+  return { summary: { ...summary, impliedCapitalCents: implied.capitalCents, impliedCapitalDay: implied.lowestDay }, capitalDiagnostic, stockAging, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
 } });
 
 export const stockSeries = query({ args: { tcg: v.optional(v.string()), includeUnavailable: v.optional(v.boolean()) }, handler: async (ctx, args) => {

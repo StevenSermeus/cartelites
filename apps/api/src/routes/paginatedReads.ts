@@ -17,6 +17,7 @@ export const readPageQuery = z.object({
   productType: z.enum(['all', 'card', 'sealed', 'other']).optional(),
   gradingStatus: z.enum(['all', 'graded', 'ungraded']).optional(), gradingCompany: z.string().max(100).optional(), gradingGrade: z.string().max(32).optional(), gradingText: z.string().max(100).optional(),
   label: z.enum(['all', 'toPrint', 'toReprint', 'upToDate', 'sold']).optional(),
+  price: z.enum(['all', 'missing', 'set']).optional(),
 }).refine(value => value.from === undefined || value.to === undefined || value.from <= value.to);
 
 /** Extends the existing GET routes. No parameters preserves their legacy response. */

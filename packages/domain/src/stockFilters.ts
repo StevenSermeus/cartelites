@@ -40,6 +40,15 @@ export const stockFilterChoices = [
     ],
   },
   {
+    key: 'price',
+    label: 'Prix de vente',
+    options: [
+      ['all', 'Tous'],
+      ['missing', 'Sans prix'],
+      ['set', 'Avec prix'],
+    ],
+  },
+  {
     key: 'gradingStatus',
     label: 'Gradation',
     options: [

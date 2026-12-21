@@ -12,7 +12,32 @@ import '../features/dashboard/dashboard.css';
 import { realtime } from '../realtime';
 import { formatDate, formatMoney, shopDateInput } from '../shopFormat';
 
-type Data = { summary: CapitalSummary; days: DashboardCashDay[] };
+type Diagnostic = {
+  resultCents: number;
+  grossProfitCents: number;
+  unpaidSalesCents: number;
+  expensesCents: number;
+  purchaseGapCents: number;
+  excludedStockCents: number;
+  exchangesCents: number;
+  depositorOverpaidCents: number;
+  otherCents: number;
+  unpaidSaleCount: number;
+  unknownStockCostCount: number;
+  excludedStockUnits: number;
+  unpricedStockUnits: number;
+  giftCount: number;
+  purchaseGaps: {
+    purchaseId: string;
+    reference: string;
+    day: string;
+    paidCents: number;
+    itemsCents: number;
+    unknownCostCount: number;
+  }[];
+};
+type Data = { summary: CapitalSummary; days: DashboardCashDay[]; capitalDiagnostic?: Diagnostic };
+const signedMoney = (cents: number) => `${cents > 0 ? '+' : ''}${formatMoney(cents)}`;
 type Finance = { entries: DashboardCashEntry[] };
 const money = (cents: number | null) => (cents === null ? 'Indisponible' : formatMoney(cents));
 
@@ -111,6 +136,7 @@ export function CapitalPage() {
             retraits). Il remplace le capital déduit dans le calcul.
           </p>
         )}
+        {data.capitalDiagnostic && <CapitalDiagnostic d={data.capitalDiagnostic} />}
         <section className="dashboard-chart-panel">
           <h3>Comment c’est calculé</h3>
           <p className="dashboard-chart-note">
@@ -125,5 +151,138 @@ export function CapitalPage() {
         </section>
       </div>
     </>
+  );
+}
+
+function CapitalDiagnostic({ d }: { d: Diagnostic }) {
+  const lines: { label: string; help: string; value: number; link?: [string, string] }[] = [
+    {
+      label: 'Résultat brut des ventes',
+      help: 'Marges sur le stock vendu + commissions dépôt-vente − cadeaux et ventes sous le coût.',
+      value: d.grossProfitCents,
+    },
+    {
+      label: 'Ventes pas encore encaissées',
+      help: `${d.unpaidSaleCount} vente(s) sorties du stock sans paiement enregistré.`,
+      value: d.unpaidSalesCents,
+      link: ['/admin/sales/history', 'Voir les ventes'],
+    },
+    {
+      label: 'Rachats payés au-delà des articles saisis',
+      help: 'Montant réglé en caisse supérieur au total des prix d’achat des articles du rachat.',
+      value: d.purchaseGapCents,
+    },
+    {
+      label: 'Stock exclu de la valorisation',
+      help: `${d.excludedStockUnits} article(s) payés mais comptés à 0 € dans le stock.`,
+      value: d.excludedStockCents,
+    },
+    {
+      label: 'Échanges',
+      help: 'Soulte reçue − soulte payée + coût des articles reçus − coût des articles donnés.',
+      value: d.exchangesCents,
+    },
+    {
+      label: 'Frais saisis',
+      help: 'Frais payés enregistrés dans le bilan.',
+      value: d.expensesCents,
+    },
+    {
+      label: 'Trop versé aux déposants',
+      help: 'Reversements supérieurs à ce qui leur était dû.',
+      value: d.depositorOverpaidCents,
+      link: ['/admin/consignments/payouts', 'Voir les reversements'],
+    },
+    {
+      label: 'Écart non expliqué',
+      help: 'Opérations datées dans le futur, articles de rachats annulés, coûts de vente incohérents…',
+      value: d.otherCents,
+    },
+  ];
+  return (
+    <section className="dashboard-chart-panel">
+      <h3>Diagnostic de l’écart</h3>
+      <p className="dashboard-chart-note">
+        Décomposition de « Stock + trésorerie − capital ». Le capital s’annule : seul ce que la
+        boutique a gagné, perdu ou pas encore encaissé reste.
+      </p>
+      <dl className="dashboard-financial-rows">
+        {lines
+          .filter((line) => line.value !== 0 || line.label === 'Résultat brut des ventes')
+          .map((line) => (
+            <div key={line.label}>
+              <dt>
+                {line.label}
+                <small>
+                  {line.help}
+                  {line.link && (
+                    <>
+                      {' '}
+                      <Link to={line.link[0]}>{line.link[1]}</Link>
+                    </>
+                  )}
+                </small>
+              </dt>
+              <dd className={line.value < 0 ? 'dashboard-value-negative' : ''}>
+                {signedMoney(line.value)}
+              </dd>
+            </div>
+          ))}
+        <div className="dashboard-financial-total">
+          <dt>Total = Stock + trésorerie − capital</dt>
+          <dd className={d.resultCents < 0 ? 'dashboard-value-negative' : ''}>
+            {signedMoney(d.resultCents)}
+          </dd>
+        </div>
+      </dl>
+      {(d.unknownStockCostCount > 0 || d.unpricedStockUnits > 0 || d.giftCount > 0) && (
+        <ul className="dashboard-chart-note">
+          {d.unknownStockCostCount > 0 && (
+            <li>
+              {d.unknownStockCostCount} article(s) en stock sans coût d’achat : comptés 0 € dans le
+              stock.
+            </li>
+          )}
+          {d.unpricedStockUnits > 0 && (
+            <li>
+              {d.unpricedStockUnits} article(s) en stock sans prix de vente.{' '}
+              <Link to="/admin/stock?price=missing">Voir les articles sans prix</Link>
+            </li>
+          )}
+          {d.giftCount > 0 && <li>{d.giftCount} cadeau(x) déduit(s) du résultat brut.</li>}
+        </ul>
+      )}
+      {d.purchaseGaps.length > 0 && (
+        <details>
+          <summary>Rachats à vérifier ({d.purchaseGaps.length})</summary>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Rachat</th>
+                  <th>Payé</th>
+                  <th>Articles saisis</th>
+                  <th>Écart</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.purchaseGaps.map((p) => (
+                  <tr key={p.purchaseId}>
+                    <td>
+                      <Link to={`/admin/purchases/${p.purchaseId}`}>{p.reference}</Link> ·{' '}
+                      {formatDate(new Date(`${p.day}T12:00:00Z`))}
+                      {p.unknownCostCount > 0 && ` · ${p.unknownCostCount} sans coût`}
+                    </td>
+                    <td>{formatMoney(p.paidCents)}</td>
+                    <td>{formatMoney(p.itemsCents)}</td>
+                    <td>{signedMoney(p.paidCents - p.itemsCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </details>
+      )}
+    </section>
   );
 }

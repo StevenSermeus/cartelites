@@ -117,6 +117,12 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(total('gains') - total('losses'), summary.net);
   // Purchase paid (800) and supplier receipt (400) precede any sale income.
   assert.equal(summary.impliedCapitalCents, 1200);
+  const { capitalDiagnostic } = await user.query(dashboard, {});
+  assert.equal(capitalDiagnostic.resultCents, 810 - 210 + 700);
+  assert.equal(capitalDiagnostic.grossProfitCents, summary.net);
+  assert.equal(capitalDiagnostic.depositorOverpaidCents, -200);
+  assert.equal(capitalDiagnostic.otherCents, 0);
+  assert.equal(capitalDiagnostic.unpricedStockUnits, 3);
   // Excluding both remaining and sold stock removes their entire stock history, never cash.
   await t.run(async ctx => {
     for (const item of await ctx.db.query('items').collect()) {
@@ -138,6 +144,20 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.deepEqual(restored.days, days);
 });
 
+test('stock price filter separates items without an asking price', async () => {
+  const t = convexTest(schema, modules), user = (await authenticated(t, 'staff'));
+  await t.run(async ctx => {
+    const sellerId = await ctx.db.insert('sellers', { name: 'Source', ownerId: 'staff', operationId: 's', operationDigest: '', createdAt: 1 });
+    const purchaseId = await ctx.db.insert('purchases', { sellerId, reference: 'P1', ownerId: 'staff', operationId: 'p', operationDigest: '', occurredAt: 1, createdAt: 1, status: 'active' });
+    const base = { ownerId: 'staff', purchaseId, purchaseOccurredAt: 1, vatRegime: 'margin' as const, status: 'available' as const, createdAt: 1 };
+    await ctx.db.insert('items', { ...base, name: 'Prix', operationId: 'priced', askingPriceCents: 500 });
+    await ctx.db.insert('items', { ...base, name: 'Sans prix', operationId: 'unpriced' });
+  });
+  const names = async (price: string) => (await user.query(browse, { resource: 'stock', size: 10, price })).items.map((row: { name: string }) => row.name);
+  assert.deepEqual(await names('missing'), ['Sans prix']);
+  assert.deepEqual(await names('set'), ['Prix']);
+  assert.equal((await names('all')).length, 2);
+});
 test('stock product filters include legacy cards, exclude other types and bind pagination cursors', async () => {
   const t = convexTest(schema, modules), user = (await authenticated(t, 'staff'));
   await t.run(async ctx => {
