@@ -5,6 +5,7 @@ import {
 } from '../../../../../packages/domain/src/dailyBreakdown';
 import { dashboardCash } from '../../../../../packages/domain/src/dashboardCash';
 import DailyBreakdown from './DailyBreakdown';
+import ValueChart from './ValueChart';
 import './dashboard.css';
 import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router';
@@ -28,6 +29,7 @@ type Summary = {
   excludedStockUnits?: number;
   pendingCents?: number;
   unknownCents?: number;
+  impliedCapitalCents?: number;
 };
 type Day = BreakdownDay & { cashIn?: number; cashOut?: number };
 type Data = { summary: Summary; days: Day[]; stockAging?: StockAgeBucket[] };
@@ -275,6 +277,17 @@ export default function DashboardInsights() {
             </Link>
           ))}
         </div>
+      )}
+      {s?.cashFlowCents !== undefined && (
+        <ValueChart
+          days={data.days}
+          entries={finance.entries}
+          stockValueCents={s.stockValueCents ?? 0}
+          stockUnits={s.stockUnits ?? 0}
+          cashFlowCents={s.cashFlowCents}
+          impliedCapitalCents={s.impliedCapitalCents ?? null}
+          today={today}
+        />
       )}
       <DailyBreakdown
         days={data.days}

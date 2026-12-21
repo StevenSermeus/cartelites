@@ -23,11 +23,11 @@ const signed = (cents: number) => (cents > 0 ? `+${formatMoney(cents)}` : format
 const dayLabel = (key: string, options: Intl.DateTimeFormatOptions) =>
   new Date(`${key}T12:00:00Z`).toLocaleDateString('fr-BE', { timeZone: 'UTC', ...options });
 
-type Series = {
+type Series<T = DailyRow> = {
   label: string;
   kind: 'bar' | 'line';
   tone: 'sales' | 'gain' | 'purchase';
-  value: (row: DailyRow) => number;
+  value: (row: T) => number;
 };
 
 export default function DailyBreakdown({
@@ -209,7 +209,7 @@ export default function DailyBreakdown({
   );
 }
 
-function DayChart({
+export function DayChart<T extends { key: string }>({
   rows,
   series,
   selected,
@@ -217,10 +217,10 @@ function DayChart({
   title,
   note,
 }: {
-  rows: DailyRow[];
-  series: Series[];
-  selected: string;
-  onSelect: (key: string) => void;
+  rows: T[];
+  series: Series<T>[];
+  selected?: string;
+  onSelect?: (key: string) => void;
   title: string;
   note: string;
 }) {
@@ -370,7 +370,7 @@ function DayChart({
                 y={top}
                 width={column}
                 height={height - top}
-                onClick={() => onSelect(row.key)}
+                onClick={() => onSelect?.(row.key)}
               >
                 <title>
                   {dayLabel(row.key, { weekday: 'short', day: 'numeric', month: 'short' })} :{' '}

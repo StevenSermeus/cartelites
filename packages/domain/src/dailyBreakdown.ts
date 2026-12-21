@@ -40,6 +40,50 @@ export function shiftDay(key: string, offset: number) {
 export function dayRange(lastKey: string, length: number) {
   return Array.from({ length }, (_, i) => shiftDay(lastKey, i - length + 1));
 }
+export type CapitalEntry = {
+  kind: 'opening' | 'contribution' | 'withdrawal' | 'expense';
+  amountCents: number;
+  day: string;
+  cancelledAt?: number;
+};
+/**
+ * Daily shop value (estimated cash + stock at cost) next to the capital contributed so far.
+ * Cash is rebuilt backwards from the all-time flow, so contributions raise both lines equally.
+ */
+export function valueTimeline(
+  days: (BreakdownDay & { cashIn?: number; cashOut?: number })[],
+  entries: CapitalEntry[],
+  current: { stockValueCents: number; stockUnits: number; cashFlowCents: number },
+  impliedCapitalCents: number | null,
+  keys: string[],
+) {
+  const active = entries.filter((e) => e.cancelledAt === undefined);
+  const entered = active.some((e) => e.kind === 'opening' || e.kind === 'contribution');
+  const stock = dailyBreakdown(days, current, keys);
+  return keys.map((key, i) => {
+    let trading = current.cashFlowCents;
+    for (const d of days)
+      if (d.key > key) trading = add(trading, -add(d.cashIn ?? 0, -(d.cashOut ?? 0)));
+    let capitalCents = entered ? 0 : (impliedCapitalCents ?? 0),
+      expenseCents = 0;
+    for (const e of active) {
+      if (e.day > key) continue;
+      if (e.kind === 'expense') expenseCents = add(expenseCents, e.amountCents);
+      else if (entered)
+        capitalCents = add(capitalCents, e.kind === 'withdrawal' ? -e.amountCents : e.amountCents);
+    }
+    const cashCents = add(add(capitalCents, trading), -expenseCents);
+    const valueCents = add(cashCents, stock[i].stockEndCents);
+    return {
+      key,
+      cashCents,
+      stockCents: stock[i].stockEndCents,
+      valueCents,
+      capitalCents,
+      createdCents: add(valueCents, -capitalCents),
+    };
+  });
+}
 /**
  * Value created over a calendar month: cash generated plus the change in stock at cost.
  * Buying stock with cash is neutral; margins, losses and expenses move it.

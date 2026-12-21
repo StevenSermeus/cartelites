@@ -1,6 +1,40 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dailyBreakdown, dayRange, monthValue, shiftDay } from '../src/dailyBreakdown';
+import {
+  dailyBreakdown,
+  dayRange,
+  monthValue,
+  shiftDay,
+  valueTimeline,
+} from '../src/dailyBreakdown';
+
+test('value timeline keeps capital contributions out of value created', () => {
+  const days = [
+    { key: '2026-01-02', cashOut: 8000, stockDelta: 8000 },
+    { key: '2026-01-05', cashIn: 3000, stockDelta: -2000 },
+  ];
+  const entries = [
+    { kind: 'opening' as const, amountCents: 10000, day: '2026-01-01' },
+    { kind: 'contribution' as const, amountCents: 15000, day: '2026-01-04' },
+    { kind: 'expense' as const, amountCents: 200, day: '2026-01-05' },
+  ];
+  const current = { stockValueCents: 6000, stockUnits: 0, cashFlowCents: -5000 };
+  const [start, bought, funded, sold] = valueTimeline(days, entries, current, null, [
+    '2026-01-01',
+    '2026-01-02',
+    '2026-01-04',
+    '2026-01-05',
+  ]);
+  assert.equal(start.valueCents, 10000);
+  assert.equal(bought.valueCents, 10000);
+  assert.equal(funded.valueCents, 25000);
+  assert.equal(funded.createdCents, 0);
+  assert.equal(sold.createdCents, 800);
+  assert.equal(sold.cashCents, 19800);
+  const implied = valueTimeline(days, [], current, 8000, ['2026-01-02']);
+  assert.equal(implied[0].capitalCents, 8000);
+  assert.equal(implied[0].cashCents, 0);
+});
 
 test('month value treats stock bought with cash as neutral and counts margins', () => {
   const days = [
