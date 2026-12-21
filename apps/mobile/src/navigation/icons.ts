@@ -17,11 +17,13 @@ import {
   Palette,
   Award,
   TriangleAlert,
+  PiggyBank,
 } from 'lucide-react-native';
 import type { PageId } from '@tcg-marge/navigation';
 const icons = {
   exchanges: ArrowDownUp,
   cashbook: HandCoins,
+  capital: PiggyBank,
   home: House,
   sell: ShoppingBag,
   stock: Package,

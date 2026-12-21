@@ -1,6 +1,37 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { dashboardCash, impliedCapital, type DashboardCashEntry } from '../src/dashboardCash';
+import {
+  capitalOverview,
+  dashboardCash,
+  impliedCapital,
+  type DashboardCashEntry,
+} from '../src/dashboardCash';
+test('capital overview falls back to implied capital and nets liabilities from cash', () => {
+  const summary = {
+    cashFlowCents: 20000,
+    dueCents: 3000,
+    vatCollectedCents: 1000,
+    stockValueCents: 40000,
+    impliedCapitalCents: 30000,
+    impliedCapitalDay: '2026-01-09',
+  };
+  const days = [{ key: '2099-01-01', cashIn: 5000 }];
+  const implied = capitalOverview(summary, days, [], '2026-03-01');
+  assert.equal(implied.enteredCapitalCents, null);
+  assert.equal(implied.baseCapitalCents, 30000);
+  assert.equal(implied.netCashCents, 30000 + 20000 - 5000 - 3000 - 1000);
+  assert.equal(implied.holdingsCents, 41000 + 40000);
+  assert.equal(implied.resultCents, 81000 - 30000);
+  const entered = capitalOverview(
+    summary,
+    days,
+    [{ kind: 'opening', amountCents: 50000, day: '2026-01-01' }],
+    '2026-03-01',
+  );
+  assert.equal(entered.baseCapitalCents, 50000);
+  assert.equal(entered.impliedCapitalCents, 30000);
+  assert.equal(entered.resultCents, 20000 - 5000 - 3000 - 1000 + 40000);
+});
 test('implied capital is the deepest recorded cash trough, expenses included and future ignored', () => {
   const days = [
     { key: '2026-01-02', cashIn: 0, cashOut: 30000 },

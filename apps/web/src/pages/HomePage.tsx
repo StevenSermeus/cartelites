@@ -158,6 +158,7 @@ export function HomePage() {
       <div className="destination-grid">
         <DestinationLink id="stock" />
         <DestinationLink id="activity" />
+        <DestinationLink id="capital" />
       </div>
     </>
   );

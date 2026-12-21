@@ -37,6 +37,51 @@ export function impliedCapital(
   }
   return { capitalCents: 0 - lowest, lowestDay };
 }
+export type CapitalSummary = {
+  cashFlowCents?: number;
+  dueCents: number;
+  vatCollectedCents?: number;
+  stockValueCents?: number;
+  impliedCapitalCents?: number;
+  impliedCapitalDay?: string | null;
+};
+/** Entered capital wins over the implied one; stock is valued at cost. */
+export function capitalOverview(
+  summary: CapitalSummary,
+  days: DashboardCashDay[],
+  entries: DashboardCashEntry[],
+  today: string,
+) {
+  const { capital, expenseTotal, hasCapital } = dashboardCash(entries, days, today);
+  const futureCash = days
+    .filter((d) => d.key > today)
+    .reduce((n, d) => add(n, add(d.cashIn ?? 0, -(d.cashOut ?? 0))), 0);
+  const baseCapitalCents = hasCapital ? capital : (summary.impliedCapitalCents ?? null);
+  const netCashCents =
+    summary.cashFlowCents === undefined || baseCapitalCents === null
+      ? null
+      : baseCapitalCents +
+        summary.cashFlowCents -
+        futureCash -
+        expenseTotal -
+        summary.dueCents -
+        (summary.vatCollectedCents ?? 0);
+  const holdingsCents =
+    netCashCents === null || summary.stockValueCents === undefined
+      ? null
+      : netCashCents + summary.stockValueCents;
+  return {
+    enteredCapitalCents: hasCapital ? capital : null,
+    impliedCapitalCents: summary.impliedCapitalCents ?? null,
+    impliedCapitalDay: summary.impliedCapitalDay ?? null,
+    baseCapitalCents,
+    netCashCents,
+    stockValueCents: summary.stockValueCents ?? null,
+    holdingsCents,
+    resultCents:
+      holdingsCents === null || baseCapitalCents === null ? null : holdingsCents - baseCapitalCents,
+  };
+}
 export function dashboardCash(
   entries: DashboardCashEntry[],
   days: DashboardCashDay[],

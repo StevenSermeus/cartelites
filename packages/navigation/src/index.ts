@@ -5,6 +5,11 @@ export const pages = {
     path: '/admin/cashbook',
     description: 'Espèces, banque et solde de votre journée.',
   },
+  capital: {
+    title: 'Capital investi',
+    path: '/admin/capital',
+    description: 'L’argent mis dans la boutique face au stock et à la trésorerie.',
+  },
   home: {
     title: 'Aujourd’hui',
     path: '/admin/dashboard',
@@ -178,6 +183,7 @@ export const primaryPages = ['home', 'sell', 'stock', 'activity', 'more'] as con
 export type PrimaryPage = (typeof primaryPages)[number];
 export const shopPages: PageId[] = [
   'cashbook',
+  'capital',
   'purchases',
   'exchanges',
   'deposits',
