@@ -21,6 +21,8 @@ type Summary = {
   vatCollectedCents?: number;
   unknownStockCostCount?: number;
   excludedStockUnits?: number;
+  impliedCapitalCents?: number;
+  impliedCapitalDay?: string | null;
 };
 type Day = BreakdownDay & { cashIn?: number; cashOut?: number };
 type Data = { summary: Summary; days: Day[]; stockAging?: StockAgeBucket[] };
@@ -134,6 +136,18 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
         (s.vatCollectedCents ?? 0) -
         settings.reserveCents -
         settings.commitmentsCents;
+  const baseCapital = hasCapital ? capital : (s?.impliedCapitalCents ?? null);
+  const netCash =
+    s?.cashFlowCents === undefined || baseCapital === null
+      ? null
+      : baseCapital +
+        s.cashFlowCents -
+        futureCash -
+        expenseTotal -
+        s.dueCents -
+        (s.vatCollectedCents ?? 0);
+  const holdings =
+    netCash === null || s?.stockValueCents === undefined ? null : netCash + s.stockValueCents;
   const aging = data?.stockAging;
   const potential = aging?.reduce(
     (n, b) => n + estimatedStockCash(b.askingCents, settings.discountPercent, settings.feesPercent),
@@ -232,6 +246,82 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
               Prix de vente du stock − décote {settings.discountPercent} % − frais estimés{' '}
               {settings.feesPercent} %. Avant impôts.
             </p>
+          </div>
+        </dl>
+      </section>
+      <section className="dashboard-chart-panel" aria-label="Capital investi et valeur actuelle">
+        <div className="dashboard-panel-heading">
+          <h3>Capital investi et valeur actuelle</h3>
+        </div>
+        <dl className="dashboard-financial-rows">
+          {hasCapital && (
+            <div>
+              <dt>
+                Capital saisi
+                <small>Capital initial + apports − retraits, à ce jour.</small>
+              </dt>
+              <dd>{euro(capital)}</dd>
+            </div>
+          )}
+          <div>
+            <dt>
+              Capital déduit des achats et ventes{hasCapital ? '' : ' · utilisé ci-dessous'}
+              <small>
+                Montant minimum à apporter pour que le cash enregistré ne passe jamais sous zéro
+                {s?.impliedCapitalDay
+                  ? `, atteint le ${new Date(`${s.impliedCapitalDay}T12:00:00Z`).toLocaleDateString('fr-BE', { timeZone: 'UTC' })}`
+                  : ''}
+                . Frais saisis inclus.
+              </small>
+            </dt>
+            <dd>
+              {s?.impliedCapitalCents === undefined ? 'Indisponible' : euro(s.impliedCapitalCents)}
+            </dd>
+          </div>
+          <div>
+            <dt>
+              Stock actuel au coût d’achat
+              <small>
+                Hors dépôt-vente.
+                {potential !== undefined &&
+                  ` Revente estimée : ${euro(potential)} après décote et frais.`}
+              </small>
+            </dt>
+            <dd>{s?.stockValueCents === undefined ? 'Indisponible' : euro(s.stockValueCents)}</dd>
+          </div>
+          <div>
+            <dt>
+              Trésorerie nette
+              <small>
+                Capital {hasCapital ? 'saisi' : 'déduit'} + flux enregistrés − frais, reversements
+                dus et TVA collectée. Réserve et engagements non déduits.
+              </small>
+            </dt>
+            <dd className={netCash !== null && netCash < 0 ? 'dashboard-value-negative' : ''}>
+              {netCash === null ? 'Indisponible' : euro(netCash)}
+            </dd>
+          </div>
+          <div className="dashboard-financial-total">
+            <dt>
+              Stock + trésorerie − capital {hasCapital ? 'saisi' : 'déduit'}
+              <small>
+                {holdings === null || baseCapital === null
+                  ? 'Valeur actuelle indisponible.'
+                  : `Valeur actuelle ${euro(holdings)}${baseCapital > 0 ? ` · ${Math.round((holdings / baseCapital) * 100)} % du capital` : ''}.`}{' '}
+                Stock compté au coût, pas au prix de revente.
+              </small>
+            </dt>
+            <dd
+              className={
+                holdings !== null && baseCapital !== null && holdings < baseCapital
+                  ? 'dashboard-value-negative'
+                  : ''
+              }
+            >
+              {holdings === null || baseCapital === null
+                ? 'Indisponible'
+                : `${holdings >= baseCapital ? '+' : ''}${euro(holdings - baseCapital)}`}
+            </dd>
           </div>
         </dl>
       </section>

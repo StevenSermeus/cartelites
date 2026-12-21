@@ -10,6 +10,33 @@ const add = (a: number, b: number) => {
   if (!Number.isSafeInteger(result)) throw new Error('AMOUNT_OVERFLOW');
   return result;
 };
+/**
+ * Smallest starting capital that keeps the recorded cash balance at or above zero,
+ * replaying trading cash and paid expenses up to `today`. Capital movements are ignored.
+ */
+export function impliedCapital(
+  days: DashboardCashDay[],
+  expenses: { day: string; amountCents: number }[],
+  today: string,
+) {
+  const flows = new Map<string, number>();
+  for (const d of days)
+    if (d.key <= today)
+      flows.set(d.key, add(flows.get(d.key) ?? 0, add(d.cashIn ?? 0, -(d.cashOut ?? 0))));
+  for (const e of expenses)
+    if (e.day <= today) flows.set(e.day, add(flows.get(e.day) ?? 0, -e.amountCents));
+  let balance = 0,
+    lowest = 0,
+    lowestDay: string | null = null;
+  for (const [day, flow] of [...flows].sort(([a], [b]) => a.localeCompare(b))) {
+    balance = add(balance, flow);
+    if (balance < lowest) {
+      lowest = balance;
+      lowestDay = day;
+    }
+  }
+  return { capitalCents: 0 - lowest, lowestDay };
+}
 export function dashboardCash(
   entries: DashboardCashEntry[],
   days: DashboardCashDay[],

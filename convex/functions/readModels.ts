@@ -1,6 +1,7 @@
 import { summarizePurchase } from '../../packages/domain/src/purchaseSummary';
 import { normalizeStockSearch } from '../shared/stockSearch';
 import { stockAgeBuckets, addStockPotential } from '../../packages/domain/src/stockCashPotential';
+import { impliedCapital } from '../../packages/domain/src/dashboardCash';
 import { matchesCatalogueGrade } from '../../packages/domain/src/catalogueFilters';
 import { itemTcg, matchesSeries, seriesOptions, type SeriesItem } from '../../packages/domain/src/seriesFilter';
 import { labelStatus, tracksLabel, type LabelSource } from '../../packages/domain/src/cardLabels';
@@ -307,9 +308,11 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   summary.cashFlowCents = summary.cashInCents - summary.cashOutCents;
   for await (const seller of ctx.db.query('sellers')) { const balance = await balanceRecord(ctx, seller); if (balance.hasDeposits) { summary.dueCents += Math.max(0, balance.balanceCents); summary.regularizationCents += Math.max(0, -balance.balanceCents); } }
   summary.net = summary.gains - summary.losses + summary.commissions;
+  const expenses = (await ctx.db.query('dashboardCashEntries').collect()).filter(entry => entry.kind === 'expense' && entry.cancelledAt === undefined);
+  const implied = impliedCapital([...days.values()], expenses, formatter.format(Date.now()));
   // Charts only need the latest year; totals above are all-time.
   const since = Date.now() - 366 * 86400000;
-  return { summary, stockAging, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
+  return { summary: { ...summary, impliedCapitalCents: implied.capitalCents, impliedCapitalDay: implied.lowestDay }, stockAging, byTcg, byOrigin, days: [...days.values()].filter(day => Date.parse(day.key) >= since).sort((a, b) => a.key.localeCompare(b.key)) };
 } });
 
 export const stockSeries = query({ args: { tcg: v.optional(v.string()), includeUnavailable: v.optional(v.boolean()) }, handler: async (ctx, args) => {

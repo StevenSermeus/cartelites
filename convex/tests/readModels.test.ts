@@ -115,6 +115,8 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(total('cashIn') - total('cashOut'), summary.cashFlowCents);
   assert.equal(total('revenue'), 2210); assert.equal(total('soldUnits'), 2); assert.equal(total('soldCost'), 400);
   assert.equal(total('gains') - total('losses'), summary.net);
+  // Purchase paid (800) and supplier receipt (400) precede any sale income.
+  assert.equal(summary.impliedCapitalCents, 1200);
   // Excluding both remaining and sold stock removes their entire stock history, never cash.
   await t.run(async ctx => {
     for (const item of await ctx.db.query('items').collect()) {
