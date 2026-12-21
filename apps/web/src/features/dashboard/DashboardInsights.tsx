@@ -1,4 +1,8 @@
-import { type BreakdownDay, shiftDay } from '../../../../../packages/domain/src/dailyBreakdown';
+import {
+  type BreakdownDay,
+  monthValue,
+  shiftDay,
+} from '../../../../../packages/domain/src/dailyBreakdown';
 import { dashboardCash } from '../../../../../packages/domain/src/dashboardCash';
 import DailyBreakdown from './DailyBreakdown';
 import './dashboard.css';
@@ -181,6 +185,10 @@ export default function DashboardInsights() {
       );
   const current = monthly(month),
     previous = monthly(previousMonth);
+  const stockNow = { stockValueCents: s?.stockValueCents ?? 0, stockUnits: s?.stockUnits ?? 0 };
+  const value = monthValue(data.days, expenses, stockNow, month, today),
+    previousValue = monthValue(data.days, expenses, stockNow, previousMonth, today);
+  const signed = (cents: number) => `${cents > 0 ? '+' : ''}${euro(cents)}`;
   const unpriced = aging?.reduce((n, b) => n + b.unpricedUnits, 0) ?? 0;
   const unpaid = (s?.pendingCents ?? 0) + (s?.unknownCents ?? 0);
   const alerts: [string, string][] = [
@@ -219,16 +227,17 @@ export default function DashboardInsights() {
           hint="Capital + flux − frais, reversements dus, TVA, réserve et engagements"
         />
         <Kpi
-          label="Cash généré ce mois"
-          value={euro(monthlyCash)}
-          negative={monthlyCash < 0}
-          hint="Encaissements − décaissements du mois, hors capital"
+          label="Valeur créée ce mois"
+          value={signed(value.createdCents)}
+          negative={value.createdCents < 0}
+          sub={`cash ${signed(monthlyCash)} · stock ${signed(value.stockDeltaCents)} · ${trend(value.createdCents, previousValue.createdCents)}`}
+          hint="Cash généré + variation de la valeur du stock au coût. Un rachat payé ne change rien ; les marges l’augmentent."
         />
         <Kpi
           label="Stock au coût"
           value={s?.stockValueCents === undefined ? '—' : euro(s.stockValueCents)}
-          sub={`${s?.stockUnits ?? 0} articles`}
-          hint="Coût d’achat du stock restant, hors dépôt-vente"
+          sub={`${signed(value.stockDeltaCents)} ce mois · ${s?.stockUnits ?? 0} articles`}
+          hint="Coût d’achat du stock restant, hors dépôt-vente et collection"
         />
         <Kpi
           label="Revente estimée"

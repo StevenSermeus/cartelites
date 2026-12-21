@@ -41,6 +41,36 @@ export function dayRange(lastKey: string, length: number) {
   return Array.from({ length }, (_, i) => shiftDay(lastKey, i - length + 1));
 }
 /**
+ * Value created over a calendar month: cash generated plus the change in stock at cost.
+ * Buying stock with cash is neutral; margins, losses and expenses move it.
+ */
+export function monthValue(
+  days: (BreakdownDay & { cashIn?: number; cashOut?: number })[],
+  expenses: { day: string; amountCents: number }[],
+  current: { stockValueCents: number; stockUnits: number },
+  month: string,
+  lastDay: string,
+) {
+  const end = lastDay.startsWith(month)
+    ? lastDay
+    : shiftDay(`${shiftDay(`${month}-28`, 4).slice(0, 7)}-01`, -1);
+  const [before, after] = dailyBreakdown(days, current, [shiftDay(`${month}-01`, -1), end]);
+  let cashCents = 0;
+  for (const d of days)
+    if (d.key.startsWith(month) && d.key <= end)
+      cashCents = add(cashCents, add(d.cashIn ?? 0, -(d.cashOut ?? 0)));
+  for (const e of expenses)
+    if (e.day.startsWith(month) && e.day <= end) cashCents = add(cashCents, -e.amountCents);
+  const stockDeltaCents = add(after.stockEndCents, -before.stockEndCents);
+  return {
+    stockStartCents: before.stockEndCents,
+    stockEndCents: after.stockEndCents,
+    stockDeltaCents,
+    cashCents,
+    createdCents: add(cashCents, stockDeltaCents),
+  };
+}
+/**
  * Stock at the end of a day is the current stock minus every later movement, so the
  * history always lands on today's valuation, including future-dated operations.
  */

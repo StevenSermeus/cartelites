@@ -1,6 +1,27 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { dailyBreakdown, dayRange, shiftDay } from '../src/dailyBreakdown';
+import { dailyBreakdown, dayRange, monthValue, shiftDay } from '../src/dailyBreakdown';
+
+test('month value treats stock bought with cash as neutral and counts margins', () => {
+  const days = [
+    { key: '2026-01-20', cashOut: 5000, stockDelta: 5000 },
+    { key: '2026-02-03', cashOut: 2000, stockDelta: 2000 },
+    { key: '2026-02-10', cashIn: 1500, stockDelta: -1000 },
+  ];
+  const current = { stockValueCents: 6000, stockUnits: 0 };
+  const expenses = [{ day: '2026-02-11', amountCents: 100 }];
+  const feb = monthValue(days, expenses, current, '2026-02', '2026-02-15');
+  assert.deepEqual(feb, {
+    stockStartCents: 5000,
+    stockEndCents: 6000,
+    stockDeltaCents: 1000,
+    cashCents: -600,
+    createdCents: 400,
+  });
+  const jan = monthValue(days, [], current, '2026-01', '2026-02-15');
+  assert.equal(jan.stockEndCents, 5000);
+  assert.equal(jan.createdCents, 0);
+});
 
 test('day ranges cross month, year and leap-day boundaries', () => {
   assert.equal(shiftDay('2028-03-01', -1), '2028-02-29');
