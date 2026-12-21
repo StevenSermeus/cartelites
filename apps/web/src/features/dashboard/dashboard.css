@@ -296,6 +296,74 @@
 .dashboard-workspace .dashboard-point-margin {
   fill: var(--dashboard-result);
 }
+.dashboard-workspace .dashboard-bar-sales {
+  fill: var(--dashboard-sales);
+}
+.dashboard-workspace .dashboard-bar-gain {
+  fill: var(--dashboard-result);
+}
+.dashboard-workspace .dashboard-bar-purchase {
+  fill: var(--dashboard-purchases);
+}
+.dashboard-workspace .dashboard-stroke-purchase {
+  stroke: var(--dashboard-purchases);
+}
+.dashboard-workspace .dashboard-stroke-sales {
+  stroke: var(--dashboard-sales);
+}
+.dashboard-workspace .dashboard-stroke-gain {
+  stroke: var(--dashboard-result);
+}
+.dashboard-workspace .dashboard-day-selected {
+  fill: var(--selected);
+  opacity: 0.6;
+}
+.dashboard-workspace .dashboard-day-hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.dashboard-workspace .dashboard-day-hit:hover {
+  fill: var(--muted);
+  opacity: 0.35;
+}
+.dashboard-workspace .dashboard-day-picker {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.dashboard-workspace .dashboard-day-picker input {
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: 6px;
+  background: var(--background);
+  color: var(--foreground);
+  font-size: 13px;
+}
+.dashboard-workspace .dashboard-day-picker h3 {
+  margin: 0 0 0 8px;
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: capitalize;
+}
+.dashboard-workspace .dashboard-day-columns {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 32px;
+}
+.dashboard-workspace .dashboard-financial-rows .dashboard-value-negative {
+  color: var(--destructive);
+}
+@media (max-width: 700px) {
+  .dashboard-workspace .dashboard-day-columns {
+    grid-template-columns: minmax(0, 1fr);
+    gap: 0;
+  }
+  .dashboard-workspace .dashboard-day-picker h3 {
+    flex-basis: 100%;
+    margin: 4px 0 0;
+  }
+}
 .dashboard-workspace .dashboard-empty {
   display: flex;
   min-height: 180px;

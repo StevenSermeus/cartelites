@@ -221,10 +221,11 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     else summary.stockValueCents += item.purchasePriceCents;
   }
   // Stock deltas cover owned stock only (deposits stay the depositor's property) and are valued at cost.
-  type DayRow = { key: string; purchases: number; sales: number; gains: number; losses: number; stockDelta: number; unitsDelta: number; cashIn: number; cashOut: number };
+  // `sales` counts received payments by sale date; `revenue` counts every active sale regardless of payment.
+  type DayRow = { key: string; purchases: number; sales: number; revenue: number; soldUnits: number; soldCost: number; commissions: number; gains: number; losses: number; stockDelta: number; unitsDelta: number; cashIn: number; cashOut: number };
   const days = new Map<string, DayRow>();
   const formatter = new Intl.DateTimeFormat('en-CA', { timeZone: 'Europe/Brussels', year: 'numeric', month: '2-digit', day: '2-digit' });
-  const bucket = (date: number | string) => { const key = typeof date === 'string' ? date : formatter.format(date); if (!days.has(key)) days.set(key, { key, purchases: 0, sales: 0, gains: 0, losses: 0, stockDelta: 0, unitsDelta: 0, cashIn: 0, cashOut: 0 }); return days.get(key)!; };
+  const bucket = (date: number | string) => { const key = typeof date === 'string' ? date : formatter.format(date); if (!days.has(key)) days.set(key, { key, purchases: 0, sales: 0, revenue: 0, soldUnits: 0, soldCost: 0, commissions: 0, gains: 0, losses: 0, stockDelta: 0, unitsDelta: 0, cashIn: 0, cashOut: 0 }); return days.get(key)!; };
   const cashIn = (date: number | string, cents: number) => { summary.cashInCents += cents; bucket(date).cashIn += cents; };
   const cashOut = (date: number | string, cents: number) => { summary.cashOutCents += cents; bucket(date).cashOut += cents; };
   for await (const purchase of ctx.db.query('purchases')) {
@@ -284,6 +285,8 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     tcgGroup(item).marginCents += margin;
     byOrigin[deposit ? 1 : 0].marginCents += margin;
     const day = bucket(sale.occurredAt); if (sale.paymentStatus === 'received') day.sales += sale.salePriceCents; day.gains += Math.max(0, margin); day.losses += Math.max(0, -margin);
+    day.revenue += sale.salePriceCents; day.soldUnits += sale.quantity ?? 1;
+    if (deposit) day.commissions += margin; else day.soldCost += cost;
     if (!deposit && !item?.excludedFromStockValuation) { day.stockDelta -= cost; day.unitsDelta -= sale.quantity ?? 1; }
   }
   for await (const gift of ctx.db.query('stockGifts')) {

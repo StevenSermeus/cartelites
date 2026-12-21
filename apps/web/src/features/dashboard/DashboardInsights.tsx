@@ -1,4 +1,6 @@
 import { dashboardCash } from '../../../../../packages/domain/src/dashboardCash';
+import type { BreakdownDay } from '../../../../../packages/domain/src/dailyBreakdown';
+import DailyBreakdown from './DailyBreakdown';
 import './dashboard.css';
 import { Button } from '../../components/ui/button';
 import { shopCurrency, shopTimezone } from '../../shopFormat';
@@ -20,7 +22,7 @@ type Summary = {
   unknownStockCostCount?: number;
   excludedStockUnits?: number;
 };
-type Day = { key: string; cashIn?: number; cashOut?: number };
+type Day = BreakdownDay & { cashIn?: number; cashOut?: number };
 type Data = { summary: Summary; days: Day[]; stockAging?: StockAgeBucket[] };
 type CashEntry = {
   _id: string;
@@ -245,6 +247,12 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
           prix de vente.
         </p>
       )}
+      <DailyBreakdown
+        days={data.days}
+        stockValueCents={s?.stockValueCents}
+        stockUnits={s?.stockUnits}
+        today={today}
+      />
       <div className="dashboard-activity">
         <header className="dashboard-section-heading">
           <div>

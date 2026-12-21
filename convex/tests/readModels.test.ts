@@ -113,6 +113,8 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(total('stockDelta'), summary.stockValueCents);
   assert.equal(total('unitsDelta'), summary.stockUnits);
   assert.equal(total('cashIn') - total('cashOut'), summary.cashFlowCents);
+  assert.equal(total('revenue'), 2210); assert.equal(total('soldUnits'), 2); assert.equal(total('soldCost'), 400);
+  assert.equal(total('gains') - total('losses'), summary.net);
   // Excluding both remaining and sold stock removes their entire stock history, never cash.
   await t.run(async ctx => {
     for (const item of await ctx.db.query('items').collect()) {
