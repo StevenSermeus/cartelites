@@ -151,8 +151,14 @@ test('stock price filter separates items without an asking price', async () => {
     const purchaseId = await ctx.db.insert('purchases', { sellerId, reference: 'P1', ownerId: 'staff', operationId: 'p', operationDigest: '', occurredAt: 1, createdAt: 1, status: 'active' });
     const base = { ownerId: 'staff', purchaseId, purchaseOccurredAt: 1, vatRegime: 'margin' as const, status: 'available' as const, createdAt: 1 };
     await ctx.db.insert('items', { ...base, name: 'Prix', operationId: 'priced', askingPriceCents: 500 });
-    await ctx.db.insert('items', { ...base, name: 'Sans prix', operationId: 'unpriced' });
+    await ctx.db.insert('items', { ...base, name: 'Sans prix', operationId: 'unpriced', purchasePriceCents: 300, excludedFromStockValuation: true });
   });
+  const valuation = async (value: string) => (await user.query(browse, { resource: 'stock', size: 10, valuation: value })).items.map((row: { name: string }) => row.name);
+  assert.deepEqual(await valuation('excluded'), ['Sans prix']);
+  assert.deepEqual(await valuation('included'), ['Prix']);
+  const { capitalDiagnostic } = await user.query(dashboard, {});
+  assert.deepEqual(capitalDiagnostic.excludedItems.map((item: { name: string; costCents: number }) => [item.name, item.costCents]), [['Sans prix', 300]]);
+  assert.equal(capitalDiagnostic.excludedStockCents, -300);
   const names = async (price: string) => (await user.query(browse, { resource: 'stock', size: 10, price })).items.map((row: { name: string }) => row.name);
   assert.deepEqual(await names('missing'), ['Sans prix']);
   assert.deepEqual(await names('set'), ['Prix']);

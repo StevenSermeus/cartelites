@@ -27,6 +27,7 @@ type Diagnostic = {
   excludedStockUnits: number;
   unpricedStockUnits: number;
   giftCount: number;
+  excludedItems: { itemId: string; name: string; quantity: number; costCents: number }[];
   purchaseGaps: {
     purchaseId: string;
     reference: string;
@@ -121,6 +122,15 @@ export function CapitalPage() {
                 ? 'Indisponible'
                 : `${o.resultCents > 0 ? '+' : ''}${formatMoney(o.resultCents)}`}
             </dd>
+            {o.resultCents !== null && !!data.capitalDiagnostic?.excludedStockCents && (
+              <p>
+                Hors articles exclus de la valorisation :{' '}
+                <strong>
+                  {signedMoney(o.resultCents - data.capitalDiagnostic.excludedStockCents)}
+                </strong>
+                .
+              </p>
+            )}
             <p>
               Calculé avec le capital {entered ? 'saisi' : 'déduit'}
               {o.holdingsCents !== null && o.baseCapitalCents
@@ -251,6 +261,36 @@ function CapitalDiagnostic({ d }: { d: Diagnostic }) {
           )}
           {d.giftCount > 0 && <li>{d.giftCount} cadeau(x) déduit(s) du résultat brut.</li>}
         </ul>
+      )}
+      {d.excludedItems.length > 0 && (
+        <details open>
+          <summary>Articles exclus de la valorisation ({d.excludedStockUnits})</summary>
+          <div className="table-scroll">
+            <table>
+              <thead>
+                <tr>
+                  <th>Article</th>
+                  <th>Coût d’achat</th>
+                </tr>
+              </thead>
+              <tbody>
+                {d.excludedItems.map((item) => (
+                  <tr key={item.itemId}>
+                    <td>
+                      <Link to={`/admin/stock/${item.itemId}`}>{item.name}</Link>
+                      {item.quantity > 1 && ` × ${item.quantity}`}
+                    </td>
+                    <td>{formatMoney(item.costCents)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          <p className="dashboard-chart-note">
+            Payés par la boutique mais comptés 0 € dans le stock.{' '}
+            <Link to="/admin/stock?valuation=excluded">Les voir dans le stock</Link>
+          </p>
+        </details>
       )}
       {d.purchaseGaps.length > 0 && (
         <details>

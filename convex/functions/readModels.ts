@@ -85,6 +85,7 @@ const filterArgs = {
   gradingStatus: v.optional(v.string()), gradingCompany: v.optional(v.string()), gradingGrade: v.optional(v.string()), gradingText: v.optional(v.string()),
   label: v.optional(v.union(v.literal('all'), v.literal('toPrint'), v.literal('toReprint'), v.literal('upToDate'), v.literal('sold'))),
   price: v.optional(v.union(v.literal('all'), v.literal('missing'), v.literal('set'))),
+  valuation: v.optional(v.union(v.literal('all'), v.literal('included'), v.literal('excluded'))),
 };
 export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
   await authenticate(ctx);
@@ -154,6 +155,7 @@ export const browse = query({ args: filterArgs, handler: async (ctx, args) => {
     if (args.consignmentId && String(row.consignmentId) !== args.consignmentId) return false;
     if (args.origin && args.origin !== 'all' && (row.origin ?? 'purchase') !== args.origin) return false;
     if (resource === 'stock' && args.label && args.label !== 'all' && (!tracksLabel(row) || labelStatus(row as unknown as LabelSource) !== args.label)) return false;
+    if (args.valuation === 'excluded' && !row.excludedFromStockValuation || args.valuation === 'included' && row.excludedFromStockValuation) return false;
     if (args.price === 'missing' && row.askingPriceCents != null || args.price === 'set' && row.askingPriceCents == null) return false;
     if (args.visibility === 'hidden' && !row.hiddenFromCatalogue) return false;
     if (args.visibility === 'visible' && row.hiddenFromCatalogue) return false;
@@ -206,7 +208,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
   const tcgGroup = (item: Doc<'items'> | null) => byTcg.find(group => group.key === (item?.tcg ?? (item && (item.productType ?? 'card') === 'card' ? 'pokemon' : 'other')))!;
   const lotsOf = (itemId: Id<'items'>) => ctx.db.query('stockLots').withIndex('by_item', q => q.eq('itemId', itemId)).collect();
   // Explains stock + recorded cash against gross profit; amounts not covered land in `otherCents`.
-  const diagnostic = { excludedStockCostCents: 0, purchaseGapCents: 0, exchangeCents: 0, unpaidSaleCount: 0, unpricedStockUnits: 0,
+  const diagnostic = { excludedStockCostCents: 0, excludedItems: [] as { itemId: Id<'items'>; name: string; quantity: number; costCents: number }[], purchaseGapCents: 0, exchangeCents: 0, unpaidSaleCount: 0, unpricedStockUnits: 0,
     purchaseGaps: [] as { purchaseId: Id<'purchases'>; reference: string; day: string; paidCents: number; itemsCents: number; unknownCostCount: number }[] };
   for await (const item of ctx.db.query('items').withIndex('by_status', q => q.eq('status', 'available'))) {
     const deposit = (item.origin ?? (item.consignmentId ? 'consignment' : 'purchase')) === 'consignment';
@@ -216,7 +218,9 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     if (deposit) { summary.consignmentStockUnits += item.quantity ?? 1; continue; }
     if (item.excludedFromStockValuation) {
       summary.excludedStockUnits += item.quantity ?? 1;
-      diagnostic.excludedStockCostCents += item.origin === 'supplier' ? (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0) : item.purchasePriceCents ?? 0;
+      const costCents = item.origin === 'supplier' ? (await lotsOf(item._id)).reduce((total, lot) => total + lot.remainingCostCents, 0) : item.purchasePriceCents ?? 0;
+      diagnostic.excludedStockCostCents += costCents;
+      diagnostic.excludedItems.push({ itemId: item._id, name: item.name, quantity: item.quantity ?? 1, costCents });
       continue;
     }
     summary.stockUnits += item.quantity ?? 1;
@@ -347,6 +351,7 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     resultCents, ...lines, otherCents: resultCents - explained,
     unpaidSaleCount: diagnostic.unpaidSaleCount, unknownStockCostCount: summary.unknownStockCostCount,
     excludedStockUnits: summary.excludedStockUnits, unpricedStockUnits: diagnostic.unpricedStockUnits, giftCount: summary.giftCount,
+    excludedItems: diagnostic.excludedItems.sort((a, b) => b.costCents - a.costCents).slice(0, 50),
     purchaseGaps: diagnostic.purchaseGaps.sort((a, b) => Math.abs(b.paidCents - b.itemsCents) - Math.abs(a.paidCents - a.itemsCents)).slice(0, 20),
   };
   // Charts only need the latest year; totals above are all-time.

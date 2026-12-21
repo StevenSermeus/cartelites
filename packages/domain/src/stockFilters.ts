@@ -49,6 +49,15 @@ export const stockFilterChoices = [
     ],
   },
   {
+    key: 'valuation',
+    label: 'Bilan',
+    options: [
+      ['all', 'Tous'],
+      ['included', 'Inclus'],
+      ['excluded', 'Exclus de la valorisation'],
+    ],
+  },
+  {
     key: 'gradingStatus',
     label: 'Gradation',
     options: [
