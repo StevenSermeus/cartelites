@@ -8,11 +8,12 @@ import { pages } from '@tcg-marge/navigation';
 import { AccountSettings } from '../features/settings/AccountSettings';
 import { AppearanceSettings } from '../features/settings/AppearanceSettings';
 import { GradingCompanies } from '../features/settings/GradingCompanies';
+import { FinanceSettings } from '../features/settings/FinanceSettings';
 import { useAuth } from '../providers/AuthProvider';
 export function SettingsPage({
   id = 'settings',
 }: {
-  id?: 'settings' | 'account' | 'signature' | 'appearance' | 'grading';
+  id?: 'settings' | 'account' | 'signature' | 'appearance' | 'grading' | 'finance';
 }) {
   const { request } = useAuth();
   if (id === 'settings') return <SectionLayout id={id} />;
@@ -31,6 +32,8 @@ export function SettingsPage({
         <AccountSettings />
       ) : id === 'appearance' ? (
         <AppearanceSettings />
+      ) : id === 'finance' ? (
+        <FinanceSettings />
       ) : (
         <div className="feature-surface grading-settings-surface">
           <GradingCompanies request={request} />

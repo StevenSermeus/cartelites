@@ -657,3 +657,26 @@ fieldset.dashboard-segmented {
   margin: 0;
   min-width: 0;
 }
+.dashboard-workspace .dashboard-stat-strip + .dashboard-stat-strip {
+  margin-top: -32px;
+  border-top: 0;
+}
+.dashboard-workspace .dashboard-stat-strip > div[title] {
+  cursor: help;
+}
+.dashboard-workspace .dashboard-alerts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.dashboard-workspace .dashboard-alerts a {
+  padding: 4px 10px;
+  border: 1px solid var(--warning);
+  border-radius: 999px;
+  color: var(--foreground);
+  font-size: 12px;
+  text-decoration: none;
+}
+.dashboard-workspace .dashboard-alerts a:hover {
+  background: var(--muted);
+}

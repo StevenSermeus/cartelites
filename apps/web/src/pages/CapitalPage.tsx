@@ -87,20 +87,22 @@ export function CapitalPage() {
       {heading}
       <div className="dashboard-page dashboard-workspace">
         <dl className="dashboard-stat-strip">
-          <div>
-            <dt>Capital de départ déduit</dt>
-            <dd>{money(o.impliedCapitalCents)}</dd>
+          <div title="Minimum apporté pour que le cash enregistré ne passe jamais sous zéro">
+            <dt>{entered ? 'Capital saisi' : 'Capital déduit'}</dt>
+            <dd>{money(o.baseCapitalCents)}</dd>
             <p>
-              Minimum apporté pour que le cash enregistré ne passe jamais sous zéro
-              {lowDay ? ` · point le plus bas le ${lowDay}` : ''}.
+              {entered
+                ? `Déduit : ${money(o.impliedCapitalCents)}`
+                : lowDay
+                  ? `Point bas le ${lowDay}`
+                  : '—'}
             </p>
           </div>
-          <div>
-            <dt>Stock actuel au coût d’achat</dt>
+          <div title="Coût d’achat, hors dépôt-vente">
+            <dt>Stock au coût</dt>
             <dd>{money(o.stockValueCents)}</dd>
-            <p>Hors dépôt-vente.</p>
           </div>
-          <div>
+          <div title="Capital + flux − frais, reversements dus et TVA collectée">
             <dt>Trésorerie nette</dt>
             <dd
               className={
@@ -109,56 +111,26 @@ export function CapitalPage() {
             >
               {money(o.netCashCents)}
             </dd>
-            <p>Capital + flux − frais, reversements dus et TVA collectée.</p>
           </div>
-          <div>
-            <dt>Stock + trésorerie − capital</dt>
+          <div title="Stock + trésorerie − capital">
+            <dt>Résultat</dt>
             <dd
               className={
                 o.resultCents !== null && o.resultCents < 0 ? 'dashboard-value-negative' : ''
               }
             >
-              {o.resultCents === null
-                ? 'Indisponible'
-                : `${o.resultCents > 0 ? '+' : ''}${formatMoney(o.resultCents)}`}
+              {o.resultCents === null ? 'Indisponible' : signedMoney(o.resultCents)}
             </dd>
-            {o.resultCents !== null && !!data.capitalDiagnostic?.excludedStockCents && (
-              <p>
-                Hors articles exclus de la valorisation :{' '}
-                <strong>
-                  {signedMoney(o.resultCents - data.capitalDiagnostic.excludedStockCents)}
-                </strong>
-                .
-              </p>
-            )}
             <p>
-              Calculé avec le capital {entered ? 'saisi' : 'déduit'}
-              {o.holdingsCents !== null && o.baseCapitalCents
-                ? ` · valeur actuelle ${Math.round((o.holdingsCents / o.baseCapitalCents) * 100)} % du capital`
-                : ''}
-              .
+              {o.resultCents !== null && data.capitalDiagnostic?.excludedStockCents
+                ? `Hors exclus : ${signedMoney(o.resultCents - data.capitalDiagnostic.excludedStockCents)}`
+                : o.holdingsCents !== null && o.baseCapitalCents
+                  ? `${Math.round((o.holdingsCents / o.baseCapitalCents) * 100)} % du capital`
+                  : ''}
             </p>
           </div>
         </dl>
-        {entered && (
-          <p role="status">
-            Capital saisi : {formatMoney(o.enteredCapitalCents ?? 0)} (capital initial + apports −
-            retraits). Il remplace le capital déduit dans le calcul.
-          </p>
-        )}
         {data.capitalDiagnostic && <CapitalDiagnostic d={data.capitalDiagnostic} />}
-        <section className="dashboard-chart-panel">
-          <h3>Comment c’est calculé</h3>
-          <p className="dashboard-chart-note">
-            Chaque jour, depuis la première opération, les encaissements (ventes payées, échanges
-            reçus) sont ajoutés et les décaissements (rachats payés, factures fournisseur, échanges
-            payés, reversements, frais saisis) sont retirés. Le solde le plus bas indique ce que
-            vous avez dû apporter au minimum. Un apport supérieur au besoin, un retrait personnel ou
-            une opération non enregistrée n’y apparaissent pas : saisissez votre capital réel dans
-            le <Link to="/admin/dashboard">bilan de la boutique</Link> pour le remplacer. Le stock
-            est compté au coût d’achat, pas au prix de revente.
-          </p>
-        </section>
       </div>
     </>
   );
@@ -212,26 +184,13 @@ function CapitalDiagnostic({ d }: { d: Diagnostic }) {
   return (
     <section className="dashboard-chart-panel">
       <h3>Diagnostic de l’écart</h3>
-      <p className="dashboard-chart-note">
-        Décomposition de « Stock + trésorerie − capital ». Le capital s’annule : seul ce que la
-        boutique a gagné, perdu ou pas encore encaissé reste.
-      </p>
       <dl className="dashboard-financial-rows">
         {lines
           .filter((line) => line.value !== 0 || line.label === 'Résultat brut des ventes')
           .map((line) => (
             <div key={line.label}>
-              <dt>
-                {line.label}
-                <small>
-                  {line.help}
-                  {line.link && (
-                    <>
-                      {' '}
-                      <Link to={line.link[0]}>{line.link[1]}</Link>
-                    </>
-                  )}
-                </small>
+              <dt title={line.help}>
+                {line.link ? <Link to={line.link[0]}>{line.label}</Link> : line.label}
               </dt>
               <dd className={line.value < 0 ? 'dashboard-value-negative' : ''}>
                 {signedMoney(line.value)}

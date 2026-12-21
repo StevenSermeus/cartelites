@@ -1,16 +1,17 @@
+import { type BreakdownDay, shiftDay } from '../../../../../packages/domain/src/dailyBreakdown';
 import { dashboardCash } from '../../../../../packages/domain/src/dashboardCash';
-import type { BreakdownDay } from '../../../../../packages/domain/src/dailyBreakdown';
 import DailyBreakdown from './DailyBreakdown';
 import './dashboard.css';
-import { Button } from '../../components/ui/button';
-import { shopCurrency, shopTimezone } from '../../shopFormat';
-import { realtime } from '../../realtime';
-import { useEffect, useMemo, useRef, useState } from 'react';
-
+import { type ReactNode, useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router';
 import {
   estimatedStockCash,
   type StockAgeBucket,
 } from '../../../../../packages/domain/src/stockCashPotential';
+import { Button } from '../../components/ui/button';
+import { realtime } from '../../realtime';
+import { shopCurrency, shopTimezone } from '../../shopFormat';
+
 type Summary = {
   cashInCents?: number;
   cashOutCents?: number;
@@ -21,6 +22,8 @@ type Summary = {
   vatCollectedCents?: number;
   unknownStockCostCount?: number;
   excludedStockUnits?: number;
+  pendingCents?: number;
+  unknownCents?: number;
 };
 type Day = BreakdownDay & { cashIn?: number; cashOut?: number };
 type Data = { summary: Summary; days: Day[]; stockAging?: StockAgeBucket[] };
@@ -80,24 +83,12 @@ const defaults: Settings = {
   feesPercent: 0,
   revision: 0,
 };
-const kindLabels = {
-  opening: 'Capital initial',
-  contribution: 'Apport de capital',
-  withdrawal: 'Retrait de capital',
-  expense: 'Frais payés',
-};
-type Props = {
-  request: <T = unknown>(path: string, init?: RequestInit) => Promise<T>;
-  onOpenConsignments: () => void;
-};
-export default function DashboardInsights({ request, onOpenConsignments }: Props) {
+export default function DashboardInsights() {
   const [data, setData] = useState<Data | null>(null);
   const [finance, setFinance] = useState<Finance | null>(null);
   const [error, setError] = useState('');
   const [retry, setRetry] = useState(0);
   const [period, setPeriod] = useState<'day' | 'month'>('month');
-  const [busy, setBusy] = useState(false);
-  const operation = useRef<string | null>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: retry intentionally reattaches failed subscriptions.
   useEffect(() => {
     setError('');
@@ -168,23 +159,6 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
       };
     });
   }, [data, expenses, expenseTotal, period, today]);
-  async function write(action: string, payload: unknown) {
-    setBusy(true);
-    setError('');
-    try {
-      await request(`/dashboard/finance/${action}`, {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload),
-      });
-      return true;
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Enregistrement impossible.');
-      return false;
-    } finally {
-      setBusy(false);
-    }
-  }
   if (!data || !finance)
     return (
       <section className="dashboard-workspace" role={error ? 'alert' : 'status'}>
@@ -192,6 +166,42 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
         {error && <Button onClick={() => setRetry((n) => n + 1)}>Réessayer</Button>}
       </section>
     );
+  const month = today.slice(0, 7);
+  const previousMonth = shiftDay(`${month}-01`, -1).slice(0, 7);
+  const monthly = (prefix: string) =>
+    data.days
+      .filter((d) => d.key.startsWith(prefix) && d.key <= today)
+      .reduce(
+        (n, d) => ({
+          sales: n.sales + (d.revenue ?? 0),
+          profit: n.profit + (d.gains ?? 0) - (d.losses ?? 0),
+          units: n.units + (d.soldUnits ?? 0),
+        }),
+        { sales: 0, profit: 0, units: 0 },
+      );
+  const current = monthly(month),
+    previous = monthly(previousMonth);
+  const unpriced = aging?.reduce((n, b) => n + b.unpricedUnits, 0) ?? 0;
+  const unpaid = (s?.pendingCents ?? 0) + (s?.unknownCents ?? 0);
+  const alerts: [string, string][] = [
+    ...(unpriced
+      ? [[`${unpriced} article(s) sans prix`, '/admin/stock?price=missing'] as [string, string]]
+      : []),
+    ...(s?.excludedStockUnits
+      ? [
+          [`${s.excludedStockUnits} exclu(s) du bilan`, '/admin/stock?valuation=excluded'] as [
+            string,
+            string,
+          ],
+        ]
+      : []),
+    ...(s?.unknownStockCostCount
+      ? [[`${s.unknownStockCostCount} sans coût d’achat`, '/admin/stock'] as [string, string]]
+      : []),
+    ...(unpaid
+      ? [[`${euro(unpaid)} à encaisser`, '/admin/sales/history'] as [string, string]]
+      : []),
+  ];
   return (
     <div className="dashboard-page dashboard-workspace">
       {error && (
@@ -200,52 +210,62 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
           <Button onClick={() => setRetry((n) => n + 1)}>Réessayer</Button>
         </div>
       )}
-      <section aria-label="Santé financière de la boutique">
-        <div className="dashboard-section-label">
-          <span>Cash et potentiel du stock</span>
-          <span>{today}</span>
+      <dl className="dashboard-stat-strip">
+        <Kpi
+          label="Cash pour acheter"
+          value={hasCapital && available !== null ? euro(available) : '—'}
+          negative={available !== null && available < 0}
+          sub={hasCapital ? undefined : <Link to="/admin/settings/finance">Saisir le capital</Link>}
+          hint="Capital + flux − frais, reversements dus, TVA, réserve et engagements"
+        />
+        <Kpi
+          label="Cash généré ce mois"
+          value={euro(monthlyCash)}
+          negative={monthlyCash < 0}
+          hint="Encaissements − décaissements du mois, hors capital"
+        />
+        <Kpi
+          label="Stock au coût"
+          value={s?.stockValueCents === undefined ? '—' : euro(s.stockValueCents)}
+          sub={`${s?.stockUnits ?? 0} articles`}
+          hint="Coût d’achat du stock restant, hors dépôt-vente"
+        />
+        <Kpi
+          label="Revente estimée"
+          value={potential === undefined ? '—' : euro(potential)}
+          sub={`−${settings.discountPercent} % décote · −${settings.feesPercent} % frais`}
+          hint="Prix de vente du stock après décote et frais"
+        />
+      </dl>
+      <dl className="dashboard-stat-strip">
+        <Kpi
+          label="Ventes ce mois"
+          value={euro(current.sales)}
+          sub={`${current.units} articles · ${trend(current.sales, previous.sales)}`}
+          hint="Toutes les ventes du mois, payées ou non"
+        />
+        <Kpi
+          label="Bénéfice ce mois"
+          value={euro(current.profit)}
+          negative={current.profit < 0}
+          sub={trend(current.profit, previous.profit)}
+          hint="Marges + commissions − cadeaux, hors TVA"
+        />
+        <Kpi label="À reverser" value={euro(s?.dueCents ?? 0)} hint="Montant dû aux déposants" />
+        <Kpi
+          label="TVA collectée"
+          value={euro(s?.vatCollectedCents ?? 0)}
+          hint="TVA sur les ventes fournisseur"
+        />
+      </dl>
+      {alerts.length > 0 && (
+        <div className="dashboard-alerts">
+          {alerts.map(([label, to]) => (
+            <Link key={label} to={to}>
+              {label}
+            </Link>
+          ))}
         </div>
-        <dl className="dashboard-stat-strip">
-          <div>
-            <dt>Cash disponible pour acheter</dt>
-            <dd className={available !== null && available < 0 ? 'dashboard-value-negative' : ''}>
-              {hasCapital && available !== null ? euro(available) : 'À configurer'}
-            </dd>
-            <p>Capital + flux enregistrés − frais, reversements, TVA, réserve et engagements.</p>
-          </div>
-          <div>
-            <dt>Cash généré ce mois-ci</dt>
-            <dd className={monthlyCash < 0 ? 'dashboard-value-negative' : ''}>
-              {euro(monthlyCash)}
-            </dd>
-            <p>Encaissements − décaissements et frais saisis. Apports de capital exclus.</p>
-          </div>
-          <div>
-            <dt>Argent immobilisé en stock</dt>
-            <dd>{s?.stockValueCents === undefined ? 'Indisponible' : euro(s.stockValueCents)}</dd>
-            <p>Coût d’achat du stock restant, hors dépôt-vente.</p>
-          </div>
-          <div>
-            <dt>Cash restant à récupérer · estimé</dt>
-            <dd>{potential === undefined ? 'Indisponible' : euro(potential)}</dd>
-            <p>
-              Prix de vente du stock − décote {settings.discountPercent} % − frais estimés{' '}
-              {settings.feesPercent} %. Avant impôts.
-            </p>
-          </div>
-        </dl>
-      </section>
-      {!!s?.unknownStockCostCount && (
-        <p role="status">Coûts incomplets : {s.unknownStockCostCount} lot(s) sans coût connu.</p>
-      )}
-      {!!s?.excludedStockUnits && (
-        <p role="status">{s.excludedStockUnits} article(s) exclus de la valorisation.</p>
-      )}
-      {!!aging?.some((b) => b.unpricedUnits) && (
-        <p role="status">
-          Estimation partielle : {aging.reduce((n, b) => n + b.unpricedUnits, 0)} article(s) sans
-          prix de vente.
-        </p>
       )}
       <DailyBreakdown
         days={data.days}
@@ -255,10 +275,7 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
       />
       <div className="dashboard-activity">
         <header className="dashboard-section-heading">
-          <div>
-            <h2>Cash dépensé et cash récupéré</h2>
-            <p>Flux cumulés de la boutique, hors apports et retraits de capital.</p>
-          </div>
+          <h2>Entrées et sorties de cash</h2>
           <fieldset className="dashboard-segmented" aria-label="Période du graphique">
             {(['day', 'month'] as const).map((p) => (
               <Button
@@ -275,224 +292,39 @@ export default function DashboardInsights({ request, onOpenConsignments }: Props
         </header>
         <ActivityChart
           rows={rows}
-          title="L’argent récupéré couvre-t-il les sorties ?"
+          title="Cumul"
           first="recovered"
           second="spent"
-          labels={['Encaissements cumulés', 'Décaissements cumulés']}
-          note="Dates de paiement · achats, ventes, échanges, reversements et frais saisis inclus"
+          labels={['Encaissé', 'Décaissé']}
+          note="Par date de paiement"
         />
         <StockPotentialChart buckets={aging} settings={settings} />
       </div>
-      <details className="dashboard-finance-settings">
-        <summary>Capital, frais et hypothèses</summary>
-        <p>
-          Le capital initial est celui disponible avant la première opération enregistrée. Ce n’est
-          pas le solde bancaire actuel. Les apports ultérieurs sont ajoutés à leur date, sans
-          augmenter le cash généré par l’activité. Les mouvements futurs restent exclus jusqu’à leur
-          date.
-        </p>
-        <form
-          className="dashboard-finance-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const form = e.currentTarget,
-              values = new FormData(form);
-            operation.current ??= crypto.randomUUID();
-            const ok = await write('add', {
-              operationId: operation.current,
-              kind: values.get('kind'),
-              day: values.get('day'),
-              amountCents: Math.round(Number(values.get('amount')) * 100),
-              note: values.get('note'),
-            });
-            if (ok) {
-              operation.current = null;
-              form.reset();
-            }
-          }}
-          onChange={() => {
-            operation.current = null;
-          }}
-        >
-          <label>
-            Mouvement
-            <select
-              name="kind"
-              defaultValue={
-                finance.entries.some((e) => e.kind === 'opening' && e.cancelledAt === undefined)
-                  ? 'contribution'
-                  : 'opening'
-              }
-              disabled={busy}
-            >
-              {Object.entries(kindLabels).map(([key, label]) => (
-                <option
-                  key={key}
-                  value={key}
-                  disabled={
-                    key === 'opening' &&
-                    finance.entries.some((e) => e.kind === 'opening' && e.cancelledAt === undefined)
-                  }
-                >
-                  {label}
-                </option>
-              ))}
-            </select>
-          </label>
-          <label>
-            Date
-            <input name="day" type="date" required defaultValue={today} disabled={busy} />
-          </label>
-          <label>
-            Montant ({shopCurrency})
-            <input
-              name="amount"
-              type="number"
-              min="0"
-              max="1000000000"
-              step="0.01"
-              required
-              disabled={busy}
-            />
-          </label>
-          <label>
-            Note
-            <input name="note" maxLength={300} placeholder="Ex. apport personnel" disabled={busy} />
-          </label>
-          <Button type="submit" disabled={busy}>
-            Enregistrer le mouvement
-          </Button>
-        </form>
-        <p>
-          Les transferts entre banque et caisse ne sont pas des apports. Saisissez uniquement les
-          frais réellement payés qui ne figurent pas déjà dans les achats ou reversements.
-        </p>
-        <div className="table-scroll">
-          <table>
-            <caption>Historique du capital et des frais</caption>
-            <thead>
-              <tr>
-                <th>Date</th>
-                <th>Mouvement</th>
-                <th>Montant</th>
-                <th>Note</th>
-                <th>Action</th>
-              </tr>
-            </thead>
-            <tbody>
-              {[...finance.entries]
-                .sort((a, b) => b.day.localeCompare(a.day))
-                .map((e) => (
-                  <tr key={e._id}>
-                    <td>{e.day}</td>
-                    <td>
-                      {kindLabels[e.kind]}
-                      {e.cancelledAt !== undefined
-                        ? ' · Annulé'
-                        : e.day > today
-                          ? ' · À venir'
-                          : ''}
-                    </td>
-                    <td>{euro(e.amountCents)}</td>
-                    <td>{e.note}</td>
-                    <td>
-                      {e.cancelledAt === undefined && (
-                        <Button
-                          variant="ghost"
-                          size="sm"
-                          disabled={busy}
-                          onClick={() => void write('cancel', { id: e._id })}
-                        >
-                          Annuler
-                        </Button>
-                      )}
-                    </td>
-                  </tr>
-                ))}
-            </tbody>
-          </table>
-        </div>
-        <form
-          key={settings.revision}
-          className="dashboard-finance-form"
-          onSubmit={async (e) => {
-            e.preventDefault();
-            const v = new FormData(e.currentTarget);
-            await write('save', {
-              reserveCents: Math.round(Number(v.get('reserve')) * 100),
-              commitmentsCents: Math.round(Number(v.get('commitments')) * 100),
-              discountPercent: Number(v.get('discount')),
-              feesPercent: Number(v.get('fees')),
-              revision: settings.revision,
-            });
-          }}
-        >
-          <label>
-            Réserve de sécurité ({shopCurrency})
-            <input
-              name="reserve"
-              type="number"
-              min="0"
-              max="1000000000"
-              step="0.01"
-              defaultValue={settings.reserveCents / 100}
-              required
-            />
-          </label>
-          <label>
-            Autres paiements à venir ({shopCurrency})
-            <input
-              name="commitments"
-              type="number"
-              min="0"
-              max="1000000000"
-              step="0.01"
-              defaultValue={settings.commitmentsCents / 100}
-              required
-            />
-          </label>
-          <label>
-            Décote sur les prix de vente (%)
-            <input
-              name="discount"
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              defaultValue={settings.discountPercent}
-              required
-            />
-          </label>
-          <label>
-            Frais de revente estimés (%)
-            <input
-              name="fees"
-              type="number"
-              min="0"
-              max="100"
-              step="0.1"
-              defaultValue={settings.feesPercent}
-              required
-            />
-          </label>
-          <Button type="submit" disabled={busy}>
-            Enregistrer les hypothèses
-          </Button>
-        </form>
-        <p>
-          Les engagements sont hors reversements et TVA déjà déduits. La réserve et les engagements
-          réduisent le budget d’achat, pas le cash généré. Estimation du stock basée sur les prix
-          affichés, pas sur une cote actualisée automatiquement. Le coût d’achat déjà payé n’est pas
-          déduit une seconde fois.
-        </p>
-        <Button variant="link" onClick={onOpenConsignments}>
-          Voir les reversements
-        </Button>
-      </details>
-      <p className="dashboard-chart-note">
-        Ce bilan reflète les opérations enregistrées, pas un solde bancaire vérifié. Les frais non
-        saisis et les impôts non calculés ne sont pas inclus. Le cash-flow n’est pas un bénéfice.
-      </p>
+    </div>
+  );
+}
+const trend = (now: number, before: number) =>
+  before === 0
+    ? 'mois dernier : —'
+    : `${now >= before ? '+' : ''}${Math.round(((now - before) / Math.abs(before)) * 100)} % vs mois dernier`;
+function Kpi({
+  label,
+  value,
+  sub,
+  hint,
+  negative,
+}: {
+  label: string;
+  value: string;
+  sub?: ReactNode;
+  hint: string;
+  negative?: boolean;
+}) {
+  return (
+    <div title={hint}>
+      <dt>{label}</dt>
+      <dd className={negative ? 'dashboard-value-negative' : ''}>{value}</dd>
+      {sub && <p>{sub}</p>}
     </div>
   );
 }
@@ -512,10 +344,7 @@ function StockPotentialChart({
   );
   return (
     <section className="dashboard-chart-panel">
-      <h2>Cash potentiel du stock restant</h2>
-      <p className="dashboard-chart-note">
-        Par ancienneté d’acquisition · coût immobilisé et encaissement estimé à la revente.
-      </p>
+      <h3>Stock par ancienneté</h3>
       {!buckets ? (
         <p role="status">Ancienneté du stock indisponible.</p>
       ) : !buckets.some((b) => b.units) ? (

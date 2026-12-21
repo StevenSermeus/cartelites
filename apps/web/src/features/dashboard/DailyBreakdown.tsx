@@ -62,8 +62,7 @@ export default function DailyBreakdown({
     <div className="dashboard-activity">
       <header className="dashboard-section-heading">
         <div>
-          <h2>Breakdown par jour</h2>
-          <p>Valeur du stock, ventes et bénéfice jour par jour. Cliquez un jour pour son résumé.</p>
+          <h2>Par jour</h2>
         </div>
         <fieldset className="dashboard-segmented" aria-label="Période du breakdown">
           {ranges.map((r) => (
@@ -148,10 +147,7 @@ export default function DailyBreakdown({
               <dd>{formatMoney(day.commissionCents)}</dd>
             </div>
             <div>
-              <dt>
-                Pertes
-                <small>Ventes sous le coût et cadeaux</small>
-              </dt>
+              <dt title="Ventes sous le coût et cadeaux">Pertes</dt>
               <dd>{day.lossCents ? `−${formatMoney(day.lossCents)}` : formatMoney(0)}</dd>
             </div>
           </dl>
@@ -188,7 +184,7 @@ export default function DailyBreakdown({
         selected={selected}
         onSelect={select}
         title="Valeur du stock par jour"
-        note="Coût d’achat du stock en propre en fin de journée, hors dépôt-vente"
+        note="Au coût, fin de journée"
         series={[
           {
             label: 'Valeur du stock',
@@ -203,7 +199,7 @@ export default function DailyBreakdown({
         selected={selected}
         onSelect={select}
         title="Ventes et bénéfice par jour"
-        note="Par date de vente, payée ou non · bénéfice hors TVA collectée, commissions incluses, cadeaux déduits"
+        note="Par date de vente"
         series={[
           { label: 'Ventes', kind: 'bar', tone: 'sales', value: (r) => r.revenueCents },
           { label: 'Bénéfice brut', kind: 'bar', tone: 'gain', value: (r) => r.profitCents },

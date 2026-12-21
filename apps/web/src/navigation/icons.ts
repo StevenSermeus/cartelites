@@ -18,12 +18,16 @@ import {
   Award,
   TriangleAlert,
   PiggyBank,
+  ChartLine,
+  Wallet,
 } from 'lucide-react';
 import type { PageId } from '@tcg-marge/navigation';
 const icons = {
   exchanges: ArrowDownUp,
   cashbook: HandCoins,
   capital: PiggyBank,
+  bilan: ChartLine,
+  finance: Wallet,
   home: House,
   sell: ShoppingBag,
   stock: Package,

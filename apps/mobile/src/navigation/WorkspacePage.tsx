@@ -1,6 +1,7 @@
 import { ExchangesPage } from '../pages/ExchangesPage';
 import { CashbookPage } from '../pages/CashbookPage';
 import { CapitalPage } from '../pages/CapitalPage';
+import { SectionLayout } from '../layouts/SectionLayout';
 import type { PageId } from '@tcg-marge/navigation';
 import { HomePage } from '../pages/HomePage';
 import { PurchaseStepPage } from '../pages/PurchaseStepPage';
@@ -22,6 +23,8 @@ export function WorkspacePage({ id }: { id: PageId }) {
       return <CashbookPage />;
     case 'capital':
       return <CapitalPage />;
+    case 'bilan':
+      return <SectionLayout id={id} />;
     case 'home':
       return <HomePage />;
     case 'sell':
@@ -55,6 +58,7 @@ export function WorkspacePage({ id }: { id: PageId }) {
     case 'signature':
     case 'appearance':
     case 'grading':
+    case 'finance':
       return <SettingsPage id={id} />;
     case 'purchaseContact':
     case 'purchaseCards':

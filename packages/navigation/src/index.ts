@@ -5,10 +5,16 @@ export const pages = {
     path: '/admin/cashbook',
     description: 'Espèces, banque et solde de votre journée.',
   },
+  bilan: {
+    title: 'Bilan',
+    path: '/admin/bilan',
+    description: 'Cash, stock, ventes et bénéfice de la boutique.',
+  },
   capital: {
     title: 'Capital investi',
     path: '/admin/capital',
     description: 'L’argent mis dans la boutique face au stock et à la trésorerie.',
+    parent: 'bilan',
   },
   home: {
     title: 'Aujourd’hui',
@@ -164,6 +170,12 @@ export const pages = {
     description: 'Un affichage adapté à vos préférences.',
     parent: 'settings',
   },
+  finance: {
+    title: 'Capital et hypothèses',
+    path: '/admin/settings/finance',
+    description: 'Capital, frais payés, réserve et hypothèses de revente du bilan.',
+    parent: 'settings',
+  },
   grading: {
     title: 'Sociétés de gradation',
     path: '/admin/settings/grading',
@@ -183,7 +195,7 @@ export const primaryPages = ['home', 'sell', 'stock', 'activity', 'more'] as con
 export type PrimaryPage = (typeof primaryPages)[number];
 export const shopPages: PageId[] = [
   'cashbook',
-  'capital',
+  'bilan',
   'purchases',
   'exchanges',
   'deposits',
@@ -201,7 +213,8 @@ export const pageLinks: Partial<Record<PageId, PageId[]>> = {
   more: shopPages,
   purchases: ['purchaseContact', 'exchanges', 'purchaseHistory'],
   deposits: ['newDeposit', 'payouts'],
-  settings: ['account', 'signature', 'appearance', 'grading'],
+  settings: ['account', 'signature', 'appearance', 'grading', 'finance'],
+  bilan: ['capital'],
   cart: ['sell'],
   exports: ['documents'],
 };

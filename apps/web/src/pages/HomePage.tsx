@@ -1,6 +1,4 @@
 import { ChevronRight } from 'lucide-react';
-import DashboardInsights from '../features/dashboard/DashboardInsights';
-import { useNavigate } from 'react-router';
 import type { ActivityHistoryPage } from '../../../../packages/domain/src/history';
 import { Link } from 'react-router';
 import { useResource } from '../hooks/useResource';
@@ -20,8 +18,7 @@ type Summary = {
   unknownGiftCostCount?: number;
 };
 export function HomePage() {
-  const { request } = useAuth(),
-    navigate = useNavigate();
+  const { request } = useAuth();
   const summary = useResource<{ summary: Summary }>('/dashboard/summary');
   const pending = useReadPage<Purchase>(request, '/purchases', { status: 'pending' }, true);
   const recentSales = useResource<ActivityHistoryPage>('/activity/sales?size=5'),
@@ -148,17 +145,10 @@ export function HomePage() {
           </div>
         </section>
       </div>
-      <details className="dashboard-details">
-        <summary>Bilan de la boutique · cash et potentiel du stock</summary>
-        <DashboardInsights
-          request={request}
-          onOpenConsignments={() => navigate('/admin/consignments/payouts')}
-        />
-      </details>
       <div className="destination-grid">
         <DestinationLink id="stock" />
         <DestinationLink id="activity" />
-        <DestinationLink id="capital" />
+        <DestinationLink id="bilan" />
       </div>
     </>
   );

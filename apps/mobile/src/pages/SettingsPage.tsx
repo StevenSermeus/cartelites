@@ -15,8 +15,14 @@ import { useAppearance } from '../providers/AppearanceProvider';
 export function SettingsPage({
   id = 'settings',
 }: {
-  id?: 'settings' | 'account' | 'signature' | 'appearance' | 'grading';
+  id?: 'settings' | 'account' | 'signature' | 'appearance' | 'grading' | 'finance';
 }) {
+  if (id === 'finance')
+    return (
+      <SectionLayout id={id}>
+        <RecordCard title="Disponible sur le site web" />
+      </SectionLayout>
+    );
   if (id === 'account') return <Account />;
   if (id === 'appearance') return <AppearanceSettings />;
   if (id === 'grading') return <GradingCompanies />;
