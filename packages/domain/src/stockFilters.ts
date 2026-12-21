@@ -54,7 +54,7 @@ export const stockFilterChoices = [
     options: [
       ['all', 'Tous'],
       ['included', 'Inclus'],
-      ['excluded', 'Exclus de la valorisation'],
+      ['excluded', 'Collection personnelle'],
     ],
   },
   {

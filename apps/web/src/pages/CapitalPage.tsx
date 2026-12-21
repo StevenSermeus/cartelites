@@ -18,7 +18,7 @@ type Diagnostic = {
   unpaidSalesCents: number;
   expensesCents: number;
   purchaseGapCents: number;
-  excludedStockCents: number;
+  collectionCents: number;
   exchangesCents: number;
   depositorOverpaidCents: number;
   otherCents: number;
@@ -122,11 +122,9 @@ export function CapitalPage() {
               {o.resultCents === null ? 'Indisponible' : signedMoney(o.resultCents)}
             </dd>
             <p>
-              {o.resultCents !== null && data.capitalDiagnostic?.excludedStockCents
-                ? `Hors exclus : ${signedMoney(o.resultCents - data.capitalDiagnostic.excludedStockCents)}`
-                : o.holdingsCents !== null && o.baseCapitalCents
-                  ? `${Math.round((o.holdingsCents / o.baseCapitalCents) * 100)} % du capital`
-                  : ''}
+              {o.holdingsCents !== null && o.baseCapitalCents
+                ? `${Math.round((o.holdingsCents / o.baseCapitalCents) * 100)} % du capital`
+                : ''}
             </p>
           </div>
         </dl>
@@ -153,11 +151,6 @@ function CapitalDiagnostic({ d }: { d: Diagnostic }) {
       label: 'Rachats payés au-delà des articles saisis',
       help: 'Montant réglé en caisse supérieur au total des prix d’achat des articles du rachat.',
       value: d.purchaseGapCents,
-    },
-    {
-      label: 'Stock exclu de la valorisation',
-      help: `${d.excludedStockUnits} article(s) payés mais comptés à 0 € dans le stock.`,
-      value: d.excludedStockCents,
     },
     {
       label: 'Échanges',
@@ -222,8 +215,11 @@ function CapitalDiagnostic({ d }: { d: Diagnostic }) {
         </ul>
       )}
       {d.excludedItems.length > 0 && (
-        <details open>
-          <summary>Articles exclus de la valorisation ({d.excludedStockUnits})</summary>
+        <details>
+          <summary>
+            Collection personnelle · {d.excludedStockUnits} article(s) ·{' '}
+            {formatMoney(d.collectionCents)}
+          </summary>
           <div className="table-scroll">
             <table>
               <thead>
@@ -246,7 +242,6 @@ function CapitalDiagnostic({ d }: { d: Diagnostic }) {
             </table>
           </div>
           <p className="dashboard-chart-note">
-            Payés par la boutique mais comptés 0 € dans le stock.{' '}
             <Link to="/admin/stock?valuation=excluded">Les voir dans le stock</Link>
           </p>
         </details>

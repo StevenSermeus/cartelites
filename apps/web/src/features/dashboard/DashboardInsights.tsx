@@ -189,7 +189,7 @@ export default function DashboardInsights() {
       : []),
     ...(s?.excludedStockUnits
       ? [
-          [`${s.excludedStockUnits} exclu(s) du bilan`, '/admin/stock?valuation=excluded'] as [
+          [`${s.excludedStockUnits} en collection`, '/admin/stock?valuation=excluded'] as [
             string,
             string,
           ],

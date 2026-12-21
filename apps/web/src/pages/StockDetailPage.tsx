@@ -116,7 +116,7 @@ export function StockDetailPage() {
                 </dd>
                 {item.exchangeId && <><dt>Échange d’origine</dt><dd><Link to={`/admin/exchanges?id=${item.exchangeId}`}>Voir le bordereau et le coût transmis</Link></dd><dt>Valeur de trade du lot reçu</dt><dd>{formatMoney(item.tradeValueCents ?? 0)}</dd></>}
                 <dt>Valorisation du stock</dt>
-                <dd>{item.excludedFromStockValuation ? 'Exclu du bilan' : 'Inclus dans le bilan'}</dd>
+                <dd>{item.excludedFromStockValuation ? 'Collection personnelle' : 'Inclus dans le bilan'}</dd>
                 <dt>Coût d’acquisition</dt>
                 <dd>
                   {item.origin === 'supplier' ? 'Selon les lots d’entrée ci-dessous' : item.purchasePriceCents == null

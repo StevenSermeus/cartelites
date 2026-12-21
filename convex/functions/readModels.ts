@@ -247,27 +247,35 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     if (purchase.status !== 'active') continue;
     summary.purchaseCount++;
     const day = bucket(purchase.occurredAt);
-    let totalCents = 0, unknownCostCount = 0;
+    // Excluded items still in stock are a personal collection: their cost only counts once they are sold.
+    let totalCents = 0, unknownCostCount = 0, collectionCents = 0;
     for await (const item of ctx.db.query('items').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id))) {
       if (item.purchasePriceCents == null) unknownCostCount++;
+      if (item.excludedFromStockValuation && item.status === 'available') { collectionCents += item.purchasePriceCents ?? 0; continue; }
       summary.purchaseCents += item.purchasePriceCents ?? 0; day.purchases += item.purchasePriceCents ?? 0;
       if (!item.excludedFromStockValuation) { day.stockDelta += item.purchasePriceCents ?? 0; day.unitsDelta += item.quantity ?? 1; }
       totalCents += item.purchasePriceCents ?? 0;
     }
     // A cashbook settlement records the real payment day and amount; otherwise the buyback is paid on its date.
     const settlement = await ctx.db.query('purchaseSettlements').withIndex('by_purchase', q => q.eq('purchaseId', purchase._id)).unique();
-    if (settlement) cashOut(settlement.day, settlement.cashCents + settlement.bankCents);
+    if (settlement) cashOut(settlement.day, settlement.cashCents + settlement.bankCents - collectionCents);
     else cashOut(purchase.occurredAt, totalCents);
-    const paidCents = settlement ? settlement.cashCents + settlement.bankCents : totalCents;
+    const paidCents = settlement ? settlement.cashCents + settlement.bankCents - collectionCents : totalCents;
     if (paidCents !== totalCents || unknownCostCount) {
       diagnostic.purchaseGapCents += paidCents - totalCents;
       diagnostic.purchaseGaps.push({ purchaseId: purchase._id, reference: purchase.reference, day: formatter.format(purchase.occurredAt), paidCents, itemsCents: totalCents, unknownCostCount });
     }
   }
   for await (const receipt of ctx.db.query('supplierReceipts')) {
-    summary.purchaseCents += receipt.totalCostCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += receipt.totalCostCents;
-    cashOut(receipt.occurredAt, receipt.totalCostCents);
-    for await (const lot of ctx.db.query('stockLots').withIndex('by_receipt', q => q.eq('receiptId', receipt._id))) { if ((await ctx.db.get(lot.itemId))?.excludedFromStockValuation) continue; const day = bucket(lot.occurredAt); day.stockDelta += lot.totalCostCents; day.unitsDelta += lot.received; }
+    let collectionCents = 0;
+    for await (const lot of ctx.db.query('stockLots').withIndex('by_receipt', q => q.eq('receiptId', receipt._id))) {
+      const item = await ctx.db.get(lot.itemId);
+      if (item?.excludedFromStockValuation) { if (item.status === 'available') collectionCents += lot.remainingCostCents; continue; }
+      const day = bucket(lot.occurredAt); day.stockDelta += lot.totalCostCents; day.unitsDelta += lot.received;
+    }
+    const costCents = receipt.totalCostCents - collectionCents;
+    summary.purchaseCents += costCents; summary.purchaseCount++; bucket(receipt.occurredAt).purchases += costCents;
+    cashOut(receipt.occurredAt, costCents);
   }
   for await (const opening of ctx.db.query('stockOpenings')) {
     if (opening.cancelledAt !== undefined) continue;
@@ -342,13 +350,12 @@ export const dashboardSummary = query({ args: {}, handler: async ctx => {
     unpaidSalesCents: -(summary.pendingCents + summary.unknownCents),
     expensesCents: -expenseCents,
     purchaseGapCents: -diagnostic.purchaseGapCents,
-    excludedStockCents: -diagnostic.excludedStockCostCents,
     exchangesCents: diagnostic.exchangeCents,
     depositorOverpaidCents: -summary.regularizationCents,
   };
   const explained = Object.values(lines).reduce((total, value) => total + value, 0);
   const capitalDiagnostic = {
-    resultCents, ...lines, otherCents: resultCents - explained,
+    resultCents, ...lines, otherCents: resultCents - explained, collectionCents: diagnostic.excludedStockCostCents,
     unpaidSaleCount: diagnostic.unpaidSaleCount, unknownStockCostCount: summary.unknownStockCostCount,
     excludedStockUnits: summary.excludedStockUnits, unpricedStockUnits: diagnostic.unpricedStockUnits, giftCount: summary.giftCount,
     excludedItems: diagnostic.excludedItems.sort((a, b) => b.costCents - a.costCents).slice(0, 50),

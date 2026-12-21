@@ -434,7 +434,7 @@ export function ProductEditor({
                         checked={draft.excludedFromStockValuation ?? false}
                         onChange={(e) => change('excludedFromStockValuation', e.target.checked)}
                       />
-                      Exclure de la valorisation du stock
+                      Collection personnelle (hors bilan tant qu’elle n’est pas vendue)
                     </label>
                     <p>
                       Exclut cet article et son historique du stock valorisé et de la position

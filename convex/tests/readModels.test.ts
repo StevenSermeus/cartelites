@@ -123,7 +123,7 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(capitalDiagnostic.depositorOverpaidCents, -200);
   assert.equal(capitalDiagnostic.otherCents, 0);
   assert.equal(capitalDiagnostic.unpricedStockUnits, 3);
-  // Excluding both remaining and sold stock removes their entire stock history, never cash.
+  // Excluded stock leaves the valuation; items still held are a personal collection whose purchase cash is not the shop's.
   await t.run(async ctx => {
     for (const item of await ctx.db.query('items').collect()) {
       if (item.origin !== 'consignment') await ctx.db.patch(item._id, { excludedFromStockValuation: true });
@@ -133,7 +133,9 @@ test('dashboard values owned stock at cost and reconciles daily stock and cash m
   assert.equal(excluded.summary.stockValueCents, 0);
   assert.equal(excluded.summary.stockUnits, 0);
   assert.equal(excluded.summary.excludedStockUnits, 3);
-  assert.equal(excluded.summary.cashFlowCents, summary.cashFlowCents);
+  assert.equal(excluded.summary.cashFlowCents, summary.cashFlowCents + 500 + 200);
+  assert.equal(excluded.capitalDiagnostic.collectionCents, 700);
+  assert.equal(excluded.capitalDiagnostic.otherCents, 0);
   assert.equal(excluded.summary.vatCollectedCents, summary.vatCollectedCents);
   assert.ok(excluded.days.every((row: any) => row.stockDelta === 0 && row.unitsDelta === 0));
   await t.run(async ctx => {
@@ -158,7 +160,7 @@ test('stock price filter separates items without an asking price', async () => {
   assert.deepEqual(await valuation('included'), ['Prix']);
   const { capitalDiagnostic } = await user.query(dashboard, {});
   assert.deepEqual(capitalDiagnostic.excludedItems.map((item: { name: string; costCents: number }) => [item.name, item.costCents]), [['Sans prix', 300]]);
-  assert.equal(capitalDiagnostic.excludedStockCents, -300);
+  assert.equal(capitalDiagnostic.collectionCents, 300);
   const names = async (price: string) => (await user.query(browse, { resource: 'stock', size: 10, price })).items.map((row: { name: string }) => row.name);
   assert.deepEqual(await names('missing'), ['Sans prix']);
   assert.deepEqual(await names('set'), ['Prix']);
