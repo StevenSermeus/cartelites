@@ -16,6 +16,7 @@ import { catalogueRoutes } from './routes/catalogue.js';
 import { publicCardRoutes } from './routes/publicCard.js';
 import { operationRoutes } from './routes/operations.js';
 import { marketPriceRoutes } from './routes/marketPrices.js';
+import { cardmarketSettingsRoutes } from './routes/cardmarketSettings.js';
 
 const repo = new ConvexAccountRepository();
 const app = new OpenAPIHono();
@@ -34,7 +35,7 @@ app.use(
       'X-Expected-Account-ID',
     ],
     exposeHeaders: ['X-CSRF-Token', 'X-Access-Token'],
-    allowMethods: ['GET', 'POST', 'PATCH', 'OPTIONS'],
+    allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'OPTIONS'],
   }),
 );
 app.route('/', publicConfigRoutes());
@@ -65,6 +66,7 @@ app.route(
 app.route('/', publicCardRoutes());
 app.route('/api/v1/receipts', receiptRoutes(repo));
 app.route('/api/v1', marketPriceRoutes(repo));
+app.route('/api/v1', cardmarketSettingsRoutes(repo));
 app.route('/api/v1', attachmentRoutes(repo));
 app.route('/api/v1', scannerPackRoutes(repo));
 app.route('/api/v1', operationRoutes(repo));

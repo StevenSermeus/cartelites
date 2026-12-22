@@ -65,3 +65,46 @@ test('exact product input is Cardmarket-only, rejects alternate hosts and never 
     assert.throws(() => cardmarketProductUrl(invalid));
   assert.throws(() => selectMarketProduct({ source: 'gcc', query: 'Pikachu' }, url));
 });
+
+test('Cardmarket requests preserve exact stock condition and discard pasted offer filters', async () => {
+  const { cardmarketProductUrl } = await import('../src/lib/marketPriceQuery.ts');
+  assert.equal(
+    buildMarketQuery({ name: 'Psyduck', condition: 'M' }, 'cardmarket', 'active', 'Psyduck')
+      .condition,
+    'MT',
+  );
+  assert.equal(
+    buildMarketQuery({ name: 'Psyduck', condition: 'EX' }, 'cardmarket', 'active', 'Psyduck')
+      .condition,
+    'EX',
+  );
+  assert.equal(
+    buildMarketQuery({ name: 'Psyduck', condition: 'EX' }, 'gcc', 'sold', 'Psyduck').condition,
+    undefined,
+  );
+  assert.equal(
+    cardmarketProductUrl(
+      'https://www.cardmarket.com/en/Pokemon/Products?idProduct=869837&language=1&minCondition=2',
+    ),
+    'https://www.cardmarket.com/en/Pokemon/Products?idProduct=869837',
+  );
+  assert.throws(() =>
+    cardmarketProductUrl('https://www.cardmarket.com/en/Pokemon/Products?idProduct=abc'),
+  );
+  assert.throws(() =>
+    cardmarketProductUrl(
+      'https://www.cardmarket.com/en/Pokemon/Products/Search?searchString=Psyduck',
+    ),
+  );
+  const item = { name: 'Psyduck', condition: 'NM' };
+  assert.notEqual(marketIdentityKey(item), marketIdentityKey({ ...item, condition: 'EX' }));
+  assert.equal(
+    buildMarketQuery({ name: 'Psyduck' }, 'cardmarket', 'active', 'Psyduck').condition,
+    undefined,
+  );
+  assert.equal(
+    buildMarketQuery({ name: 'Psyduck', condition: 'unknown' }, 'cardmarket', 'active', 'Psyduck')
+      .condition,
+    undefined,
+  );
+});

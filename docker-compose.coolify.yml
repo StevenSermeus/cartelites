@@ -8,6 +8,11 @@ services:
     environment:
       CONVEX_DEPLOY_KEY: ${CONVEX_DEPLOY_KEY:-}
       CONVEX_AUTH_SECRET: ${CONVEX_AUTH_SECRET:-}
+      CARDMARKET_API_SERVICE_SECRET: ${CARDMARKET_API_SERVICE_SECRET:-}
+      CARDMARKET_WORKER_SERVICE_SECRET: ${CARDMARKET_WORKER_SERVICE_SECRET:-}
+      CARDMARKET_WORKER_ENABLED: ${CARDMARKET_WORKER_ENABLED:-false}
+      DATA_MODEL: ${DATA_MODEL:-legacy}
+      CARDMARKET_ON_DEMAND_TARGETS_PER_DAY: ${CARDMARKET_ON_DEMAND_TARGETS_PER_DAY:-1000}
       JWT_ISSUER: ${JWT_ISSUER:-}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-tcg-marge-clients}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
@@ -24,8 +29,12 @@ services:
     environment:
       NODE_ENV: production
       PORT: "3001"
+      DATA_MODEL: ${DATA_MODEL:-legacy}
       CONVEX_URL: ${CONVEX_URL:-}
       CONVEX_AUTH_SECRET: ${CONVEX_AUTH_SECRET:-}
+      CARDMARKET_API_SERVICE_SECRET: ${CARDMARKET_API_SERVICE_SECRET:-}
+      CARDMARKET_WORKER_SERVICE_SECRET: ${CARDMARKET_WORKER_SERVICE_SECRET:-}
+      CARDMARKET_CREDENTIALS_KEY: ${CARDMARKET_CREDENTIALS_KEY:-}
       JWT_ISSUER: ${JWT_ISSUER:-}
       JWT_AUDIENCE: ${JWT_AUDIENCE:-tcg-marge-clients}
       JWT_PUBLIC_KEY_PEM: ${JWT_PUBLIC_KEY_PEM:-}
@@ -54,6 +63,44 @@ services:
       start_period: 15s
       retries: 6
 
+  cardmarket-worker:
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile.cardmarket-worker
+    restart: unless-stopped
+    init: true
+    depends_on:
+      convex-deploy:
+        condition: service_completed_successfully
+    environment:
+      CONVEX_URL: ${CONVEX_URL:-}
+      DATA_MODEL: ${DATA_MODEL:-legacy}
+      CARDMARKET_WORKER_SERVICE_SECRET: ${CARDMARKET_WORKER_SERVICE_SECRET:-}
+      CARDMARKET_WORKER_ENABLED: ${CARDMARKET_WORKER_ENABLED:-false}
+      DISPLAY: ${DISPLAY:-}
+      CARDMARKET_CREDENTIALS_KEY: ${CARDMARKET_CREDENTIALS_KEY:-}
+      CARDMARKET_PROFILE_DIR: /home/node/.cardmarket-profiles
+      CARDMARKET_PROXY_SERVER: ${CARDMARKET_PROXY_SERVER:-}
+      CARDMARKET_PROXY_USERNAME: ${CARDMARKET_PROXY_USERNAME:-}
+      CARDMARKET_PROXY_PASSWORD: ${CARDMARKET_PROXY_PASSWORD:-}
+    volumes:
+      - cardmarket-profiles:/home/node/.cardmarket-profiles
+
+  cardmarket-scheduler:
+    build:
+      context: .
+      target: cardmarket-scheduler
+    restart: unless-stopped
+    init: true
+    depends_on:
+      convex-deploy:
+        condition: service_completed_successfully
+    environment:
+      CONVEX_URL: ${CONVEX_URL:-}
+      DATA_MODEL: ${DATA_MODEL:-legacy}
+      CARDMARKET_WORKER_SERVICE_SECRET: ${CARDMARKET_WORKER_SERVICE_SECRET:-}
+      CARDMARKET_WORKER_ENABLED: ${CARDMARKET_WORKER_ENABLED:-false}
+
   web:
     build:
       context: .
@@ -71,3 +118,6 @@ services:
       interval: 10s
       timeout: 5s
       retries: 3
+
+volumes:
+  cardmarket-profiles: {}

@@ -11,6 +11,12 @@ import {
 import type { RecognizedCard } from '../../../modules/cardcorpus-runtime/recognitionEngine';
 import { selectionLanguageDecision } from './scanSelection';
 import { CardmarketButton } from './CardmarketButton';
+import { MarketPricePanel } from '../stock/MarketPricePanel';
+import { canonicalCardmarketFinish } from '../../../../../packages/domain/src/cardmarketLinks';
+import {
+  scanMarketReferenceCondition,
+  shouldLoadScanMarketPrice,
+} from '../../../../../packages/domain/src/marketAutoPrice';
 import { SelectionField } from '../../components/forms/SelectionField';
 import { usePalette } from '../../theme/usePalette';
 import {
@@ -356,6 +362,19 @@ export function ScanResultCard({
           {detailsOpen ? 'Masquer les détails du scan' : 'Photo et détails du scan'}
         </Button.Label>
       </Button>
+      {shouldLoadScanMarketPrice(detailsOpen, !!candidate) && candidate && (
+        <MarketPricePanel
+          name={candidate.card.name}
+          identifier={candidate.card.printedNumber}
+          series={candidate.card.setName}
+          language={candidate.card.reference.printedLanguage}
+          catalogueReference={candidate.card.reference}
+          productType="card"
+          tcg="pokemon"
+          defaultFinish={canonicalCardmarketFinish(candidate.finish) ?? undefined}
+          autoPrice={{ condition: scanMarketReferenceCondition }}
+        />
+      )}
       {detailsOpen && (
         <View style={{ gap: 8 }}>
           <Image

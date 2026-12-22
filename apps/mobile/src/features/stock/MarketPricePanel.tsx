@@ -12,6 +12,21 @@ import { request } from '../../data/apiRepository';
 import { formatMarketMoney, marketPriceLabel, safeMarketUrl } from '../../data/marketPrices';
 import { useTheme } from '../../theme/useFeatureTheme';
 import { Field } from '../shared/Field';
+import type { CatalogueReference } from '../../../../../packages/domain/src/cardCatalogue';
+import {
+  cardmarketMappedProduct,
+  cardmarketMappedVariantFlags,
+  cardmarketMappedFinish,
+  cardmarketMappingQuery,
+  cardmarketProductUrl,
+} from '../../../../../packages/domain/src/cardmarketLinks';
+import {
+  marketCondition,
+  marketConditions,
+  researchProductUrl,
+  refreshStateLabels,
+} from '../../../../../packages/domain/src/marketResearch';
+import { marketAutoPriceRetryDelay } from '../../../../../packages/domain/src/marketAutoPrice';
 const sources: [MarketPriceSource, string][] = [
   ['ebay_fr', 'eBay.fr'],
   ['ebay_us', 'eBay.com'],
@@ -69,6 +84,13 @@ export function MarketPricePanel({
   language,
   gradingCompany,
   gradingGrade,
+  condition: stockCondition,
+  catalogueReference,
+  productType,
+  tcg,
+  autoPrice,
+  defaultFinish,
+  compact = false,
 }: {
   name: string;
   identifier?: string;
@@ -76,6 +98,17 @@ export function MarketPricePanel({
   language?: string;
   gradingCompany?: string;
   gradingGrade?: string;
+  condition?: string;
+  catalogueReference?: CatalogueReference;
+  productType?: 'card' | 'sealed' | 'other';
+  tcg?: 'pokemon' | 'riftbound' | 'other';
+  autoPrice?: {
+    condition: string;
+    onRequestStart?: (generation: number, condition: string, variantFlags: string[]) => void;
+    onResult?: (result: MarketPriceResult, generation: number, condition: string, variantFlags: string[]) => void;
+  };
+  defaultFinish?: string;
+  compact?: boolean;
 }) {
   const { colors } = useTheme();
   const identity = JSON.stringify([
@@ -85,10 +118,14 @@ export function MarketPricePanel({
     language,
     gradingCompany,
     gradingGrade,
+    stockCondition,
+    catalogueReference,
   ]);
   const [expanded, setExpanded] = useState(false),
     [query, setQuery] = useState([name, identifier, series].filter(Boolean).join(' '));
   const [productUrl, setProductUrl] = useState('');
+  const [condition, setCondition] = useState(() => marketCondition(autoPrice?.condition ?? stockCondition));
+  const [finish, setFinish] = useState(defaultFinish ?? 'regular');
   const [source, setSource] = useState<MarketPriceSource>('ebay_fr'),
     [mode, setMode] = useState<MarketPriceMode>('sold');
   const [result, setResult] = useState<MarketPriceResult | null>(null),
@@ -96,7 +133,9 @@ export function MarketPricePanel({
     [error, setError] = useState('');
   const generation = useRef(0),
     committed = useRef<MarketPriceQuery | null>(null),
-    lock = useRef(false);
+    lock = useRef(false),
+    autoStarted = useRef(''),
+    autoPoll = useRef({ key: '', count: 0 });
   const invalidate = () => {
     generation.current++;
     lock.current = false;
@@ -108,8 +147,17 @@ export function MarketPricePanel({
   useEffect(() => {
     invalidate();
     setProductUrl('');
+    setCondition(marketCondition(stockCondition));
+    setFinish(defaultFinish ?? 'regular');
     setQuery([name, identifier, series].filter(Boolean).join(' '));
-  }, [identity]);
+  }, [identity, defaultFinish]);
+  const autoCondition = autoPrice?.condition;
+  useEffect(() => {
+    if (!autoPrice || !autoCondition) return;
+    setSource('cardmarket');
+    setMode('active');
+    setCondition(marketCondition(autoCondition));
+  }, [identity, autoCondition]);
   useEffect(
     () => () => {
       generation.current++;
@@ -122,12 +170,20 @@ export function MarketPricePanel({
       setError('La recherche est limitée à 200 caractères.');
       return;
     }
-    const selectedUrl = selectedProductUrl ?? productUrl.trim();
-    if (source === 'cardmarket' && selectedUrl && !safeMarketUrl(selectedUrl)) {
-      setError('Indiquez un lien produit HTTPS valide.');
+    if (source === 'cardmarket' && !condition) {
+      setError('Choisissez l’état exact de la carte.');
       return;
     }
-    const base: MarketPriceQuery =
+    let selectedUrl = selectedProductUrl ?? productUrl.trim();
+    if (source === 'cardmarket' && selectedUrl) {
+      try {
+        selectedUrl = researchProductUrl(selectedUrl);
+      } catch (reason) {
+        setError(reason instanceof Error ? reason.message : 'Lien Cardmarket invalide.');
+        return;
+      }
+    }
+    let base: MarketPriceQuery =
       more && committed.current
         ? committed.current
         : {
@@ -135,7 +191,11 @@ export function MarketPricePanel({
             mode,
             query: query.trim(),
             productUrl: source === 'cardmarket' ? selectedUrl || undefined : undefined,
-            language: language || undefined,
+            language:
+              (source === 'cardmarket' ? catalogueReference?.printedLanguage : undefined) ??
+              language ??
+              undefined,
+            ...(source === 'cardmarket' ? { condition, finish } : {}),
             gradingCompany: gradingCompany || undefined,
             grade: gradingGrade || undefined,
             collectorNumber: identifier || undefined,
@@ -162,9 +222,65 @@ export function MarketPricePanel({
     lock.current = true;
     setBusy(true);
     setError('');
+    let requestVariantFlags: string[] = base.variantFlags ?? [];
     try {
-      const data = await request<MarketPriceResult>(`/market-prices?${params}`);
+      if (
+        base.source === 'cardmarket' &&
+        !base.productUrl &&
+        (productType ?? 'card') === 'card' &&
+        (tcg ?? 'pokemon') === 'pokemon'
+      ) {
+        const mappingQuery = catalogueReference && cardmarketMappingQuery(catalogueReference);
+        if (catalogueReference && mappingQuery) {
+          const mapped = cardmarketMappedProduct(
+            catalogueReference,
+            await request(`/card-catalog/market-links?${mappingQuery}`),
+          );
+          if (version !== generation.current) return;
+          if (mapped) {
+            const mappedFinish = cardmarketMappedFinish(mapped, defaultFinish);
+            const mappedFlags = cardmarketMappedVariantFlags(mapped);
+            if (!mappedFlags) {
+              setError('La variante ou édition de cette version Cardmarket n’est pas identifiée.');
+              setResult(null);
+              return;
+            }
+            if (autoPrice && !mappedFinish) {
+              setError('La finition de cette version Cardmarket n’est pas identifiée.');
+              setResult(null);
+              return;
+            }
+            requestVariantFlags = mappedFlags;
+            base = {
+              ...base,
+              productUrl: cardmarketProductUrl(mapped.product),
+              finish: mappedFinish ?? base.finish,
+              variantFlags: requestVariantFlags,
+            };
+            committed.current = base;
+            setProductUrl(base.productUrl ?? '');
+            setFinish(base.finish ?? 'regular');
+            params.set('productUrl', base.productUrl!);
+            if (base.finish) params.set('finish', base.finish);
+            if (requestVariantFlags.length)
+              params.set('variantFlags', requestVariantFlags.join(','));
+            else params.delete('variantFlags');
+          }
+        }
+      }
+      if (autoPrice && base.source === 'cardmarket' && !base.productUrl) {
+        setError('Aucune fiche Cardmarket exacte n’est référencée pour cette version.');
+        setResult(null);
+        return;
+      }
+      if (autoPrice && base.source === 'cardmarket')
+        autoPrice.onRequestStart?.(version, autoCondition ?? '', requestVariantFlags);
+      const data = await request<MarketPriceResult>(`/market-prices?${params}`, {
+        headers: { 'X-Market-Research': '1' },
+      });
       if (version !== generation.current) return;
+      if (autoPrice && base.source === 'cardmarket')
+        autoPrice.onResult?.(data, version, autoCondition ?? '', requestVariantFlags);
       setResult((previous) =>
         more && previous
           ? {
@@ -190,6 +306,23 @@ export function MarketPricePanel({
       }
     }
   }
+  useEffect(() => {
+    const expectedCondition = autoCondition ? marketCondition(autoCondition) : undefined;
+    if (!autoPrice || !expectedCondition || condition !== expectedCondition || source !== 'cardmarket') return;
+    const key = `${identity}:${condition}`;
+    if (autoStarted.current === key) return;
+    autoStarted.current = key;
+    autoPoll.current = { key, count: 0 };
+    void search();
+  }, [identity, autoCondition, condition, source]);
+  useEffect(() => {
+    const key = `${identity}:${condition}`;
+    if (!autoPrice || result?.status !== 'pending' || autoPoll.current.key !== key || autoPoll.current.count >= 5) return;
+    autoPoll.current.count++;
+    const delay = marketAutoPriceRetryDelay(result.retryAfterSeconds);
+    const timer = setTimeout(() => void search(false), delay);
+    return () => clearTimeout(timer);
+  }, [identity, condition, result]);
   const button = (title: string, onPress: () => void, disabled = false, selected = false) => (
     <Pressable
       accessibilityRole="button"
@@ -220,8 +353,14 @@ export function MarketPricePanel({
     }
   }
   return (
-    <View style={{ backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 12 }}>
-      <Pressable
+    <View
+      style={
+        compact
+          ? { paddingHorizontal: 2, paddingTop: 4 }
+          : { backgroundColor: colors.surface, borderRadius: 16, padding: 14, gap: 12 }
+      }
+    >
+      {!compact && <Pressable
         accessibilityRole="button"
         accessibilityState={{ expanded }}
         onPress={() => setExpanded((value) => !value)}
@@ -230,8 +369,34 @@ export function MarketPricePanel({
         <Text style={{ color: colors.accent, fontWeight: '600' }}>
           Comparer les prix du marché {expanded ? '⌄' : '›'}
         </Text>
-      </Pressable>
-      {expanded && (
+      </Pressable>}
+      {autoPrice && compact && (
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.secondary, fontSize: 12 }}>
+          {busy
+            ? `Cardmarket ${autoCondition} · recherche…`
+            : result?.status === 'ready' && !result.stale && result.firstPriceVerified === true && result.listings[0]?.price?.currency === 'EUR'
+              ? `Cardmarket ${autoCondition} · ${formatMarketMoney(result.listings[0].price)} · provisoire`
+              : result?.status === 'pending'
+                ? `Cardmarket ${autoCondition} · collecte en cours…`
+                : result
+                  ? `Cardmarket ${autoCondition} · prix non confirmé`
+                  : error || `Cardmarket ${autoCondition} · recherche…`}
+        </Text>
+      )}
+      {autoPrice && !compact && (
+        <Text accessibilityLiveRegion="polite" style={{ color: colors.secondary }}>
+          {busy
+            ? `Prix Cardmarket ${autoCondition} : recherche…`
+            : result?.status === 'ready' && !result.stale && result.firstPriceVerified === true && result.listings[0]?.price?.currency === 'EUR'
+              ? `Prix Cardmarket ${autoCondition} : ${formatMarketMoney(result.listings[0].price)} · touchez pour voir les annonces`
+              : result?.status === 'pending'
+                ? `Prix Cardmarket ${autoCondition} : collecte en cours…`
+                : result
+                  ? `Prix Cardmarket ${autoCondition} indisponible ou non confirmé`
+                  : error || `Prix Cardmarket ${autoCondition} : recherche…`}
+        </Text>
+      )}
+      {!compact && expanded && (
         <>
           <Text style={{ color: colors.secondary }}>
             Les annonces sont des références à vérifier. Elles ne remplacent pas votre estimation ;
@@ -248,32 +413,74 @@ export function MarketPricePanel({
             }}
           />
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-            {sources.map(([id, label]) => (
+          {sources.map(([id, label]) => (
               <View key={id}>
                 {button(
                   label,
                   () => {
+                    if (autoPrice) return;
                     invalidate();
                     setProductUrl('');
                     setSource(id);
                     setMode(id === 'cardmarket' || id === 'vinted' ? 'active' : 'sold');
                   },
-                  false,
+                  !!autoPrice,
                   source === id,
                 )}
               </View>
             ))}
           </View>
           {source === 'cardmarket' && (
-            <Field
-              label="Lien du produit Cardmarket (facultatif)"
-              maxLength={2048}
-              value={productUrl}
-              onChangeText={(value) => {
-                invalidate();
-                setProductUrl(value);
-              }}
-            />
+            <>
+              <Text style={{ color: colors.secondary }}>État exact</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {marketConditions.map((value) => (
+                  <View key={value}>
+                    {button(
+                      value,
+                      () => {
+                        if (autoPrice) return;
+                        invalidate();
+                        setCondition(value);
+                      },
+                      !!autoPrice,
+                      condition === value,
+                    )}
+                  </View>
+                ))}
+              </View>
+              <Text style={{ color: colors.secondary }}>Finition</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {(
+                  [
+                    ['regular', 'Standard'],
+                    ['holo', 'Holographique'],
+                    ['reverse', 'Reverse'],
+                  ] as const
+                ).map(([value, label]) => (
+                  <View key={value}>
+                    {button(
+                      label,
+                      () => {
+                        invalidate();
+                        setFinish(value);
+                      },
+                    !!autoPrice,
+                      finish === value,
+                    )}
+                  </View>
+                ))}
+              </View>
+              <Field
+                label="Lien du produit Cardmarket (automatique si référencé au catalogue)"
+                maxLength={2048}
+                value={productUrl}
+                onChangeText={(value) => {
+                  invalidate();
+                  setProductUrl(value);
+                }}
+              />
+            </>
           )}
           <View style={{ flexDirection: 'row', gap: 8 }}>
             {button(
@@ -316,6 +523,28 @@ export function MarketPricePanel({
               <Text accessibilityLiveRegion="polite" style={{ color: colors.secondary }}>
                 {result.message}
               </Text>
+              {result.refreshState && (
+                <Text style={{ color: colors.secondary }}>
+                  {refreshStateLabels[result.refreshState]}
+                </Text>
+              )}
+              {result.stale && (
+                <Text style={{ color: colors.warning }}>
+                  Prix anciens · une actualisation est demandée.
+                </Text>
+              )}
+              {result.coverage === 'partial' && (
+                <Text style={{ color: colors.warning }}>
+                  Offres partielles : la liste peut être incomplète.
+                </Text>
+              )}
+              {result.source === 'cardmarket' &&
+                result.firstPriceVerified !== true &&
+                result.listings.length > 0 && (
+                  <Text style={{ color: colors.warning }}>
+                    Le prix le plus bas n’a pas pu être confirmé.
+                  </Text>
+                )}
               {result.limitations.map((message, index) => (
                 <Text key={index} style={{ color: colors.secondary }}>
                   {message}
@@ -369,6 +598,32 @@ export function MarketPricePanel({
                       : 'Candidat · identité à vérifier'}
                   </Text>
                   <Text style={{ color: colors.text }}>{marketPriceLabel(listing)}</Text>
+                  {listing.source === 'cardmarket' && (
+                    <>
+                      <Text style={{ color: colors.secondary }}>
+                        {listing.condition} · {listing.language}
+                      </Text>
+                      <Text style={{ color: colors.secondary }}>
+                        Vendeur : {listing.sellerName ?? 'Non renseigné'} · Localisation :{' '}
+                        {listing.sellerCountry ?? 'Non renseignée'}
+                        {' · '}
+                        {listing.sellerSalesCount != null
+                          ? `${listing.sellerSalesCount.toLocaleString('fr-BE')} ventes`
+                          : listing.sellerSalesDisplay
+                            ? `${listing.sellerSalesDisplay} ventes (compteur abrégé)`
+                            : 'Nombre de ventes inconnu'}
+                        {listing.sellerQuantity != null
+                          ? ` · ${listing.sellerQuantity} disponible(s)`
+                          : ''}
+                      </Text>
+                      {listing.sellerComment && (
+                        <Text style={{ color: colors.text }}>
+                          {listing.sellerComment}
+                          {listing.commentTruncated ? '… (commentaire tronqué)' : ''}
+                        </Text>
+                      )}
+                    </>
+                  )}
                   {listing.shipping && (
                     <Text style={{ color: colors.secondary }}>
                       Livraison : {formatMarketMoney(listing.shipping)}

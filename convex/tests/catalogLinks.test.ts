@@ -294,7 +294,7 @@ test('market links preserve explicit reverse-holo and reject contradictory print
     printingId: 'printing',
   };
   assert.deepEqual((await t.query(q('marketLinks'), args)).items, [
-    { product: 1234, scope: 'variant', reverseHolo: true },
+    { product: 1234, scope: 'variant', reverseHolo: true, finish: null, edition: null, variant: 'normal' },
   ]);
   assert.equal((await t.query(q('marketLinks'), { ...args, cardId: 'different' })).status, 'empty');
 });

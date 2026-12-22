@@ -1,3 +1,4 @@
+import { Platform } from 'react-native';
 import { Directory, File, Paths, FileMode } from 'expo-file-system';
 import { createDownloadResumable } from 'expo-file-system/legacy';
 import { randomUUID } from 'expo-crypto';
@@ -42,6 +43,7 @@ export const scannerPackRangeStorage: RangeDownloadStorage = {
 };
 const storage: PackStorage = {
   rootUri: root.uri,
+  platform: Platform.OS,
   async mkdir(path) { await dir(path).create({ intermediates: true, idempotent: true }); },
   async list(path) { return dir(path).list().map(item => item.name); },
   async read(path) { return file(path).text(); },

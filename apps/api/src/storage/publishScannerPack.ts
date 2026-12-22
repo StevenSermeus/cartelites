@@ -16,7 +16,7 @@ async function fileDigest(file: string) {
   return hash.digest('hex');
 }
 /** Immutable create-only objects; latest is the only mutable key and uses compare-and-swap. */
-export async function publishScannerPack(folder: string, store: PackObjectStore, progress: (value: { path: string; completed: number; total: number }) => void = () => {}, options: { publicBaseUrl?: string } = {}) {
+export async function publishScannerPack(folder: string, store: PackObjectStore, progress: (value: { path: string; completed: number; total: number }) => void = () => {}, options: { publicBaseUrl?: string; activate?: boolean } = {}) {
   if (options.publicBaseUrl) scannerPublicObjectUrl(options.publicBaseUrl, `${SCANNER_PACK_PREFIX}/latest.json`);
   const root = await realpath(folder);
   const manifestPath = join(root, 'manifest.json');
@@ -47,8 +47,10 @@ export async function publishScannerPack(folder: string, store: PackObjectStore,
   }
   const pointer: ScannerPackPointer = { schemaVersion: 1, releaseId: manifest.id, manifestSha256, publishedAt: new Date().toISOString(),
     ...(options.publicBaseUrl ? { manifestUri: scannerPublicObjectUrl(options.publicBaseUrl, `${SCANNER_PACK_PREFIX}/${manifest.id}/manifest.json`) } : {}) };
+  // `activate: false` uploads a release for testing by its manifest URL; devices keep following latest.
+  if (options.activate === false) return { ...pointer, files: files.length, bytes: total, activated: false };
   const bytes = Buffer.from(JSON.stringify(pointer));
   await store.putPointer(latestKey, bytes, previous?.etag ?? null);
   await store.verify(latestKey, createHash('sha256').update(bytes).digest('hex'), bytes.length);
-  return { ...pointer, files: files.length, bytes: total };
+  return { ...pointer, files: files.length, bytes: total, activated: true };
 }

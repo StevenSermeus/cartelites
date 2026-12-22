@@ -13,8 +13,25 @@ object PhotoGeometry {
   fun local(path: String, roots: List<File>): File {
     val file = File(if(path.startsWith("file:")) java.net.URI(path) else java.net.URI(File(path).toURI().toString())).canonicalFile
     require(roots.any { file.path.startsWith(it.canonicalPath + File.separator) }) { "Image must be in application storage" }
-    require(file.isFile) { "Missing image" }
+    require(file.isFile || synchronized(this) { warped.containsKey(file.name) }) { "Missing image" }
     return file
+  }
+  // A scan warps and crops the same photo a dozen times; decoding a 12 MP JPEG each time dominated
+  // preprocessing. Cached bitmaps are shared and never recycled by callers; the scan releases them.
+  private val decoded = object : LinkedHashMap<String, Bitmap>(4, .75f, true) {
+    override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Bitmap>) = size > 3
+  }
+  // Rectified crops are only read back by this module during the same scan; encoding and
+  // decoding them as PNG cost ~40 ms per crop. Keyed by their unique file name.
+  private val warped = HashMap<String, Bitmap>()
+  // Memory pressure only drops decoded photos, which are re-read from disk; the crops of a scan
+  // in progress exist nowhere else and are released when that scan ends.
+  @Synchronized fun releaseMemory() = decoded.clear()
+  @Synchronized fun releaseScan() { decoded.clear(); warped.clear() }
+  @Synchronized private fun cached(file: File): Bitmap {
+    warped[file.name]?.let { return it }
+    val key = "${file.path}:${file.length()}:${file.lastModified()}"
+    return decoded[key] ?: load(file).also { decoded[key] = it }
   }
   fun load(file: File): Bitmap {
     val bounds = BitmapFactory.Options().apply { inJustDecodeBounds = true }
@@ -40,22 +57,20 @@ object PhotoGeometry {
   fun warp(file: File, corners: List<List<Double>>, width: Int, height: Int, cache: File): Map<String,Any> {
     require(corners.size==4 && corners.all { it.size==2 && it.all(Double::isFinite) })
     require(width in 1..2048 && height in 1..2048)
-    val source=load(file)
-    try {
+    val source=cached(file)
+    run {
       val transform=Matrix()
       check(transform.setPolyToPoly(corners.flatten().map(Double::toFloat).toFloatArray(),0,floatArrayOf(0f,0f,width.toFloat(),0f,width.toFloat(),height.toFloat(),0f,height.toFloat()),0,4)) { "Degenerate card corners" }
       val result=Bitmap.createBitmap(width,height,Bitmap.Config.ARGB_8888)
-      try {
-        Canvas(result).drawBitmap(source,transform,Paint(Paint.FILTER_BITMAP_FLAG))
-        val target=output(cache,"png")
-        target.outputStream().use { check(result.compress(Bitmap.CompressFormat.PNG,100,it)) }
-        return mapOf("uri" to target.toURI().toString(),"width" to width,"height" to height)
-      } finally { result.recycle() }
-    } finally { source.recycle() }
+      Canvas(result).drawBitmap(source,transform,Paint(Paint.FILTER_BITMAP_FLAG))
+      val target=output(cache,"png")
+      synchronized(this) { warped[target.name]=result }
+      return mapOf("uri" to target.toURI().toString(),"width" to width,"height" to height)
+    }
   }
   fun prepare(file: File, options: Map<String,Any?>, cache: File): Map<String,Any> {
-    val source=load(file)
-    try {
+    val source=cached(file)
+    run {
       if(options["detector"]==true) {
         val prepared=DetectorGeometry.prepare(source)
         val target=output(cache,"f32"); TensorRunner.write(target,prepared.tensor)
@@ -90,6 +105,6 @@ object PhotoGeometry {
       }
       val target=output(cache,"f32");TensorRunner.write(target,tensor)
       return mapOf("uri" to target.toURI().toString(),"shape" to listOf(regions.size,channels,height,width),"width" to source.width,"height" to source.height)
-    } finally { source.recycle() }
+    }
   }
 }

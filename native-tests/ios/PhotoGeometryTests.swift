@@ -36,7 +36,7 @@ final class PhotoGeometryTests: XCTestCase {
   }
   func testIdentityWarpPreservesCorners() throws {
     let source=try fixture();let result=try CardCorpusPhotoGeometry.warp(source.absoluteString,[[0,0],[40,0],[40,60],[0,60]],40,60)
-    let url=URL(string:result["uri"] as! String)!;files.append(url)
+    let url=URL(string:result["uri"] as! String)!
     let (values,_)=try tensor(url)
     XCTAssertGreaterThan(values[10*40+20],0.9)
     XCTAssertGreaterThan(values[2*40*60+50*40+20],0.9)
@@ -88,10 +88,10 @@ final class PhotoGeometryTests: XCTestCase {
         let result=try reused ? CardCorpusPhotoGeometry.warp(source.path,corners,384,536) : legacyWarp(source.path,corners,384,536)
         let elapsed=(ProcessInfo.processInfo.systemUptime-start)*1000
         if reused { times.append(elapsed) } else { legacyTimes.append(elapsed) }
-        let url=URL(string:result["uri"] as! String)!
-        let bytes=try Data(contentsOf:url)
+        let uri=result["uri"] as! String
+        let bytes=try XCTUnwrap(reused ? CardCorpusPhotoGeometry.warpedImage(uri)?.pngData() : Data(contentsOf:URL(string:uri)!))
         if let reference=reference { XCTAssertEqual(bytes,reference) } else { reference=bytes }
-        try FileManager.default.removeItem(at:url)
+        if !reused { try FileManager.default.removeItem(at:URL(string:uri)!) }
       }
     }
     }

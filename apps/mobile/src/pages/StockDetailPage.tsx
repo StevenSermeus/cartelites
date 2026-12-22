@@ -20,6 +20,7 @@ import { LoadState } from '../components/workspace/LoadState';
 import { ProductEditor } from '../features/stock/ProductEditor';
 import { StockTraceability } from '../features/stock/StockTraceability';
 import { MarketPricePanel } from '../features/stock/MarketPricePanel';
+import { StockCardmarketLink } from '../features/stock/StockCardmarketLink';
 import { InventoryManager } from '../features/inventory/InventoryManager';
 import { ItemThumbnail } from '../features/shared/ItemThumbnail';
 import { ShareCardSheet, LabelStatus, LabelPrintSheet } from '../features/labels/CardLabels';
@@ -65,6 +66,7 @@ export function StockDetailPage({
               ? 'Prix à définir'
               : formatShopMoney(item.askingPriceCents / 100)}
           </Text>
+          <StockCardmarketLink item={item} />
           <StockFacts item={item} />
           {item.exchangeId && <Button variant="secondary" onPress={()=>navigation.navigate('exchanges',{id:item.exchangeId})}><Button.Label>Voir l’échange d’origine</Button.Label></Button>}
           {!!item.description && <Text style={{ color: colors.muted }}>{item.description}</Text>}

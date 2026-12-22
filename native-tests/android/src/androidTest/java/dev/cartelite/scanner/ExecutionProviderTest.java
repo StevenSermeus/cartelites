@@ -123,7 +123,7 @@ public class ExecutionProviderTest {
     TensorRunner.configureExecution("accelerated");TensorRunner.configureExecution("cpu");
     TensorRunner.run(model,input,shape,fixture.getString("inputName"));TensorRunner.run(model,input,shape,fixture.getString("inputName"));assertEquals(true,diagnostic().get("cacheHit"));
     assertTrue(model.setLastModified(model.lastModified()+2000));TensorRunner.run(model,input,shape,fixture.getString("inputName"));assertEquals(false,diagnostic().get("cacheHit"));
-    assertTrue(((Number)TensorRunner.getExecutionDiagnostics().get("cachedSessions")).intValue()<=2);TensorRunner.clearSessions();
+    assertTrue(((Number)TensorRunner.getExecutionDiagnostics().get("cachedSessions")).intValue()<=8);TensorRunner.clearSessions();
   }
   @Test public void unsafeDeviceDetectorPolicyIsNarrowAndCoversCanvasRotations() {
     String detector="detector-a6d67bdfd6ce774f-v1.onnx";

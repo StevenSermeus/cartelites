@@ -17,6 +17,19 @@ neighbours. A compact per-row language byte map builds the retrieval mask. This
 avoids loading the 100 MB catalogue as one string on Android. Picker metadata
 and model heads still need device memory measurement.
 
+## Warm start
+
+`warmRecognizer` (called shortly after sign-in, on return to the foreground and when
+the scanner gains focus) reads the pack metadata, writes the language mask, creates
+and runs every network session once with zero tensors and faults both embedding
+indexes into the page cache. Native work runs on a dedicated serial queue, never
+Expo's shared one. The index is memory-mapped once and the four orientation
+queries of a card are scored in a single pass (Accelerate `vDSP_mmul` on iOS,
+four threads on Android). A scan decodes its photo once; the decoded image is
+released when the scan ends. Memory warnings release sessions, mappings and
+images; the next warm-up or scan reloads them. After a full hash verification on
+the device, later launches only recheck pack file sizes.
+
 A reference photograph missing from the installed pack yields an explicit
 incomplete verification result. A candidate is never added automatically.
 Simplified and traditional Chinese retain distinct printed-language identities.

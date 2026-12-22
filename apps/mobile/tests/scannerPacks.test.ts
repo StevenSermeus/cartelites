@@ -157,6 +157,44 @@ test('restart validates active files before handing a release to inference', asy
   } finally { await s.clean(); }
 });
 
+test('restart rechecks sizes without rehashing a pack verified on this device', async () => {
+  const s = await setup();
+  try {
+    const pack = await s.packs.install((await s.release('release')).uri);
+    let hashes = 0;
+    const counting: PackStorage = { ...s.storage, async sha256(p) { hashes++; return s.storage.sha256(p); } };
+    assert.equal((await createScannerPacks(counting).getActive())?.manifest.id, 'release');
+    assert.equal(hashes, 0);
+    await writeFile(join(fileURLToPath(pack.rootUri), 'index.f32'), 'short');
+    await assert.rejects(createScannerPacks(counting).withActive(async () => assert.fail('must not run')), /corrompu/);
+    await rm(join(fileURLToPath(pack.rootUri), 'verified.stamp'));
+    await writeFile(join(fileURLToPath(pack.rootUri), 'index.f32'), 'floats');
+    assert.equal((await createScannerPacks(counting).getActive())?.manifest.id, 'release');
+    assert.ok(hashes > 0);
+  } finally { await s.clean(); }
+});
+
+test('assets for another platform are neither downloaded nor required', async () => {
+  const s = await setup();
+  try {
+    const release = await s.release('mixed');
+    const model = Buffer.from('coreml-weights');
+    await mkdir(join(release.source, 'coreml'));
+    await writeFile(join(release.source, 'coreml/model.bin'), model);
+    release.manifest.assets.push({
+      path: 'coreml/model.bin', bytes: model.length, role: 'model', platform: 'ios',
+      sha256: createHash('sha256').update(model).digest('hex'),
+    } as never);
+    await writeFile(join(release.source, 'manifest.json'), JSON.stringify(release.manifest));
+    const android = createScannerPacks({ ...s.storage, platform: 'android' });
+    const pack = await android.install(release.uri);
+    await assert.rejects(stat(join(fileURLToPath(pack.rootUri), 'coreml/model.bin')), { code: 'ENOENT' });
+    await createScannerPacks({ ...s.storage, platform: 'android' }).verifyActive();
+    const ios = createScannerPacks({ ...s.storage, platform: 'ios' });
+    await assert.rejects(ios.verifyActive(), /corrompu/);
+  } finally { await s.clean(); }
+});
+
 test('malformed activation records cannot cause cleanup to discard the last valid release', async () => {
   const s = await setup();
   try {
@@ -254,7 +292,8 @@ test('process restart resumes partial bytes and reuses SHA-verified complete ass
     s.storage.freeBytes = async () => 8 * 1024 * 1024 + pending.total - pending.completed;
     const start = requests.length;
     await restarted.install(next.uri);
-    assert.deepEqual(requests.slice(start), ['model.onnx', 'index.f32', 'rows.json']);
+    // Unchanged index and rows are copied from the active release, not downloaded again.
+    assert.deepEqual(requests.slice(start), ['model.onnx']);
     assert.equal((await restarted.getActive())?.manifest.id, 'resume');
     assert.equal((await restarted.status()).pending, null);
   } finally { await s.clean(); }

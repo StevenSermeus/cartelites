@@ -16,8 +16,10 @@ public final class TensorRunner {
     Output(String name, long[] shape, float[] values) { this.name = name; this.shape = shape; this.values = values; }
   }
   private static String executionMode = "cpu";
-  private static final int MAX_SESSIONS = 2;
-  private static final long MODEL_BUDGET = 128L * 1024 * 1024;
+  // A photo scan alternates six networks per card; fewer slots recreate sessions on every card.
+  private static final int MAX_SESSIONS = 8;
+  private static final long MODEL_BUDGET = 512L * 1024 * 1024;
+  private static final int THREADS = Math.max(1, Math.min(4, Runtime.getRuntime().availableProcessors()));
   private static final LinkedHashMap<String, SessionEntry> SESSIONS = new LinkedHashMap<>(4, .75f, true);
   private static final LinkedHashMap<String, Map<String,Object>> DIAGNOSTICS = new LinkedHashMap<>();
   private static final class SessionEntry {
@@ -59,7 +61,8 @@ public final class TensorRunner {
     long start=System.nanoTime();
     File prefix=new File(profileFolder,"ort-profile-"+UUID.randomUUID());
     try(OrtSession.SessionOptions options=new OrtSession.SessionOptions()) {
-      options.setIntraOpNumThreads(2);options.setInterOpNumThreads(1);
+      options.setIntraOpNumThreads(THREADS);options.setInterOpNumThreads(1);
+      options.setOptimizationLevel(OrtSession.SessionOptions.OptLevel.ALL_OPT);
       // Fixed input dimensions allow NNAPI to compile dynamic-exported networks.
       // The session key includes this shape, so a different photo canvas/batch never reuses it.
       if(shape.length==4) {
@@ -68,9 +71,13 @@ public final class TensorRunner {
         options.setSymbolicDimensionValue("width",shape[3]);
       }
       if(accelerated) options.addNnapi(java.util.EnumSet.of(ai.onnxruntime.providers.NNAPIFlags.CPU_DISABLED));
-      options.enableProfiling(prefix.getPath());
+      // Provider evidence matters only when NNAPI was requested; CPU sessions skip profiling overhead.
+      boolean profiled=!executionMode.equals("cpu");
+      if(profiled) options.enableProfiling(prefix.getPath());
       OrtSession session=ENV.createSession(model.getCanonicalPath(),options);
-      return new SessionEntry(session,model,accelerated?"nnapi":"cpu",model.length(),(System.nanoTime()-start)/1e6,fallbackReason,prefix.getPath());
+      SessionEntry entry=new SessionEntry(session,model,accelerated?"nnapi":"cpu",model.length(),(System.nanoTime()-start)/1e6,fallbackReason,prefix.getPath());
+      if(!profiled) { entry.profiled=true; entry.effectiveProvider="cpu"; }
+      return entry;
     } catch(Exception failure) { deleteProfiles(prefix.getPath()); throw failure; }
   }
   private static void deleteProfiles(String prefixPath) {
@@ -190,6 +197,37 @@ public final class TensorRunner {
     while(DIAGNOSTICS.size()>24)DIAGNOSTICS.remove(DIAGNOSTICS.keySet().iterator().next());
     if(entry.bytes>MODEL_BUDGET)closeEntry(entry);
     return outputs;
+  }
+  /** Creates and caches the session, then runs one zero tensor so allocator arenas exist before the first scan. */
+  public static synchronized Map<String,Object> warm(File model, long[] shape, String inputName, File scratch) throws Exception {
+    if(shape.length==0)throw new IllegalArgumentException("Empty tensor shape");
+    long count=1;
+    for(long size:shape){if(size<=0)throw new IllegalArgumentException("Invalid shape");count=Math.multiplyExact(count,size);}
+    if(count>16000000)throw new IllegalArgumentException("Invalid tensor length");
+    String key=model.getCanonicalPath()+":"+model.length()+":"+model.lastModified()+":"+Arrays.toString(shape)+":"+inputName+":"+executionMode;
+    Map<String,Object> result=new LinkedHashMap<>();result.put("model",model.getName());
+    if(SESSIONS.containsKey(key)) { result.put("cached",true); return result; }
+    long start=System.nanoTime();
+    makeRoom(model.length());
+    boolean wantsAcceleration=!executionMode.equals("cpu");String reason=null;
+    if(wantsAcceleration)reason=AndroidExecutionPolicy.nnapiFallbackReason(model.getName(),shape,
+      android.os.Build.VERSION.SDK_INT,android.os.Build.MODEL,OrtEnvironment.getAvailableProviders().contains(OrtProvider.NNAPI));
+    SessionEntry entry=null;
+    if(wantsAcceleration&&reason==null) {
+      try {entry=create(model,scratch,shape,true,null);}
+      catch(OrtException|IllegalArgumentException failure) {reason="NNAPI initialization failed; CPU fallback: "+failure.getMessage();}
+    }
+    if(entry==null)entry=create(model,scratch,shape,false,reason);
+    if(entry.bytes>MODEL_BUDGET) { closeEntry(entry); result.put("cached",false); return result; }
+    SESSIONS.put(key,entry);
+    ByteBuffer zeros=ByteBuffer.allocateDirect(Math.toIntExact(count*4)).order(ByteOrder.LITTLE_ENDIAN);
+    try { execute(entry,zeros,shape,inputName); profile(entry); }
+    catch(OrtException|IllegalStateException failure) { SESSIONS.remove(key); closeEntry(entry); throw failure; }
+    result.put("cached",false);result.put("warmMs",(System.nanoTime()-start)/1e6);
+    return result;
+  }
+  public static synchronized void releaseMemory() {
+    try { clearSessions(); } catch(OrtException ignored) {}
   }
   public static void write(File destination, float[] values) throws IOException {
     try (FileOutputStream stream = new FileOutputStream(destination)) {

@@ -24,6 +24,7 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
       const result = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'convex-deploy.mjs')], {
         env: { ...process.env, PATH: `${dir}:${process.env.PATH}`, TEST_LOG: log, TEST_FAIL: failure,
           CONVEX_DEPLOY_KEY: 'test-only', CONVEX_AUTH_SECRET: 'x'.repeat(32),
+          DATA_MODEL: 'legacy', CARDMARKET_WORKER_ENABLED: 'false',
           JWT_ISSUER: 'https://api.example.test', JWT_AUDIENCE: 'test-clients', JWT_PUBLIC_KEY_PEM: pem.replace(/\n/g, '\\n') },
         encoding: 'utf8',
       });
@@ -37,6 +38,10 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
       assert.equal(values.JWT_ISSUER, 'https://api.example.test');
       assert.equal(values.JWT_AUDIENCE, 'test-clients');
       assert.equal(values.CONVEX_AUTH_SECRET, 'x'.repeat(32));
+      assert.equal(values.DATA_MODEL, 'legacy');
+      assert.equal(values.CARDMARKET_ON_DEMAND_TARGETS_PER_DAY, '1000');
+      assert.equal(values.CARDMARKET_API_SERVICE_SECRET, undefined);
+      assert.equal(values.CARDMARKET_WORKER_SERVICE_SECRET, undefined);
       const jwks = JSON.parse(Buffer.from(values.JWT_JWKS.split(',')[1], 'base64').toString());
       assert.equal(jwks.keys[0].kid, 'tcg-rs256-v1');
       assert.equal(jwks.keys[0].n, publicKey.export({ format: 'jwk' }).n);
@@ -48,3 +53,60 @@ process.exit(args[2] === process.env.TEST_FAIL ? 7 : 0);
     } finally { rmSync(dir, { recursive: true, force: true }); }
   });
 }
+
+test('enabled Cardmarket deployment requires and syncs two distinct service secrets', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'tcg-cardmarket-deploy-test-'));
+  try {
+    const log = join(dir, 'calls.jsonl');
+    writeFileSync(join(dir, 'pnpm'), `#!/usr/bin/env node
+const fs = require('node:fs');
+const args = process.argv.slice(2);
+const at = args.indexOf('--from-file');
+if (at >= 0) fs.appendFileSync(process.env.TEST_LOG, fs.readFileSync(args[at + 1], 'utf8'));
+`, { mode: 0o755 });
+    const result = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'convex-deploy.mjs')], {
+      env: {
+        ...process.env,
+        PATH: `${dir}:${process.env.PATH}`,
+        TEST_LOG: log,
+        CONVEX_DEPLOY_KEY: 'test-only',
+        CONVEX_AUTH_SECRET: 'x'.repeat(32),
+        DATA_MODEL: 'legacy',
+        CARDMARKET_WORKER_ENABLED: 'true',
+        CARDMARKET_API_SERVICE_SECRET: 'a'.repeat(32),
+        CARDMARKET_WORKER_SERVICE_SECRET: 'b'.repeat(32),
+        CARDMARKET_CREDENTIALS_KEY: Buffer.alloc(32, 7).toString('base64'),
+        JWT_ISSUER: 'https://api.example.test',
+        JWT_AUDIENCE: 'test-clients',
+        JWT_PUBLIC_KEY_PEM: pem.replace(/\n/g, '\\n'),
+      },
+      encoding: 'utf8',
+    });
+    assert.equal(result.status, 0);
+    const content = readFileSync(log, 'utf8');
+    assert.match(content, new RegExp(`CARDMARKET_API_SERVICE_SECRET=${JSON.stringify('a'.repeat(32))}`));
+    assert.match(content, new RegExp(`CARDMARKET_WORKER_SERVICE_SECRET=${JSON.stringify('b'.repeat(32))}`));
+    assert.equal(result.stdout.includes('a'.repeat(32)), false);
+    assert.equal(result.stdout.includes('b'.repeat(32)), false);
+    assert.equal(content.includes('CARDMARKET_CREDENTIALS_KEY'), false);
+  } finally { rmSync(dir, { recursive: true, force: true }); }
+});
+
+test('enabled Cardmarket deployment fails before syncing if a service secret is missing', () => {
+  const result = spawnSync(process.execPath, [join(dirname(fileURLToPath(import.meta.url)), 'convex-deploy.mjs')], {
+    env: {
+      ...process.env,
+      CONVEX_DEPLOY_KEY: 'test-only',
+      CONVEX_AUTH_SECRET: 'x'.repeat(32),
+      DATA_MODEL: 'legacy',
+      CARDMARKET_WORKER_ENABLED: 'true',
+      CARDMARKET_API_SERVICE_SECRET: 'a'.repeat(32),
+      JWT_ISSUER: 'https://api.example.test',
+      JWT_AUDIENCE: 'test-clients',
+      JWT_PUBLIC_KEY_PEM: pem.replace(/\n/g, '\\n'),
+    },
+    encoding: 'utf8',
+  });
+  assert.equal(result.status, 1);
+  assert.match(result.stderr, /requires both dedicated service secrets/);
+});

@@ -4,7 +4,7 @@ import {
   manualCatalogLanguages,
 } from '../../../../../packages/domain/src/localCatalog';
 import { GradeSelect } from '../../components/forms/GradeSelect';
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { optimizeUploadImage } from '../../optimizeImage';
 import { API } from '../../realtime';
 import { Input } from '../../components/ui/input';
@@ -16,6 +16,13 @@ import {
   purchaseEntryValue,
   type PurchaseEntry,
 } from '../../../../../packages/domain/src/purchaseEntry';
+import { MarketPrices } from '../stock/MarketPrices';
+import {
+  marketAutoPriceAmount,
+  marketAutoPriceCanReplace,
+  marketAutoPriceIdentity,
+  type MarketAutoPriceRequest,
+} from '../../../../../packages/domain/src/marketAutoPrice';
 export function PurchaseLineEditor({
   row,
   onChange,
@@ -36,6 +43,23 @@ export function PurchaseLineEditor({
   const [quantityApplied, setQuantityApplied] = useState(false);
   const latest = useRef(row);
   latest.current = row;
+  const manualMarketPrice = useRef(false);
+  const manualPriceRevision = useRef(0);
+  const autoOwned = useRef<{ amount: string; identity: string } | null>(null);
+  const priceIdentity = marketAutoPriceIdentity(row);
+  const marketRequest = useRef<MarketAutoPriceRequest>({ generation: -1, condition: row.condition, manualRevision: 0, identity: priceIdentity });
+  const priceScope = JSON.stringify([priceIdentity, row.condition]);
+  const lastPriceScope = useRef(priceScope);
+  const conditionRefresh = useRef(false);
+  useEffect(() => {
+    if (lastPriceScope.current !== priceScope) {
+      const old = JSON.parse(lastPriceScope.current) as unknown[];
+      const next = JSON.parse(priceScope) as unknown[];
+      conditionRefresh.current = old[1] !== next[1];
+      if (conditionRefresh.current) manualMarketPrice.current = false;
+      lastPriceScope.current = priceScope;
+    }
+  }, [priceScope]);
   const [photoError, setPhotoError] = useState(''),
     [photoBusy, setPhotoBusy] = useState(false);
   const { request } = useAuth(),
@@ -68,7 +92,13 @@ export function PurchaseLineEditor({
           <Input
             inputMode="decimal"
             value={row.marketValue}
-            onChange={(event) => onChange({ ...row, marketValue: event.target.value })}
+            onChange={(event) => {
+              manualMarketPrice.current = true;
+              autoOwned.current = null;
+              manualPriceRevision.current++;
+              conditionRefresh.current = false;
+              onChange({ ...row, marketValue: event.target.value });
+            }}
           />
         </label>
         <label>
@@ -102,6 +132,50 @@ export function PurchaseLineEditor({
           </select>
         </label>
       </div>
+      {!row.gradingCompany && !row.gradingGrade && (row.productType ?? 'card') === 'card' && (
+        <MarketPrices
+          request={request}
+          item={{ ...row, language: row.catalogueReference?.printedLanguage ?? row.language }}
+          autoPrice={{
+            condition: row.condition ?? 'NM',
+            onRequestStart: (generation, condition, variantFlags) => {
+              marketRequest.current = {
+                generation,
+                condition,
+                manualRevision: manualPriceRevision.current,
+                identity: marketAutoPriceIdentity({ ...latest.current, variantFlags }),
+              };
+            },
+            onResult: (result, generation, condition, variantFlags) => {
+              const amountMinor = marketAutoPriceAmount(result, marketRequest.current, {
+                generation,
+                condition: latest.current.condition ?? 'NM',
+                manualRevision: manualPriceRevision.current,
+                graded: !!latest.current.gradingCompany || !!latest.current.gradingGrade,
+                identity: marketAutoPriceIdentity({ ...latest.current, variantFlags }),
+              });
+              if (
+                amountMinor !== null && condition === latest.current.condition &&
+                marketAutoPriceCanReplace({
+                  value: latest.current.marketValue,
+                  manual: manualMarketPrice.current,
+                  conditionChanged: conditionRefresh.current,
+                  identity: marketAutoPriceIdentity(latest.current),
+                  autoOwned: autoOwned.current,
+                })
+              ) {
+                conditionRefresh.current = false;
+                const marketValue = (amountMinor / 100).toFixed(2);
+                autoOwned.current = {
+                  amount: marketValue,
+                  identity: marketAutoPriceIdentity(latest.current),
+                };
+                onChange({ ...latest.current, marketValue });
+              }
+            },
+          }}
+        />
+      )}
       <p className="line-total">
         À verser au client :{' '}
         <strong>{value ? formatMoney(value.purchaseCents) : 'Prix à compléter'}</strong>

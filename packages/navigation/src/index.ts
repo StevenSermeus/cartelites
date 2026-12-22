@@ -182,6 +182,12 @@ export const pages = {
     description: 'Les sociétés utilisées pour vos cartes gradées.',
     parent: 'settings',
   },
+  cardmarket: {
+    title: 'Cardmarket',
+    path: '/admin/settings/cardmarket',
+    description: 'Comptes de collecte, rythme des requêtes et diagnostic du service Cardmarket.',
+    parent: 'settings',
+  },
 } as const;
 export type PageId = keyof typeof pages;
 export type Page = {

@@ -94,6 +94,9 @@ export const marketLinksDefinition = {
         {
           product,
           scope: targetKind === 'printing' ? 'variant' : 'card',
+          finish: target.finish ?? null,
+          edition: target.edition ?? null,
+          variant: target.variant ?? null,
           ...(refs[0]?.reverseHolo === true ? { reverseHolo: true } : {}),
         },
       ],

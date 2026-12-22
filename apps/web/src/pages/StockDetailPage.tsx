@@ -17,6 +17,7 @@ import { StockTraceability } from '../features/stock/StockTraceability';
 import { ProductGallery } from '../features/stock/ProductGallery';
 import { useCart } from '../features/sales/CartProvider';
 import { MarketPrices } from '../features/stock/MarketPrices';
+import { CardmarketLink } from '../features/stock/CardmarketLink';
 export function StockDetailPage() {
   const { cart, add } = useCart(),
     navigate = useNavigate(),
@@ -85,6 +86,7 @@ export function StockDetailPage() {
                   ? 'Prix à définir'
                   : formatMoney(item.askingPriceCents)}
               </h2>
+              <CardmarketLink item={item} request={request} />
               <p>{item.description || 'Aucune description renseignée.'}</p>
               <dl className="facts">
                 <dt>Disponibilité</dt>

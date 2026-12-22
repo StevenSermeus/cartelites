@@ -14,12 +14,16 @@ export function createAutoCaptureGate() {
   }
   return {
     reset,
-    observe(quad: PreviewQuad | null, now: number): 'searching' | 'steady' | 'capture' {
+    /** `captured` holds until the card leaves the frame, so one card is photographed once. */
+    observe(
+      quad: PreviewQuad | null,
+      now: number,
+    ): 'searching' | 'steady' | 'capture' | 'captured' {
       if (!quad) {
         reset();
         return 'searching';
       }
-      if (fired) return 'steady';
+      if (fired) return 'captured';
       const moved =
         !anchor ||
         quad.some(

@@ -1,5 +1,5 @@
 import { Button } from 'heroui-native/button';
-import { type ReactNode, useState } from 'react';
+import { type ReactNode, useEffect, useRef, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import {
   catalogLanguageName,
@@ -25,6 +25,13 @@ import { AttachmentPreview } from '../shared/AttachmentPreview';
 import { CatalogueThumbnail } from '../shared/CatalogueThumbnail';
 import { ProductTypePicker } from '../shared/ProductTypePicker';
 import { GradingCompanyPicker } from './PurchaseEditor';
+import { MarketPricePanel } from '../stock/MarketPricePanel';
+import {
+  marketAutoPriceAmount,
+  marketAutoPriceCanReplace,
+  marketAutoPriceIdentity,
+  type MarketAutoPriceRequest,
+} from '../../../../../packages/domain/src/marketAutoPrice';
 
 const conditions = ['M', 'NM', 'EX', 'GD', 'LP', 'PL', 'PO'] as const;
 const money = (cents: number) => formatShopMoney(cents / 100);
@@ -49,6 +56,29 @@ export function PurchaseLineForm({
   };
 }) {
   const [quantity, setQuantity] = useState('1');
+  const latest = useRef(row);
+  latest.current = row;
+  const manualMarketPrice = useRef(false);
+  const manualPriceRevision = useRef(0);
+  const autoOwned = useRef<{ amount: string; identity: string } | null>(null);
+  const priceIdentity = marketAutoPriceIdentity(row);
+  const marketRequest = useRef<MarketAutoPriceRequest>({
+    generation: -1,
+    condition: row.condition ?? 'NM',
+    manualRevision: 0,
+    identity: priceIdentity,
+  });
+  const lastPriceIdentity = useRef(priceIdentity);
+  const lastCondition = useRef(row.condition ?? 'NM');
+  const conditionRefresh = useRef(false);
+  useEffect(() => {
+    if (lastPriceIdentity.current !== priceIdentity || lastCondition.current !== (row.condition ?? 'NM')) {
+      conditionRefresh.current = lastCondition.current !== (row.condition ?? 'NM');
+      lastCondition.current = row.condition ?? 'NM';
+      if (conditionRefresh.current) manualMarketPrice.current = false;
+      lastPriceIdentity.current = priceIdentity;
+    }
+  }, [priceIdentity, row.condition]);
   const count = purchaseQuantity(quantity, rowCount);
   const [quantityApplied, setQuantityApplied] = useState(false);
   const colors = usePalette(),
@@ -146,7 +176,12 @@ export function PurchaseLineForm({
             placeholder="0,00"
             keyboardType="decimal-pad"
             value={row.marketValue}
-            onChangeText={(marketValue) => onChange({ ...row, marketValue })}
+            onChangeText={(marketValue) => {
+              manualMarketPrice.current = true;
+              autoOwned.current = null;
+              manualPriceRevision.current++;
+              onChange({ ...row, marketValue });
+            }}
           />
         </View>
         <View style={{ flex: 1 }}>
@@ -164,6 +199,56 @@ export function PurchaseLineForm({
         value={row.discountPercent}
         onChange={(discountPercent) => onChange({ ...row, discountPercent })}
       />
+      {!correction && !row.gradingCompany && !row.gradingGrade && (row.productType ?? 'card') === 'card' && (
+        <MarketPricePanel
+          name={row.name}
+          identifier={row.identifier}
+          series={row.series}
+          language={row.catalogueReference?.printedLanguage ?? row.language}
+          condition={row.condition ?? 'NM'}
+          catalogueReference={row.catalogueReference}
+          productType={row.productType ?? 'card'}
+          tcg={row.tcg}
+          autoPrice={{
+            condition: row.condition ?? 'NM',
+            onRequestStart: (generation, condition, variantFlags) => {
+              marketRequest.current = {
+                generation,
+                condition,
+                manualRevision: manualPriceRevision.current,
+                identity: marketAutoPriceIdentity({ ...latest.current, variantFlags }),
+              };
+            },
+            onResult: (result, generation, condition, variantFlags) => {
+              const amountMinor = marketAutoPriceAmount(result, marketRequest.current, {
+                generation,
+                condition: latest.current.condition ?? 'NM',
+                manualRevision: manualPriceRevision.current,
+                graded: !!latest.current.gradingCompany || !!latest.current.gradingGrade,
+                identity: marketAutoPriceIdentity({ ...latest.current, variantFlags }),
+              });
+              if (
+                amountMinor !== null && !manualMarketPrice.current && condition === (latest.current.condition ?? 'NM') &&
+                marketAutoPriceCanReplace({
+                  value: latest.current.marketValue,
+                  manual: manualMarketPrice.current,
+                  conditionChanged: conditionRefresh.current,
+                  identity: marketAutoPriceIdentity(latest.current),
+                  autoOwned: autoOwned.current,
+                })
+              ) {
+                conditionRefresh.current = false;
+                const marketValue = (amountMinor / 100).toFixed(2);
+                autoOwned.current = {
+                  amount: marketValue,
+                  identity: marketAutoPriceIdentity(latest.current),
+                };
+                onChange({ ...latest.current, marketValue });
+              }
+            },
+          }}
+        />
+      )}
       {correction?.priceEditor}
       <ResultCard
         label="À verser au vendeur"

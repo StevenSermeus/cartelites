@@ -58,8 +58,8 @@ final class ExecutionTests: XCTestCase {
           }
           for folder in Set(outputs.map { URL(string:$0["uri"] as! String)!.deletingLastPathComponent() }) { try? fm.removeItem(at:folder) }
           let diagnostics = CardCorpusTensorRunner.getExecutionDiagnostics()
-          XCTAssertLessThanOrEqual(diagnostics["cachedSessions"] as! Int, 2)
-          XCTAssertLessThanOrEqual(diagnostics["cachedModelBytes"] as! Int64, 128 * 1024 * 1024)
+          XCTAssertLessThanOrEqual(diagnostics["cachedSessions"] as! Int, 8)
+          XCTAssertLessThanOrEqual(diagnostics["cachedModelBytes"] as! Int64, 512 * 1024 * 1024)
           let detail = try XCTUnwrap((diagnostics["models"] as? [[String:Any]])?.last)
           if iteration == 1 { XCTAssertEqual(detail["cacheHit"] as? Bool, true) }
           XCTAssertEqual(detail["hardwareAccelerationObserved"] as? Bool, false)

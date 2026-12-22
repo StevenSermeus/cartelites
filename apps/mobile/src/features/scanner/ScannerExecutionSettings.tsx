@@ -25,8 +25,8 @@ export function ScannerExecutionSettings() {
   }
   const choices: { value: ExecutionMode; title: string; detail: string }[] = [
     { value: 'cpu', title: 'CPU · recommandé', detail: 'Utilise le processeur du téléphone.' },
-    { value: 'accelerated', title: 'Accélération GPU / NPU', detail: Platform.OS === 'ios'
-      ? 'Core ML choisit les unités disponibles : CPU, GPU ou Neural Engine.'
+    { value: 'accelerated', title: Platform.OS === 'ios' ? 'Core ML · Neural Engine' : 'Accélération GPU / NPU', detail: Platform.OS === 'ios'
+      ? 'Utilise les modèles Core ML du pack (CPU, GPU ou Neural Engine). Sans eux, ou en cas d’erreur, le modèle concerné reste sur le CPU.'
       : 'Android NNAPI utilise les accélérateurs compatibles du téléphone.' },
     { value: 'auto', title: 'Automatique', detail: 'Utilise actuellement le CPU, tant qu’un gain fiable n’est pas validé pour cet appareil.' },
   ];

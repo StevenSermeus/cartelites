@@ -1,7 +1,8 @@
 /** Pack storage is immutable; only a small, renamed activation record makes a pack visible. */
 export const SCANNER_ENGINE_VERSION = '1';
 export const SCANNER_INDEX_VERSION = '2';
-export type PackAsset = { path: string; bytes: number; sha256: string; role: 'model' | 'index' | 'catalogue' | 'reference' | 'config' | 'license' };
+/** `platform` restricts an asset to one OS (e.g. Core ML models); absent means every device. */
+export type PackAsset = { path: string; bytes: number; sha256: string; role: 'model' | 'index' | 'catalogue' | 'reference' | 'config' | 'license'; platform?: 'ios' | 'android' };
 export type ScannerPackManifest = {
   schemaVersion: 1;
   id: string;
@@ -17,6 +18,8 @@ export type PackDelivery = { releaseId: string; manifestUri: string; manifestSha
 export type PackProgress = { completed: number; total: number; path: string; phase: 'downloading' | 'verifying' | 'installing' };
 export interface PackStorage {
   rootUri: string;
+  /** Device OS; assets marked for another platform are neither downloaded nor verified. */
+  platform?: string;
   mkdir(path: string): Promise<void>;
   list(path: string): Promise<string[]>;
   read(path: string): Promise<string>;
@@ -47,7 +50,8 @@ export function parsePackManifest(value: unknown): ScannerPackManifest {
   let bytes = 0;
   for (const asset of m.assets) {
     if (!asset || !safePackPath(asset.path) || asset.path === 'manifest.json' || paths.has(asset.path) ||
-      !Number.isSafeInteger(asset.bytes) || asset.bytes < 0 || !/^[0-9a-f]{64}$/.test(asset.sha256) || !roles.has(asset.role)) {
+      !Number.isSafeInteger(asset.bytes) || asset.bytes < 0 || !/^[0-9a-f]{64}$/.test(asset.sha256) || !roles.has(asset.role) ||
+      (asset.platform !== undefined && asset.platform !== 'ios' && asset.platform !== 'android')) {
       throw new Error('Fichier invalide dans le manifeste du pack scanner.');
     }
     paths.add(asset.path);
@@ -110,10 +114,27 @@ export function createScannerPacks(storage: PackStorage) {
   async function load(id: string): Promise<InstalledPack> {
     return { rootUri: uri(`packs/${id}`), manifest: parsePackManifest(JSON.parse(await storage.read(`packs/${id}/manifest.json`))) };
   }
+  const forDevice = (manifest: ScannerPackManifest) =>
+    manifest.assets.filter(asset => !asset.platform || !storage.platform || asset.platform === storage.platform);
+  const stampPath = (id: string) => `packs/${id}/verified.stamp`;
+  const stampOf = (manifest: ScannerPackManifest) =>
+    `${manifest.id}:${manifest.assets.length}:${manifest.assets.reduce((n, a) => n + a.bytes, 0)}`;
   async function verify(id: string, manifest: ScannerPackManifest) {
-    for (const asset of manifest.assets) {
+    for (const asset of forDevice(manifest)) {
       const path = `packs/${id}/${asset.path}`;
       if ((await storage.stat(path))?.bytes !== asset.bytes || await storage.sha256(path) !== asset.sha256) {
+        throw new Error(`Le fichier ${asset.path} du pack est absent ou corrompu.`);
+      }
+    }
+    await storage.write(stampPath(id), stampOf(manifest));
+  }
+  /** Rehashing 1 GB on every launch delays the first scan by seconds. A pack whose
+   * hashes were verified on this device only needs its immutable sizes rechecked. */
+  async function verifyAtLaunch(id: string, manifest: ScannerPackManifest) {
+    const stamp = await storage.read(stampPath(id)).catch(() => null);
+    if (stamp !== stampOf(manifest)) return verify(id, manifest);
+    for (const asset of forDevice(manifest)) {
+      if ((await storage.stat(`packs/${id}/${asset.path}`))?.bytes !== asset.bytes) {
         throw new Error(`Le fichier ${asset.path} du pack est absent ou corrompu.`);
       }
     }
@@ -205,7 +226,7 @@ export function createScannerPacks(storage: PackStorage) {
     if (!a) return null;
     const pack = await load(a.active);
     if (!verified.has(a.active)) {
-      await verify(a.active, pack.manifest);
+      await verifyAtLaunch(a.active, pack.manifest);
       verified.add(a.active);
     }
     return { id: a.active, pack };
@@ -270,11 +291,20 @@ export function createScannerPacks(storage: PackStorage) {
           await storage.mkdir(working);
           // This is a small fresh manifest, never a large downloaded asset.
           await storage.write(`${working}/manifest.json`, manifestText);
-          const total = manifest.assets.reduce((n, a) => n + a.bytes, 0);
+          const assets = forDevice(manifest);
+          const total = assets.reduce((n, a) => n + a.bytes, 0);
+          // Unchanged files of the active release are copied locally instead of downloaded again.
+          const current = await activation();
+          const reusable = new Map<string, PackAsset>();
+          if (current) {
+            try {
+              for (const asset of (await load(current.active)).manifest.assets) reusable.set(asset.path, asset);
+            } catch { /* An unreadable active manifest only disables reuse. */ }
+          }
           const complete = new Set<string>();
           const durable = new Map<string, number>();
           let retained = 0;
-          for (const asset of manifest.assets) {
+          for (const asset of assets) {
             const path = `${working}/${asset.path}`;
             const present = await storage.stat(path);
             if (present) {
@@ -297,7 +327,7 @@ export function createScannerPacks(storage: PackStorage) {
           // bytes plus one download chunk need extra space. The old pack stays put.
           if (await storage.freeBytes() < total - retained + 8 * 1024 * 1024) throw new Error('Espace libre insuffisant pour reprendre ce pack en conservant la version actuelle.');
           let downloaded = retained;
-          for (const asset of manifest.assets) {
+          for (const asset of assets) {
             const path = `${working}/${asset.path}`;
             if (complete.has(asset.path)) {
               onProgress?.({ completed: downloaded, total, path: asset.path, phase: 'verifying' });
@@ -308,7 +338,10 @@ export function createScannerPacks(storage: PackStorage) {
             let received = prior;
             const downloading = () => onProgress?.({ completed: downloaded + received - prior, total, path: asset.path, phase: 'downloading' });
             downloading();
-            await storage.copyFrom(delivery ? deliverySource(delivery, asset.path) : packSourceUri(source, asset.path), path, bytes => {
+            const same = reusable.get(asset.path);
+            if (current && prior === 0 && same?.sha256 === asset.sha256 && same.bytes === asset.bytes)
+              await storage.copyFrom(uri(`packs/${current.active}/${asset.path}`), path);
+            else await storage.copyFrom(delivery ? deliverySource(delivery, asset.path) : packSourceUri(source, asset.path), path, bytes => {
               if (!Number.isFinite(bytes)) return;
               received = Math.max(received, Math.min(asset.bytes, Math.max(0, bytes)));
               downloading();
@@ -330,6 +363,7 @@ export function createScannerPacks(storage: PackStorage) {
           }
           const old = await activation();
           // A kill immediately after commit may leave the pending marker behind.
+          await storage.write(stampPath(id), stampOf(manifest));
           if (old?.active !== id) await commit(id, old?.active ?? null, (old?.generation ?? 0) + 1);
           verified.add(id);
           await storage.remove(`pending/${pending.hash}`);

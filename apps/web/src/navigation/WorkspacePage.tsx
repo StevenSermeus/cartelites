@@ -59,6 +59,7 @@ export function WorkspacePage({ id }: { id: PageId }) {
     case 'appearance':
     case 'grading':
     case 'finance':
+    case 'cardmarket':
       return <SettingsPage id={id} />;
     case 'purchaseContact':
     case 'purchaseCards':

@@ -10,9 +10,11 @@ export function RecordCard({
   value,
   onPress,
   leading,
+  trailing,
   checked,
 }: {
   leading?: ReactNode;
+  trailing?: ReactNode;
   checked?: boolean;
   title: string;
   description?: string;
@@ -76,6 +78,7 @@ export function RecordCard({
       {inline && (
         <Text style={{ color: colors.foreground, fontWeight: '700', fontSize: 15 }}>{value}</Text>
       )}
+      {trailing}
       {onPress && checked === undefined && <ChevronRight color={colors.muted} size={18} />}
     </Pressable>
   );

@@ -1,6 +1,6 @@
 import { dashboardFinanceTables } from '../../shared/dashboardFinance';
 import { cashbookTables } from '../../shared/cashbookSchema';
-import { marketTables } from '../../shared/marketCapture';
+import { marketTables, cardmarketRefreshTables } from '../../shared/marketCapture';
 import { catalogTables } from '../../shared/catalogSchema';
 import { activityTables } from '../../shared/itemActivity';
 import { defineSchema, defineTable } from 'convex/server';
@@ -77,6 +77,7 @@ export default defineSchema({
   ...dashboardFinanceTables,
   ...cashbookTables,
   ...marketTables,
+  ...cardmarketRefreshTables,
   ...catalogTables,
   ...activityTables,
   accounts: defineTable({

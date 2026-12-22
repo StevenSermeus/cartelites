@@ -14,9 +14,12 @@ public enum CardCorpusTensorRunner {
   }
   private static var mode = "cpu"
   private static var environment: ORTEnv?
-  private static var sessions: [SessionEntry] = [] // oldest first, at most two retained sessions
+  private static var sessions: [SessionEntry] = [] // oldest first
   private static var history: [(String, [String: Any])] = []
-  private static let modelBudget: Int64 = 128 * 1024 * 1024
+  // A photo scan alternates six networks per card; fewer slots recreate sessions on every card.
+  private static let maxSessions = 8
+  private static let modelBudget: Int64 = 512 * 1024 * 1024
+  private static let threads = Int32(max(1, min(4, ProcessInfo.processInfo.activeProcessorCount)))
   private static func now() -> Double { ProcessInfo.processInfo.systemUptime * 1000 }
 
   public static func configureExecution(_ requested: String) throws {
@@ -37,7 +40,7 @@ public enum CardCorpusTensorRunner {
     #endif
     return ["platform": "ios", "mode": mode, "deviceKind": deviceKind,
       "availableProviders": ["CPUExecutionProvider"] + (ORTIsCoreMLExecutionProviderAvailable() ? ["CoreMLExecutionProvider"] : []),
-      "cachedSessions": sessions.count, "maxCachedSessions": 2,
+      "cachedSessions": sessions.count, "maxCachedSessions": maxSessions,
       "cachedModelBytes": sessions.reduce(Int64(0)) { $0 + $1.bytes }, "maxCachedModelBytes": modelBudget,
       "cacheBudgetScope": "ONNX file bytes, not measured resident memory",
       "autoPolicy": "CPU until per-model physical-device speed and parity validation",
@@ -49,7 +52,8 @@ public enum CardCorpusTensorRunner {
     if environment == nil { environment = try ORTEnv(loggingLevel: .warning) }
     func create(_ coreML: Bool) throws -> ORTSession {
       let options = try ORTSessionOptions()
-      try options.setIntraOpNumThreads(2)
+      try options.setIntraOpNumThreads(threads)
+      try options.setGraphOptimizationLevel(.all)
       if coreML {
         // Generic provider API is preferred by ORT >= 1.20. ALL permits CPU too;
         // registration does not establish graph placement or GPU/ANE execution.
@@ -73,7 +77,7 @@ public enum CardCorpusTensorRunner {
   private static func retain(_ entry: SessionEntry) {
     guard entry.bytes <= modelBudget else { return }
     sessions.removeAll { $0.key == entry.key }
-    while !sessions.isEmpty && (sessions.count >= 2 || sessions.reduce(Int64(0), { $0 + $1.bytes }) + entry.bytes > modelBudget) {
+    while !sessions.isEmpty && (sessions.count >= maxSessions || sessions.reduce(Int64(0), { $0 + $1.bytes }) + entry.bytes > modelBudget) {
       sessions.removeFirst()
     }
     sessions.append(entry)
@@ -93,6 +97,46 @@ public enum CardCorpusTensorRunner {
     if let error = error { value["error"] = error }
     history.removeAll { $0.0 == entry.key }; history.append((entry.key, value))
     if history.count > 16 { history.removeFirst(history.count - 16) }
+  }
+
+  // CPU sessions accept any shape; Core ML compiles per static shape, so only it keys on shape.
+  private static func sessionKey(_ path: String, _ bytes: Int64, _ modified: Double, _ shape: [Int]) -> String {
+    mode == "cpu" ? "\(path)|\(bytes)|\(modified)|\(mode)" : "\(path)|\(bytes)|\(modified)|\(shape)|\(mode)"
+  }
+
+  /// Creates and caches the session, then runs one zero tensor so allocator arenas exist before the first scan.
+  public static func warm(modelPath: String, shape: [Int], inputName: String) throws -> [String: Any] {
+    inferenceLock.lock(); defer { inferenceLock.unlock() }
+    let model = try CardCorpusPhotoGeometry.local(modelPath)
+    guard !shape.isEmpty else { throw NSError(domain: "CardCorpusRuntime", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid tensor shape"]) }
+    var count = 1
+    for size in shape {
+      guard size > 0, size <= 16_000_000, count <= 16_000_000 / size else {
+        throw NSError(domain: "CardCorpusRuntime", code: 2, userInfo: [NSLocalizedDescriptionKey: "Invalid tensor shape \(shape)"])
+      }
+      count *= size
+    }
+    let attributes = try FileManager.default.attributesOfItem(atPath: model.path)
+    let bytes = (attributes[.size] as? NSNumber)?.int64Value ?? 0
+    let modified = (attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
+    let key = sessionKey(model.path, bytes, modified, shape)
+    if sessions.contains(where: { $0.key == key }) { return ["model": model.lastPathComponent, "cached": true] }
+    let start = now()
+    while !sessions.isEmpty && (sessions.count >= maxSessions || sessions.reduce(Int64(0), { $0 + $1.bytes }) + bytes > modelBudget) {
+      sessions.removeFirst()
+    }
+    let entry = try makeSession(model: model, key: key, bytes: bytes, accelerated: mode == "accelerated")
+    retain(entry)
+    let zeros = NSMutableData(length: count * 4)!
+    let value = try ORTValue(tensorData: zeros, elementType: .float, shape: shape.map { NSNumber(value: $0) })
+    do { _ = try entry.session.run(withInputs: [inputName: value], outputNames: Set(try entry.session.outputNames()), runOptions: nil) }
+    catch { sessions.removeAll { $0.key == key }; throw error }
+    return ["model": model.lastPathComponent, "cached": false, "warmMs": now() - start]
+  }
+
+  public static func releaseMemory() {
+    inferenceLock.lock(); defer { inferenceLock.unlock() }
+    sessions.removeAll()
   }
 
   public static func runTensor(modelPath: String, inputPath: String, shape: [Int], inputName: String) throws -> [[String: Any]] {
@@ -135,14 +179,14 @@ public enum CardCorpusTensorRunner {
       let modelAttributes = try FileManager.default.attributesOfItem(atPath: model.path)
       let modelBytes = (modelAttributes[.size] as? NSNumber)?.int64Value ?? 0
       let modified = (modelAttributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0
-      let key = "\(model.path)|\(modelBytes)|\(modified)|\(shape)|\(mode)"
+      let key = sessionKey(model.path, modelBytes, modified, shape)
       var hit = false
       var entry: SessionEntry
       if let index = sessions.firstIndex(where: { $0.key == key }) {
         entry = sessions.remove(at: index); sessions.append(entry); hit = true
       } else {
         // Evict before creating another session, not only after its allocation.
-        while !sessions.isEmpty && (sessions.count >= 2 || sessions.reduce(Int64(0), { $0 + $1.bytes }) + modelBytes > modelBudget) {
+        while !sessions.isEmpty && (sessions.count >= maxSessions || sessions.reduce(Int64(0), { $0 + $1.bytes }) + modelBytes > modelBudget) {
           sessions.removeFirst()
         }
         entry = try makeSession(model: model, key: key, bytes: modelBytes, accelerated: mode == "accelerated")

@@ -1,6 +1,33 @@
 import { defineTable } from 'convex/server';
 import { v } from 'convex/values';
 const nullableText = v.union(v.string(), v.null());
+const diagnosticSummaryValidator = v.object({
+  generation: v.number(),
+  mode: v.union(v.literal('anonymous'), v.literal('authenticated')),
+  sampleCount: v.number(),
+  createdAt: v.number(),
+  startedAt: v.union(v.number(), v.null()),
+  completedAt: v.union(v.number(), v.null()),
+  state: v.union(v.literal('completed'), v.literal('expired')),
+  outcome: v.union(
+    v.literal('completed'),
+    v.literal('rate_limited'),
+    v.literal('challenge'),
+    v.literal('login_needed'),
+    v.literal('session_mismatch'),
+    v.literal('unavailable'),
+    v.literal('timeout'),
+    v.literal('lease_lost'),
+    v.null(),
+  ),
+  requests: v.union(v.number(), v.null()),
+  successful: v.union(v.number(), v.null()),
+  lastHttpStatus: v.union(v.number(), v.null()),
+  elapsedMs: v.union(v.number(), v.null()),
+  observedIntervalMs: v.union(v.number(), v.null()),
+  requestIntervalMs: v.union(v.number(), v.null()),
+  retryAt: v.union(v.number(), v.null()),
+});
 export const offerValidator = v.object({
   listingId: v.string(),
   priceMinor: v.number(),
@@ -67,7 +94,12 @@ export const marketTables = {
   })
     .index('by_hash', ['tokenHash'])
     .index('by_actor', ['actor'])
-    .index('by_actor_active', ['actor', 'sessionVersion', 'revokedAt', 'expiresAt']),
+    .index('by_actor_active', [
+      'actor',
+      'sessionVersion',
+      'revokedAt',
+      'expiresAt',
+    ]),
   marketProducts: defineTable({
     source: v.literal('cardmarket'),
     key: v.string(),
@@ -81,7 +113,11 @@ export const marketTables = {
     productId: v.id('marketProducts'),
     catalogCardId: v.optional(v.string()),
     catalogPrintingId: v.optional(v.string()),
-    status: v.union(v.literal('unknown'), v.literal('verified'), v.literal('ambiguous')),
+    status: v.union(
+      v.literal('unknown'),
+      v.literal('verified'),
+      v.literal('ambiguous'),
+    ),
     evidence: v.string(),
     actor: v.string(),
     createdAt: v.number(),
@@ -137,13 +173,323 @@ export const marketTables = {
     .index('by_capture', ['captureId'])
     .index('by_listing_time', ['listingId', 'observedAt'])
     .index('by_product_time', ['productId', 'observedAt'])
-    .index('by_dimensions_time', ['productId', 'condition', 'language', 'currency', 'observedAt']),
+    .index('by_dimensions_time', [
+      'productId',
+      'condition',
+      'language',
+      'currency',
+      'observedAt',
+    ]),
+};
+
+/** Durable Cardmarket cache/queue. Listing details exist only in the replaceable current set. */
+const cmCoverage = v.union(
+  v.literal('top_k_verified'),
+  v.literal('exhausted'),
+  v.literal('partial'),
+);
+export const cardmarketRefreshTables = {
+  marketRefreshProfiles: defineTable({
+    key: v.string(),
+    productId: v.id('marketProducts'),
+    productUrl: v.string(),
+    cardName: v.string(),
+    language: v.string(),
+    finish: v.string(),
+    flags: v.array(v.string()),
+    currency: v.literal('EUR'),
+    finishEvidence: v.union(
+      v.literal('unknown'),
+      v.literal('catalogue_printing'),
+    ),
+    countryPolicy: v.union(v.literal('be_fr'), v.literal('all')),
+    policyVersion: v.literal(1),
+    mappingState: v.union(v.literal('verified'), v.literal('mapping_required')),
+    activeInterestCount: v.number(),
+    lastInterestAt: v.number(),
+  })
+    .index('by_key', ['key'])
+    .index('by_interest', ['activeInterestCount', 'lastInterestAt'])
+    .index('by_product', ['productId']),
+  marketStockInterests: defineTable({
+    profileId: v.id('marketRefreshProfiles'),
+    ownerId: v.string(),
+    sourceModel: v.union(v.literal('legacy'), v.literal('canonical')),
+    stockKey: v.string(),
+    quantity: v.number(),
+    updatedAt: v.number(),
+    reconcileGeneration: v.optional(v.number()),
+    active: v.boolean(),
+  })
+    .index('by_stock', ['sourceModel', 'stockKey'])
+    .index('by_profile', ['profileId', 'active'])
+    .index('by_owner', ['ownerId', 'active'])
+    .index('by_active_updated', ['active', 'updatedAt'])
+    .index('by_model_active_updated', ['sourceModel', 'active', 'updatedAt'])
+    .index('by_model_active_generation', [
+      'sourceModel',
+      'active',
+      'reconcileGeneration',
+    ]),
+  marketRefreshTargets: defineTable({
+    profileId: v.id('marketRefreshProfiles'),
+    condition: v.string(),
+    dueAt: v.number(),
+    nextRetryAt: v.number(),
+    activeJobId: v.optional(v.id('marketRefreshJobs')),
+    fence: v.number(),
+    retryCount: v.optional(v.number()),
+    partialRetryCount: v.optional(v.number()),
+    partialWindowAt: v.optional(v.number()),
+    lastAdequateAt: v.optional(v.number()),
+    lastAttemptAt: v.optional(v.number()),
+    lastError: v.optional(v.string()),
+    lastJobId: v.optional(v.id('marketRefreshJobs')),
+    lastJobState: v.optional(
+      v.union(
+        v.literal('queued'),
+        v.literal('running'),
+        v.literal('succeeded'),
+        v.literal('partial'),
+        v.literal('failed'),
+        v.literal('blocked_access'),
+        v.literal('cancelled'),
+      ),
+    ),
+    lastJobCompletedAt: v.optional(v.number()),
+    lastUsedAt: v.number(),
+    active: v.boolean(),
+  })
+    .index('by_profile_condition', ['profileId', 'condition'])
+    .index('by_due', ['active', 'dueAt'])
+    .index('by_retry', ['active', 'nextRetryAt']),
+  marketRefreshJobs: defineTable({
+    targetId: v.id('marketRefreshTargets'),
+    state: v.union(
+      v.literal('queued'),
+      v.literal('running'),
+      v.literal('succeeded'),
+      v.literal('partial'),
+      v.literal('failed'),
+      v.literal('blocked_access'),
+      v.literal('cancelled'),
+    ),
+    priority: v.number(),
+    createdAt: v.number(),
+    eligibleAt: v.number(),
+    attempts: v.number(),
+    workerId: v.optional(v.string()),
+    requestCount: v.optional(v.number()),
+    token: v.optional(v.string()),
+    leaseUntil: v.optional(v.number()),
+    startedAt: v.optional(v.number()),
+    completedAt: v.optional(v.number()),
+    errorCode: v.optional(v.string()),
+    receipt: v.optional(v.string()),
+  })
+    .index('by_state_eligible', ['state', 'eligibleAt'])
+    .index('by_target_created', ['targetId', 'createdAt'])
+    .index('by_completed', ['completedAt'])
+    .index('by_priority_state_eligible', ['priority', 'state', 'eligibleAt']),
+  marketProviderControl: defineTable({
+    key: v.literal('cardmarket'),
+    leaseToken: v.optional(v.string()),
+    leaseOwner: v.optional(v.string()),
+    leaseUntil: v.optional(v.number()),
+    nextRequestAt: v.number(),
+    cooldownUntil: v.number(),
+    lastRequestAt: v.optional(v.number()),
+    sessionState: v.union(
+      v.literal('unknown'),
+      v.literal('ready'),
+      v.literal('login_needed'),
+      v.literal('challenge'),
+    ),
+    windowStart: v.number(),
+    windowCount: v.number(),
+    claimCount: v.optional(v.number()),
+    fairnessWindowAt: v.optional(v.number()),
+    scheduledRequestCount: v.optional(v.number()),
+    interactiveRequestCount: v.optional(v.number()),
+    requestIntervalMs: v.optional(v.number()),
+    settingsUpdatedAt: v.optional(v.number()),
+    schedulingMode: v.optional(
+      v.union(v.literal('balanced'), v.literal('convention')),
+    ),
+  }).index('by_key', ['key']),
+  marketWorkerSessions: defineTable({
+    workerId: v.string(),
+    accountId: v.optional(v.string()),
+    accountToken: v.optional(v.string()),
+    state: v.union(
+      v.literal('unknown'),
+      v.literal('anonymous'),
+      v.literal('ready'),
+      v.literal('login_needed'),
+      v.literal('challenge'),
+    ),
+    updatedAt: v.number(),
+  })
+    .index('by_worker', ['workerId'])
+    .index('by_account', ['accountId', 'workerId']),
+  marketWorkerAccounts: defineTable({
+    accountId: v.string(),
+    leaseOwner: v.optional(v.string()),
+    leaseToken: v.optional(v.string()),
+    leaseUntil: v.optional(v.number()),
+    fence: v.number(),
+    blockedState: v.optional(
+      v.union(v.literal('login_needed'), v.literal('challenge')),
+    ),
+    updatedAt: v.number(),
+  })
+    .index('by_account', ['accountId'])
+    .index('by_lease', ['leaseUntil']),
+  marketWorkerAccountAssignments: defineTable({
+    workerId: v.string(),
+    accountId: v.string(),
+    assignedAt: v.number(),
+  })
+    .index('by_worker', ['workerId'])
+    .index('by_account', ['accountId']),
+  marketWorkerCredentials: defineTable({
+    key: v.literal('cardmarket'),
+    revision: v.number(),
+    accounts: v.array(
+      v.object({
+        accountId: v.string(),
+        version: v.literal(1),
+        keyId: v.string(),
+        iv: v.string(),
+        tag: v.string(),
+        ciphertext: v.string(),
+      }),
+    ),
+    updatedAt: v.number(),
+  }).index('by_key', ['key']),
+  marketCardmarketDiagnostic: defineTable({
+    key: v.literal('cardmarket'),
+    generation: v.number(),
+    state: v.union(
+      v.literal('queued'),
+      v.literal('running'),
+      v.literal('completed'),
+      v.literal('expired'),
+    ),
+    mode: v.union(v.literal('anonymous'), v.literal('authenticated')),
+    sampleCount: v.number(),
+    createdAt: v.number(),
+    startedAt: v.optional(v.number()),
+    completedAt: v.optional(v.number()),
+    deadlineAt: v.optional(v.number()),
+    workerId: v.optional(v.string()),
+    accountId: v.optional(v.string()),
+    accountToken: v.optional(v.string()),
+    leaseToken: v.optional(v.string()),
+    leaseUntil: v.optional(v.number()),
+    requestIntervalMs: v.optional(v.number()),
+    fence: v.number(),
+    outcome: v.optional(
+      v.union(
+        v.literal('completed'),
+        v.literal('rate_limited'),
+        v.literal('challenge'),
+        v.literal('login_needed'),
+        v.literal('session_mismatch'),
+        v.literal('unavailable'),
+        v.literal('timeout'),
+        v.literal('lease_lost'),
+      ),
+    ),
+    requests: v.optional(v.number()),
+    successful: v.optional(v.number()),
+    lastHttpStatus: v.optional(v.number()),
+    elapsedMs: v.optional(v.number()),
+    observedIntervalMs: v.optional(v.number()),
+    retryAt: v.optional(v.number()),
+    lastAnonymous: v.optional(diagnosticSummaryValidator),
+    lastAuthenticated: v.optional(diagnosticSummaryValidator),
+  }).index('by_key', ['key']),
+  marketOnDemandQuota: defineTable({
+    key: v.string(),
+    ownerId: v.string(),
+    day: v.string(),
+    targets: v.number(),
+    updatedAt: v.number(),
+  })
+    .index('by_key', ['key'])
+    .index('by_updated', ['updatedAt']),
+  marketCurrentOffers: defineTable({
+    targetId: v.id('marketRefreshTargets'),
+    offers: v.array(
+      v.object({
+        listingId: v.string(),
+        priceMinor: v.number(),
+        sellerName: v.string(),
+        sellerCountry: v.union(v.string(), v.null()),
+        sellerSalesCount: v.union(v.number(), v.null()),
+        sellerSalesDisplay: v.union(v.string(), v.null()),
+        comment: v.union(v.string(), v.null()),
+        commentTruncated: v.boolean(),
+        quantity: v.union(v.number(), v.null()),
+      }),
+    ),
+    observedAt: v.number(),
+    receivedAt: v.number(),
+    coverage: cmCoverage,
+    firstPriceVerified: v.boolean(),
+    parserVersion: v.string(),
+    limitation: v.union(v.string(), v.null()),
+  }).index('by_target', ['targetId']),
+  marketPriceDaily: defineTable({
+    targetId: v.id('marketRefreshTargets'),
+    day: v.string(),
+    observedAt: v.number(),
+    firstPriceMinor: v.union(v.number(), v.null()),
+    sampleCount: v.number(),
+    coverage: cmCoverage,
+    firstPriceVerified: v.boolean(),
+  })
+    .index('by_target_day', ['targetId', 'day'])
+    .index('by_day', ['day']),
+  marketRefreshMaintenance: defineTable({
+    key: v.string(),
+    cursor: v.union(v.string(), v.null()),
+    phase: v.optional(v.union(v.literal('scan'), v.literal('deactivate'))),
+    generation: v.optional(v.number()),
+    startedAt: v.optional(v.number()),
+    updatedAt: v.number(),
+    processed: v.number(),
+  }).index('by_key', ['key']),
+  marketMappingRequirements: defineTable({
+    key: v.string(),
+    sourceModel: v.union(v.literal('legacy'), v.literal('canonical')),
+    stockKey: v.string(),
+    ownerId: v.string(),
+    cardName: v.string(),
+    catalogueKey: v.string(),
+    language: v.union(v.string(), v.null()),
+    reason: v.union(
+      v.literal('missing_language'),
+      v.literal('unsupported_catalogue'),
+      v.literal('unmapped'),
+      v.literal('ambiguous'),
+      v.literal('not_raw_card'),
+    ),
+    updatedAt: v.number(),
+  })
+    .index('by_key', ['key'])
+    .index('by_owner', ['ownerId'])
+    .index('by_updated', ['updatedAt']),
 };
 const fail = () => {
   throw new Error('INVALID_MARKET_CAPTURE');
 };
 const text = (x: unknown, max: number) =>
-  typeof x === 'string' && x.length > 0 && x.length <= max && !/[\x00-\x1f]/.test(x);
+  typeof x === 'string' &&
+  x.length > 0 &&
+  x.length <= max &&
+  !/[\x00-\x1f]/.test(x);
 const integer = (x: unknown, min: number, max: number) =>
   typeof x === 'number' && Number.isSafeInteger(x) && x >= min && x <= max;
 function keys(value: unknown, expected: string[]) {
@@ -177,7 +523,10 @@ export function productKey(value: string) {
     fail();
   return url.pathname.replace(/^\/[a-z]{2}\//, '/').replace(/\/$/, '');
 }
-export function validateCapture(value: unknown, now: number): asserts value is Capture {
+export function validateCapture(
+  value: unknown,
+  now: number,
+): asserts value is Capture {
   keys(value, [
     'requestId',
     'productUrl',
@@ -257,19 +606,26 @@ export function validateCapture(value: unknown, now: number): asserts value is C
 async function account(ctx: any, actor: string) {
   const id = ctx.db.normalizeId('accounts', actor),
     a = id ? await ctx.db.get(id) : null;
-  if (!a || a.disabledAt !== undefined) throw new Error('INVALID_MARKET_CREDENTIAL');
+  if (!a || a.disabledAt !== undefined)
+    throw new Error('INVALID_MARKET_CREDENTIAL');
   return a;
 }
 export async function issueCredential(
   ctx: any,
-  args: { actor: string; tokenHash: string; label: string; expiresAt: number | null },
+  args: {
+    actor: string;
+    tokenHash: string;
+    label: string;
+    expiresAt: number | null;
+  },
 ) {
   const now = Date.now(),
     a = await account(ctx, args.actor);
   if (
     !/^[a-f0-9]{64}$/.test(args.tokenHash) ||
     !text(args.label, 80) ||
-    (args.expiresAt !== null && !integer(args.expiresAt, now + 1000, now + 90 * 86400000))
+    (args.expiresAt !== null &&
+      !integer(args.expiresAt, now + 1000, now + 90 * 86400000))
   )
     throw new Error('INVALID_MARKET_CREDENTIAL');
   const active = await ctx.db
@@ -292,7 +648,8 @@ export async function issueCredential(
         .eq('expiresAt', null),
     )
     .take(100);
-  if (active.length + lifetime.length >= 100) throw new Error('MARKET_CREDENTIAL_LIMIT');
+  if (active.length + lifetime.length >= 100)
+    throw new Error('MARKET_CREDENTIAL_LIMIT');
   return ctx.db.insert('marketCredentials', {
     ...args,
     scope: 'market:capture',
@@ -302,11 +659,15 @@ export async function issueCredential(
     windowCount: 0,
   });
 }
-export async function revokeCredential(ctx: any, args: { actor: string; credentialId: string }) {
+export async function revokeCredential(
+  ctx: any,
+  args: { actor: string; credentialId: string },
+) {
   await account(ctx, args.actor);
   const id = ctx.db.normalizeId('marketCredentials', args.credentialId),
     row = id ? await ctx.db.get(id) : null;
-  if (!row || row.actor !== args.actor) throw new Error('MARKET_CREDENTIAL_NOT_FOUND');
+  if (!row || row.actor !== args.actor)
+    throw new Error('MARKET_CREDENTIAL_NOT_FOUND');
   if (!row.revokedAt) await ctx.db.patch(row._id, { revokedAt: Date.now() });
   return { revoked: true };
 }
@@ -335,13 +696,20 @@ export async function listCredentials(
     nextCursor: result.isDone ? null : result.continueCursor,
   };
 }
-export async function deleteCredential(ctx: any, args: { actor: string; credentialId: string }) {
+export async function deleteCredential(
+  ctx: any,
+  args: { actor: string; credentialId: string },
+) {
   await account(ctx, args.actor);
   const id = ctx.db.normalizeId('marketCredentials', args.credentialId),
     row = id ? await ctx.db.get(id) : null;
-  if (!row || row.actor !== args.actor) throw new Error('MARKET_CREDENTIAL_NOT_FOUND');
+  if (!row || row.actor !== args.actor)
+    throw new Error('MARKET_CREDENTIAL_NOT_FOUND');
   if (row.deletedAt === undefined)
-    await ctx.db.patch(row._id, { deletedAt: Date.now(), revokedAt: row.revokedAt ?? Date.now() });
+    await ctx.db.patch(row._id, {
+      deletedAt: Date.now(),
+      revokedAt: row.revokedAt ?? Date.now(),
+    });
   return { deleted: true };
 }
 export async function ingestCapture(
@@ -375,7 +743,11 @@ export async function ingestCapture(
       .unique();
   if (prior) {
     if (prior.digest !== args.digest) throw new Error('MARKET_RETRY_CONFLICT');
-    return { captureId: prior._id, replayed: true, observations: prior.offerCount };
+    return {
+      captureId: prior._id,
+      replayed: true,
+      observations: prior.offerCount,
+    };
   }
   const count = now - credential.windowAt >= 60000 ? 0 : credential.windowCount;
   if (count >= 30) throw new Error('MARKET_RATE_LIMIT');
@@ -436,7 +808,8 @@ export async function ingestCapture(
         q.eq('source', 'cardmarket').eq('externalId', offer.listingId),
       )
       .unique();
-    if (listing && listing.productId !== product._id) throw new Error('MARKET_LISTING_CONFLICT');
+    if (listing && listing.productId !== product._id)
+      throw new Error('MARKET_LISTING_CONFLICT');
     if (!listing) {
       const id = await ctx.db.insert('marketListings', {
         source: 'cardmarket',

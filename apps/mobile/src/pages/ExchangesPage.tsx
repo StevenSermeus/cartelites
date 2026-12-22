@@ -11,8 +11,10 @@ import {
   type ExchangeDraftLine,
   type ExchangeLine,
   emptyExchangeLine,
-  exchangeLinePayload,
+  exchangeComplement,
+  exchangeLinesPayload,
   exchangeTotals,
+  updateExchangeDraftLine,
 } from '../../../../packages/domain/src/exchange';
 import type { BusinessLanguage } from '../../../../packages/domain/src/scannerLanguages';
 import { captureAccountScope } from '../auth/session';
@@ -70,7 +72,7 @@ export function ExchangesPage() {
   }
   const total = (rows: ExchangeDraftLine[]) => {
     try {
-      return rows.reduce((sum, row) => sum + exchangeLinePayload(row).valueCents, 0);
+      return exchangeLinesPayload(rows).reduce((sum, row) => sum + row.valueCents, 0);
     } catch {
       return null;
     }
@@ -86,6 +88,7 @@ export function ExchangesPage() {
   const [direction, setDirection] = useState<Exchange['direction']>('none');
   const [cash, setCash] = useState('0.00'),
     [bank, setBank] = useState('0.00');
+  const [paymentEdited, setPaymentEdited] = useState(false);
   const [review, setReview] = useState<Payload | null>(null),
     [error, setError] = useState(''),
     [busy, setBusy] = useState(false);
@@ -152,6 +155,7 @@ export function ExchangesPage() {
             setDirection('none');
             setCash('0.00');
             setBank('0.00');
+            setPaymentEdited(false);
             history.reload();
           }
           previous = current;
@@ -171,6 +175,23 @@ export function ExchangesPage() {
   }, [history.reload]);
   const givenValue = total(outgoing),
     receivedValue = total(incoming);
+  useEffect(() => {
+    if (paymentEdited || givenValue === null || receivedValue === null) return;
+    const expected = exchangeComplement(givenValue, receivedValue);
+    setDirection(expected.direction);
+    setCash(moneyDraft(expected.cents));
+    setBank('0.00');
+  }, [givenValue, receivedValue, paymentEdited]);
+  let paymentGap: number | null = null;
+  try {
+    if (givenValue !== null && receivedValue !== null) {
+      const paid = direction === 'none' ? 0 : moneyInput(cash) + moneyInput(bank);
+      paymentGap =
+        givenValue +
+        (direction === 'paid' ? paid : 0) -
+        (receivedValue + (direction === 'received' ? paid : 0));
+    }
+  } catch {}
   const pending = attempt ? (JSON.parse(attempt.body) as Payload) : null;
   function prepare() {
     setError('');
@@ -181,8 +202,8 @@ export function ExchangesPage() {
       const payload = {
         representative: companyClient ? representative : undefined,
         sellerId,
-        outgoing: outgoing.map(exchangeLinePayload),
-        incoming: incoming.map(exchangeLinePayload),
+        outgoing: exchangeLinesPayload(outgoing),
+        incoming: exchangeLinesPayload(incoming),
         direction,
         cashCents: direction === 'none' ? 0 : moneyInput(cash),
         bankCents: direction === 'none' ? 0 : moneyInput(bank),
@@ -227,6 +248,7 @@ export function ExchangesPage() {
       setDirection('none');
       setCash('0.00');
       setBank('0.00');
+      setPaymentEdited(false);
       history.reload();
       stock.reload();
     } catch (e) {
@@ -266,8 +288,15 @@ export function ExchangesPage() {
     value: string,
   ) =>
     (side === 'outgoing' ? setOutgoing : setIncoming)((rows) =>
-      rows.map((l, i) => (i === index ? { ...l, [field]: value } : l)),
+      rows.map((l, i) => (i === index ? updateExchangeDraftLine(l, field, value) : l)),
     );
+  const tradeDisplay = (rows: ExchangeDraftLine[], index: number) => {
+    try {
+      return moneyDraft(exchangeLinesPayload(rows)[index].valueCents);
+    } catch {
+      return '';
+    }
+  };
   const panel = {
     padding: 16,
     gap: 12,
@@ -363,7 +392,7 @@ export function ExchangesPage() {
             label="Valeur de trade du lot (€)"
             keyboardType="decimal-pad"
             editable={!line.estimate}
-            value={line.estimate ? tradeDisplay(line) : line.value}
+            value={line.estimate ? tradeDisplay(incoming, index) : line.value}
             onChangeText={(v) => update(side, index, 'value', v)}
           />
           {side === 'incoming' && (
@@ -635,6 +664,7 @@ export function ExchangesPage() {
                           series: item.series ?? '',
                           identifier: item.identifier ?? '',
                           catalogueImageUrl: item.catalogueImageUrl,
+                          unitPriceCents: item.askingPriceCents ?? undefined,
                           value:
                             item.askingPriceCents == null ? '' : moneyDraft(item.askingPriceCents),
                         },
@@ -663,7 +693,7 @@ export function ExchangesPage() {
                 description={`${line.quantity} × ${line.productType === 'sealed' ? 'Scellé' : line.productType === 'other' ? 'Autre' : 'Carte'} · ${[line.series, line.identifier].filter(Boolean).join(' · ')}`}
                 value={
                   line.estimate
-                    ? `${tradeDisplay(line)} €`
+                    ? `${tradeDisplay(incoming, index)} €`
                     : line.value
                       ? `${line.value} €`
                       : 'Valeur à compléter'
@@ -721,7 +751,10 @@ export function ExchangesPage() {
               <Button
                 key={d}
                 variant={direction === d ? 'primary' : 'secondary'}
-                onPress={() => setDirection(d)}
+                onPress={() => {
+                  setPaymentEdited(true);
+                  setDirection(d);
+                }}
               >
                 <Button.Label>
                   {d === 'none'
@@ -738,15 +771,32 @@ export function ExchangesPage() {
                   label="Espèces (€)"
                   keyboardType="decimal-pad"
                   value={cash}
-                  onChangeText={setCash}
+                  onChangeText={(value) => {
+                    setPaymentEdited(true);
+                    setCash(value);
+                  }}
                 />
                 <Field
                   label="Virement (€)"
                   keyboardType="decimal-pad"
                   value={bank}
-                  onChangeText={setBank}
+                  onChangeText={(value) => {
+                    setPaymentEdited(true);
+                    setBank(value);
+                  }}
                 />
               </>
+            )}
+            {paymentGap !== null && paymentGap !== 0 && (
+              <Text accessibilityRole="alert" style={[text, { fontWeight: '700' }]}>
+                Écart restant : {money(Math.abs(paymentGap))} — ajustez le complément ou les valeurs
+                de trade.
+              </Text>
+            )}
+            {paymentEdited && (
+              <Button variant="secondary" onPress={() => setPaymentEdited(false)}>
+                <Button.Label>Reprendre le complément attendu</Button.Label>
+              </Button>
             )}
             <Text style={text}>
               Les montants saisis seront enregistrés comme effectivement payés ou reçus à la
@@ -854,14 +904,6 @@ export function ExchangesPage() {
     </ScreenLayout>
   );
 }
-function tradeDisplay(line: ExchangeDraftLine) {
-  try {
-    return moneyDraft(exchangeLinePayload(line).valueCents);
-  } catch {
-    return '';
-  }
-}
-
 function RepresentativeEditor({ exchange, onSaved }: { exchange: Exchange; onSaved: () => void }) {
   const [value, setValue] = useState(exchange.representative ?? { name: '', capacity: '' });
   const [busy, setBusy] = useState(false),

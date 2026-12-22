@@ -40,3 +40,8 @@ FROM dependencies AS convex-deploy
 WORKDIR /workspace/convex
 ENV CI=true
 CMD ["node", "../deploy/convex-deploy.mjs"]
+
+FROM dependencies AS cardmarket-scheduler
+WORKDIR /workspace
+USER node
+CMD ["node", "--import", "./apps/api/node_modules/tsx/dist/loader.mjs", "apps/api/scripts/cardmarket-scheduler.ts"]

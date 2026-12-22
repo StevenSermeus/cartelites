@@ -18,6 +18,7 @@ import { Pagination } from '../components/workspace/Pagination';
 import { LoadState } from '../components/workspace/LoadState';
 import { formatShopMoney } from '../theme/shopFormatting';
 import { InventoryManager } from '../features/inventory/InventoryManager';
+import { StockCardmarketLink } from '../features/stock/StockCardmarketLink';
 import { LabelsPage } from './LabelsPage';
 export function StockPage({ id = 'stock' }: { id?: 'stock' | 'inventory' | 'labels' }) {
   if (id === 'labels') return <LabelsPage />;
@@ -90,6 +91,7 @@ function StockList() {
               ? 'Prix à définir'
               : formatShopMoney(item.askingPriceCents / 100)
           }
+          trailing={<StockCardmarketLink item={item} compact />}
           onPress={() => navigation.navigate('StockDetail', { id: item._id })}
         />
       ))}

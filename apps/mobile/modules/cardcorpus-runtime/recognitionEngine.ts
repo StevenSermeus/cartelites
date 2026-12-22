@@ -22,6 +22,8 @@ import {
 export type RuntimePack = {
   catalogueVersion: string;
   models: Record<string, string>;
+  /** iOS: compiled Core ML models by network and exact input shape ("1x3x224x224"). */
+  coremlModels?: Record<string, Record<string, string>>;
   inputs?: Record<string, string>;
   index: {
     rowShards: string[];
@@ -52,12 +54,34 @@ export type RecognizedCard = {
   quality: 'sure' | 'unsure' | 'back';
   corners: number[][];
 };
-export type PhotoRecognition = { cards: RecognizedCard[]; width: number; height: number };
+export type RecognitionTimings = {
+  totalMs: number;
+  warmup: 'ready' | 'running' | 'cold';
+  stages: Array<{ stage: string; ms: number; count: number }>;
+};
+export type PhotoRecognition = {
+  cards: RecognizedCard[];
+  width: number;
+  height: number;
+  /** Present only for debug scans. */
+  timings?: RecognitionTimings;
+};
 export type PhotoInput = {
   photoUri: string;
   packRootUri: string;
   languages: string[];
   signal?: AbortSignal;
+  debug?: boolean;
+  /** Prefer the pack's Core ML models; any missing or failing shape runs on ONNX. */
+  coreml?: boolean;
+};
+const STAGE_LABELS: Record<string, string> = {
+  detector: 'détecteur',
+  matcher: 'empreinte visuelle',
+  languageClassifier: 'langue',
+  numberReader: 'lecture du numéro',
+  cornerReader: 'lecture du coin',
+  picker: 'variantes',
 };
 export type RecognitionDependencies = {
   native: CardCorpusRuntime;
@@ -69,8 +93,16 @@ export type RecognitionDependencies = {
   remove: (uri: string) => Promise<void>;
   verify: (input: {
     cropUri: string;
-    candidates: Array<{ handle: string; referenceUri?: string; holo?: boolean }>;
-  }) => Promise<{ scores: Record<string, number>; complete: boolean; warnings: string[] }>;
+    candidates: Array<{
+      handle: string;
+      referenceUri?: string;
+      holo?: boolean;
+    }>;
+  }) => Promise<{
+    scores: Record<string, number>;
+    complete: boolean;
+    warnings: string[];
+  }>;
 };
 type ReaderConfig = {
   charset: string;
@@ -121,36 +153,257 @@ function clampRegion(cx: number, cy: number, w: number, h: number): number[] {
     top = Math.max(0, cy - h / 2);
   return [left, top, Math.min(1, cx + w / 2) - left, Math.min(1, cy + h / 2) - top];
 }
-function numberRegions(config: ReaderConfig): number[][] {
-  const result: number[][] = [];
+/** Six central crops per slot are read first; the remaining crops only when those disagree.
+ * Both passes together cover exactly the original grid. */
+function taggedNumberRegions(config: ReaderConfig) {
+  const result: Array<{ region: number[]; quick: boolean }> = [];
   for (const slot of config.slots)
     for (const dy of [-0.025, -0.012, 0, 0.012, 0.025])
       for (const dx of [-0.04, 0, 0.04])
         for (const scale of [0.92, 1.12])
-          result.push(
-            clampRegion(slot.cx + dx, slot.cy + dy, slot.w * 1.55 * scale, slot.h * 2.1 * scale),
-          );
+          result.push({
+            region: clampRegion(
+              slot.cx + dx,
+              slot.cy + dy,
+              slot.w * 1.55 * scale,
+              slot.h * 2.1 * scale,
+            ),
+            quick: dx === 0 && Math.abs(dy) <= 0.012,
+          });
   return result;
 }
-function cornerRegions(config: ReaderConfig): number[][] {
-  const result: number[][] = [];
+function taggedCornerRegions(config: ReaderConfig) {
+  const dys = config.dy ?? [-0.008, 0, 0.008],
+    dxs = config.dx ?? [-0.03, -0.015, 0, 0.015, 0.03];
+  const middle = (values: number[], keep: number) => {
+    const start = Math.max(0, Math.floor((values.length - keep) / 2));
+    return new Set(values.slice(start, start + keep));
+  };
+  const quickDy = middle(dys, 1),
+    quickDx = middle(dxs, 3);
+  const result: Array<{ region: number[]; quick: boolean }> = [];
   for (const slot of config.slots)
-    for (const dy of config.dy ?? [-0.008, 0, 0.008])
-      for (const dx of config.dx ?? [-0.03, -0.015, 0, 0.015, 0.03])
+    for (const dy of dys)
+      for (const dx of dxs)
         for (const width of config.widths ?? [0.11, 0.14])
-          result.push(
-            clampRegion(slot.cx + dx, slot.cy + dy, width, slot.h * (config.height ?? 1.5)),
-          );
+          result.push({
+            region: clampRegion(slot.cx + dx, slot.cy + dy, width, slot.h * (config.height ?? 1.5)),
+            quick: quickDy.has(dy) && quickDx.has(dx),
+          });
   return result;
 }
-export function createPhotoRecognizer(
-  io: RecognitionDependencies,
-): (input: PhotoInput) => Promise<PhotoRecognition> {
+const splitRegions = (tagged: Array<{ region: number[]; quick: boolean }>) => ({
+  quick: tagged.filter((item) => item.quick).map((item) => item.region),
+  rest: tagged.filter((item) => !item.quick).map((item) => item.region),
+  total: tagged.length,
+});
+type PackContext = {
+  root: string;
+  pack: RuntimePack;
+  codes: Uint8Array;
+  heads: Record<string, number[] | number[][]>;
+  numberConfig: ReaderConfig;
+  cornerConfig: ReaderConfig;
+  // Metadata for returned neighbours only; a bounded LRU of shards survives between scans.
+  shards: Map<number, IndexRow[]>;
+  // Rows returned by the native shard reader.
+  rows: Map<number, IndexRow>;
+  pickerRows?: Promise<Array<{ print: string; group: string }>>;
+  // Per language selection; a few are kept so a background warm-up never deletes a scan's mask.
+  masks: Map<string, Promise<string>>;
+};
+export type PhotoRecognizer = ((input: PhotoInput) => Promise<PhotoRecognition>) & {
+  /** Loads pack metadata, the language mask, every network session and the index ahead of a scan. */
+  warm(input: { packRootUri: string; languages: string[]; coreml?: boolean }): Promise<void>;
+};
+export function createPhotoRecognizer(io: RecognitionDependencies): PhotoRecognizer {
   let busy = false;
-  return async ({ photoUri, packRootUri, languages, signal }) => {
+  let context: { root: string; value: Promise<PackContext> } | undefined;
+  const warming = new Map<string, Promise<void>>();
+  const warmed = new Set<string>();
+  const warmKey = (root: string, languages: string[]) =>
+    `${root}|${[...new Set(languages.map(languageCode))].sort().join(',')}`;
+  async function readContext(root: string): Promise<PackContext> {
+    const pack = await io.readJson<RuntimePack>(path(root, 'runtime.json'));
+    if (pack.index.dimensions !== 512 || !pack.catalogueVersion)
+      throw Error('Pack de reconnaissance incompatible');
+    if (
+      !Array.isArray(pack.index.rowShards) ||
+      !Number.isSafeInteger(pack.index.rowsPerShard) ||
+      pack.index.rowsPerShard < 1 ||
+      pack.index.rowsPerShard > 2048 ||
+      !Number.isSafeInteger(pack.index.count) ||
+      pack.index.count < 1 ||
+      pack.index.rowShards.length !== Math.ceil(pack.index.count / pack.index.rowsPerShard)
+    )
+      throw Error('Ce pack utilise un ancien index. Installez la version mobile segmentée.');
+    const [codes, heads, numberConfig, cornerConfig] = await Promise.all([
+      io.readBytes(path(root, pack.index.languageCodes)),
+      io.readJson<Record<string, number[] | number[][]>>(path(root, pack.heads)),
+      io.readJson<ReaderConfig>(path(root, pack.numberReader)),
+      io.readJson<ReaderConfig>(path(root, pack.cornerReader)),
+    ]);
+    if (codes.length !== pack.index.count) throw Error('Masque de langue incompatible');
+    return {
+      root,
+      pack,
+      codes,
+      heads,
+      numberConfig,
+      cornerConfig,
+      shards: new Map(),
+      rows: new Map(),
+      masks: new Map(),
+    };
+  }
+  function contextFor(root: string): Promise<PackContext> {
+    if (context?.root === root) return context.value;
+    const previous = context?.value;
+    const value = readContext(root);
+    context = { root, value };
+    // A failed read must not poison later scans; an abandoned pack's mask is cache garbage.
+    value.catch(() => {
+      if (context?.value === value) context = undefined;
+    });
+    void previous
+      ?.then((old) => Promise.all([...old.masks.values()].map((uri) => uri.then(io.remove))))
+      .catch(() => {});
+    return value;
+  }
+  function maskFor(ctx: PackContext, languages: string[]): Promise<string> {
+    const allowed = new Set(languages.map(languageCode));
+    const key = [...allowed].sort().join(',');
+    const existing = ctx.masks.get(key);
+    if (existing) {
+      ctx.masks.delete(key);
+      ctx.masks.set(key, existing);
+      return existing;
+    }
+    const uri = io.writeBytes(
+      Uint8Array.from(ctx.codes, (code) =>
+        code !== 255 && allowed.has(languageCode(ctx.pack.index.languages[code] ?? '')) ? 1 : 0,
+      ),
+    );
+    ctx.masks.set(key, uri);
+    uri.catch(() => {
+      if (ctx.masks.get(key) === uri) ctx.masks.delete(key);
+    });
+    if (ctx.masks.size > 4) {
+      const [oldest, old] = ctx.masks.entries().next().value!;
+      ctx.masks.delete(oldest);
+      void old.then(io.remove).catch(() => {});
+    }
+    return uri;
+  }
+  function pickerRowsFor(ctx: PackContext) {
+    if (!ctx.pack.pickerIndex) return undefined;
+    ctx.pickerRows ??= io.readJson<Array<{ print: string; group: string }>>(
+      path(ctx.root, ctx.pack.pickerIndex.rows),
+    );
+    ctx.pickerRows.catch(() => (ctx.pickerRows = undefined));
+    return ctx.pickerRows;
+  }
+  const inputName = (pack: RuntimePack, name: string) =>
+    pack.inputs?.[name] ?? (name === 'languageClassifier' ? 'image' : 'x');
+  // A Core ML shape that failed once (absent shape, older iOS, runtime error) stays on ONNX.
+  const coremlFailures = new Map<string, string>();
+  function coremlModel(
+    pack: RuntimePack,
+    root: string,
+    name: string,
+    shape: number[],
+    enabled: boolean,
+  ) {
+    if (!enabled || !io.native.runCoreMLTensor) return undefined;
+    const key = `${root}|${name}|${shape.join('x')}`;
+    const relative = pack.coremlModels?.[name]?.[shape.join('x')];
+    return relative && !coremlFailures.has(key) ? { key, uri: path(root, relative) } : undefined;
+  }
+  async function warmNow(packRootUri: string, languages: string[], coreml: boolean) {
+    const ctx = await contextFor(packRootUri);
+    const { pack } = ctx;
+    if (languages.length) await maskFor(ctx, languages);
+    await pickerRowsFor(ctx);
+    const native = io.native;
+    const warmModel = async (name: string, shape: number[]) => {
+      const cm = coremlModel(pack, packRootUri, name, shape, coreml);
+      if (cm && native.warmCoreMLModel) {
+        try {
+          await native.warmCoreMLModel(cm.uri, shape, inputName(pack, name));
+          return;
+        } catch (e) {
+          coremlFailures.set(cm.key, e instanceof Error ? e.message : String(e));
+        }
+      }
+      if (native.warmModel && pack.models[name])
+        await native.warmModel(path(packRootUri, pack.models[name]), shape, inputName(pack, name));
+    };
+    // Scan order: a portrait camera photo first needs the detector, matcher and index.
+    await warmModel('detector', [1, 3, 1280, 960]);
+    await warmModel('matcher', [1, 3, 224, 224]);
+    await native.preloadIndex?.(path(packRootUri, pack.index.embeddings), pack.index.dimensions);
+    await warmModel('languageClassifier', [1, 3, 336, 448]);
+    for (const [name, tagged] of [
+      ['numberReader', taggedNumberRegions(ctx.numberConfig)],
+      ['cornerReader', taggedCornerRegions(ctx.cornerConfig)],
+    ] as const) {
+      const { quick, rest } = splitRegions(tagged);
+      await warmModel(name, [quick.length, 1, 48, 384]);
+      if (rest.length) await warmModel(name, [rest.length, 1, 48, 384]);
+    }
+    if (pack.pickerIndex) {
+      await warmModel('picker', [1, 3, 448, 320]);
+      await native.preloadIndex?.(
+        path(packRootUri, pack.pickerIndex.embeddings),
+        pack.pickerIndex.dimensions,
+      );
+    }
+  }
+  function warm({
+    packRootUri,
+    languages,
+    coreml = false,
+  }: {
+    packRootUri: string;
+    languages: string[];
+    coreml?: boolean;
+  }) {
+    const key = `${warmKey(packRootUri, languages)}|${coreml}`;
+    let pending = warming.get(key);
+    if (!pending) {
+      pending = warmNow(packRootUri, languages, coreml)
+        .then(() => void warmed.add(key))
+        .finally(() => warming.delete(key));
+      warming.set(key, pending);
+    }
+    return pending;
+  }
+  const recognize = async ({
+    photoUri,
+    packRootUri,
+    languages,
+    signal,
+    debug,
+    coreml = false,
+  }: PhotoInput) => {
     if (busy) throw Error('Une reconnaissance est déjà en cours');
     if (!languages.length) throw Error('Sélectionnez au moins une langue');
     busy = true;
+    const startedAt = Date.now();
+    const key = `${warmKey(packRootUri, languages)}|${coreml}`;
+    const warmup = warming.has(key) ? 'running' : warmed.has(key) ? 'ready' : 'cold';
+    const stages = new Map<string, { ms: number; count: number }>();
+    async function timed<T>(stage: string, work: () => Promise<T>): Promise<T> {
+      const start = Date.now();
+      try {
+        return await work();
+      } finally {
+        const entry = stages.get(stage) ?? { ms: 0, count: 0 };
+        entry.ms += Date.now() - start;
+        entry.count++;
+        stages.set(stage, entry);
+      }
+    }
     const temporary = new Set<string>();
     const check = () => {
       if (signal?.aborted) throw Error('Reconnaissance annulée');
@@ -162,64 +415,86 @@ export function createPhotoRecognizer(
     async function prepare(uri: string, options: ImageTensorOptions, stage: string) {
       check();
       return remember(
-        await atRecognitionStage(`${stage}.prepare`, () =>
-          io.native.prepareImageTensor(uri, options),
+        await timed(`Préparation · ${STAGE_LABELS[stage] ?? stage}`, () =>
+          atRecognitionStage(`${stage}.prepare`, () => io.native.prepareImageTensor(uri, options)),
         ),
       );
     }
     try {
       check();
-      const pack = await io.readJson<RuntimePack>(path(packRootUri, 'runtime.json'));
-      if (pack.index.dimensions !== 512 || !pack.catalogueVersion)
-        throw Error('Pack de reconnaissance incompatible');
-      if (
-        !Array.isArray(pack.index.rowShards) ||
-        !Number.isSafeInteger(pack.index.rowsPerShard) ||
-        pack.index.rowsPerShard < 1 ||
-        pack.index.rowsPerShard > 2048 ||
-        !Number.isSafeInteger(pack.index.count) ||
-        pack.index.count < 1 ||
-        pack.index.rowShards.length !== Math.ceil(pack.index.count / pack.index.rowsPerShard)
-      )
-        throw Error('Ce pack utilise un ancien index. Installez la version mobile segmentée.');
-      const [codes, heads, numberConfig, cornerConfig] = await Promise.all([
-        io.readBytes(path(packRootUri, pack.index.languageCodes)),
-        io.readJson<Record<string, number[] | number[][]>>(path(packRootUri, pack.heads)),
-        io.readJson<ReaderConfig>(path(packRootUri, pack.numberReader)),
-        io.readJson<ReaderConfig>(path(packRootUri, pack.cornerReader)),
-      ]);
-      if (codes.length !== pack.index.count) throw Error('Masque de langue incompatible');
+      const ctx = await timed('Pack et masque de langue', () => contextFor(packRootUri));
+      const { pack, heads, numberConfig, cornerConfig, shards } = ctx;
       const allowed = new Set(languages.map(languageCode));
-      const mask = Uint8Array.from(codes, (code) =>
-        code !== 255 && allowed.has(languageCode(pack.index.languages[code] ?? '')) ? 1 : 0,
-      );
-      // Only metadata for returned neighbours is loaded; four bounded shards at most.
-      const shards = new Map<number, IndexRow[]>();
+      // Native readers parse a shard off the JS thread and return only the requested rows.
+      async function loadRows(indices: number[]) {
+        const missing = indices.filter((index) => !ctx.rows.has(index));
+        if (!missing.length || !io.native.readIndexRows) return;
+        const byShard = new Map<number, number[]>();
+        for (const index of missing) {
+          if (!Number.isSafeInteger(index) || index < 0 || index >= pack.index.count)
+            throw Error('Ligne hors index');
+          const shard = Math.floor(index / pack.index.rowsPerShard);
+          byShard.set(shard, [...(byShard.get(shard) ?? []), index]);
+        }
+        await Promise.all(
+          [...byShard].map(async ([shard, members]) => {
+            const rows = await io.native.readIndexRows!(
+              path(packRootUri, pack.index.rowShards[shard]),
+              members.map((index) => index % pack.index.rowsPerShard),
+            );
+            members.forEach((index, position) => {
+              const row = rows[position] as IndexRow | undefined;
+              if (row?.handle) ctx.rows.set(index, row);
+            });
+          }),
+        );
+        while (ctx.rows.size > 20000) ctx.rows.delete(ctx.rows.keys().next().value!);
+      }
       async function rowAt(index: number): Promise<IndexRow> {
         if (!Number.isSafeInteger(index) || index < 0 || index >= pack.index.count)
           throw Error('Ligne hors index');
+        if (io.native.readIndexRows) {
+          await loadRows([index]);
+          const row = ctx.rows.get(index);
+          if (!row) throw Error('Métadonnées de catalogue incomplètes');
+          return row;
+        }
         const shard = Math.floor(index / pack.index.rowsPerShard);
         let values = shards.get(shard);
         if (values) shards.delete(shard);
         else values = await io.readJson<IndexRow[]>(path(packRootUri, pack.index.rowShards[shard]));
         shards.set(shard, values);
-        if (shards.size > 4) shards.delete(shards.keys().next().value!);
+        if (shards.size > 16) shards.delete(shards.keys().next().value!);
         const row = values[index % pack.index.rowsPerShard];
         if (!row) throw Error('Métadonnées de catalogue incomplètes');
         return row;
       }
-      const maskUri = await io.writeBytes(mask);
-      temporary.add(maskUri);
-      async function search(feature: Float32Array): Promise<Match[]> {
+      const maskUri = await timed('Pack et masque de langue', () => maskFor(ctx, languages));
+      type Hits = Array<{ index: number; similarity: number }>;
+      async function searchMany(features: Float32Array[]): Promise<Hits[]> {
         check();
-        const nearest = await io.native.searchIndex(
-          path(packRootUri, pack.index.embeddings),
-          Array.from(feature),
-          maskUri,
-          20,
+        const embeddings = path(packRootUri, pack.index.embeddings);
+        const batches = await timed('Recherche dans l’index', async () =>
+          io.native.searchIndexBatch
+            ? await io.native.searchIndexBatch(
+                embeddings,
+                features.map((feature) => Array.from(feature)),
+                maskUri,
+                20,
+              )
+            : await Promise.all(
+                features.map((feature) =>
+                  io.native.searchIndex(embeddings, Array.from(feature), maskUri, 20),
+                ),
+              ),
         );
+        return batches;
+      }
+      /** `limit` 1 is enough to choose an orientation or reject a box; same first match as the full list. */
+      async function matchesOf(nearest: Hits, limit = 10) {
         const found: Match[] = [],
           seen = new Set<string>();
+        if (limit > 1) await loadRows(nearest.map((hit) => hit.index));
         for (const hit of nearest) {
           const row = await rowAt(hit.index);
           if (
@@ -232,8 +507,13 @@ export function createPhotoRecognizer(
           if (seen.has(key)) continue;
           seen.add(key);
           const similarity = Math.round(hit.similarity * 1e4) / 1e4;
-          found.push({ row, similarity, score: similarity, rowIndex: hit.index });
-          if (found.length >= 10) return found;
+          found.push({
+            row,
+            similarity,
+            score: similarity,
+            rowIndex: hit.index,
+          });
+          if (found.length >= limit) return found;
         }
         return found;
       }
@@ -244,22 +524,38 @@ export function createPhotoRecognizer(
         check();
         const model = pack.models[name];
         if (!model) throw Error(`Modèle manquant : ${name}`);
-        const outputs = await atRecognitionStage(
-          `${name}.inference [${tensor.shape.join('x')}]`,
-          () =>
-            io.native.runTensor(
-              path(packRootUri, model),
-              tensor.uri,
-              tensor.shape,
-              pack.inputs?.[name] ?? (name === 'languageClassifier' ? 'image' : 'x'),
-            ),
-        );
-        const values = [];
-        for (const output of outputs) {
-          remember(output);
-          values.push({ ...output, values: await io.readFloats(output.uri) });
-        }
-        return values;
+        const cm = coremlModel(pack, packRootUri, name, tensor.shape, coreml);
+        const label = `Inférence · ${STAGE_LABELS[name] ?? name}${cm ? ' · Core ML' : ''}`;
+        return timed(label, async () => {
+          let outputs: TensorOutput[] | undefined;
+          if (cm)
+            try {
+              outputs = await io.native.runCoreMLTensor!(
+                cm.uri,
+                tensor.uri,
+                tensor.shape,
+                inputName(pack, name),
+              );
+            } catch (e) {
+              coremlFailures.set(cm.key, e instanceof Error ? e.message : String(e));
+            }
+          outputs ??= await atRecognitionStage(
+            `${name}.inference [${tensor.shape.join('x')}]`,
+            () =>
+              io.native.runTensor(
+                path(packRootUri, model),
+                tensor.uri,
+                tensor.shape,
+                inputName(pack, name),
+              ),
+          );
+          const values = [];
+          for (const output of outputs) {
+            remember(output);
+            values.push({ ...output, values: await io.readFloats(output.uri) });
+          }
+          return values;
+        });
       }
       const detection = await prepare(photoUri, { detector: true }, 'detector');
       const detector = await infer('detector', detection);
@@ -309,12 +605,15 @@ export function createPhotoRecognizer(
           rolls: Array<{
             points: number[][];
             feature: Float32Array;
+            nearest: Hits;
             matches: Match[];
             up: number;
           }> = [];
         for (let roll = 0; roll < 4; roll++) {
           const points = [...ordered.slice(roll), ...ordered.slice(0, roll)];
-          const crop = remember(await io.native.warpImage(photoUri, points, 384, 536));
+          const crop = remember(
+            await timed('Redressement', () => io.native.warpImage(photoUri, points, 384, 536)),
+          );
           const tensor = await prepare(
             crop.uri,
             {
@@ -332,9 +631,16 @@ export function createPhotoRecognizer(
           rolls.push({
             points,
             feature,
-            matches: await search(feature),
+            nearest: [],
+            matches: [],
             up: upright(feature, heads),
           });
+        }
+        // One pass over the index serves all four orientations.
+        const rollHits = await searchMany(rolls.map((r) => r.feature));
+        for (const [index, r] of rolls.entries()) {
+          r.nearest = rollHits[index];
+          r.matches = await timed('Métadonnées du catalogue', () => matchesOf(r.nearest, 1));
         }
         let selected = rolls.reduce((a, b) => (a.up >= b.up ? a : b));
         const visual = rolls.reduce((a, b) =>
@@ -369,17 +675,19 @@ export function createPhotoRecognizer(
             ))
         )
           continue;
-        work.push({ box, ...selected, back });
+        const matches = await timed('Métadonnées du catalogue', () => matchesOf(selected.nearest));
+        work.push({ box, points: selected.points, feature: selected.feature, matches, back });
       }
       const releases = new Map<string, number>();
       for (const w of work) {
         const r = w.matches[0]?.row.release;
         if (r) releases.set(r, (releases.get(r) ?? 0) + 1);
       }
-      let pickerRows: Array<{ print: string; group: string }> | undefined;
       const cards: RecognizedCard[] = [];
       for (const w of work) {
-        const crop = remember(await io.native.warpImage(photoUri, w.points, 960, 1340));
+        const crop = remember(
+          await timed('Redressement', () => io.native.warpImage(photoUri, w.points, 960, 1340)),
+        );
         const warnings: string[] = [];
         const languageParts = [];
         for (const [region, height] of [
@@ -425,59 +733,117 @@ export function createPhotoRecognizer(
           best = probabilities.indexOf(Math.max(...probabilities));
         let languageGuess =
           probabilities[best] >= 0.94
-            ? { language: CLASSIFIER_LANGUAGES[best], confidence: probabilities[best] }
+            ? {
+                language: CLASSIFIER_LANGUAGES[best],
+                confidence: probabilities[best],
+              }
             : undefined;
-        const numberTensor = await prepare(
-          crop.uri,
-          {
-            width: 384,
-            height: 48,
-            gray: true,
-            preserveAspect: true,
-            regions: numberRegions(numberConfig),
-          },
-          'numberReader',
-        );
-        const numberOutput = (await infer('numberReader', numberTensor))[0];
-        const reading = voteNumber(
-          decodeCTC(numberOutput.values, numberOutput.shape, numberConfig.charset),
-          numberConfig.denominators ?? [],
-        );
-        const fits = new Map<string, number>();
         const unique = [
           ...new Set(
             w.matches.map((m) => numberOf(m.row.number ?? '')).filter((v): v is string => !!v),
           ),
         ];
-        if (unique.length >= 2) {
-          const probabilities = prepareCtcProbabilities(numberOutput.values, numberOutput.shape);
-          for (const num of [
-            ...unique,
-            ...(reading?.n && reading.d ? [`${reading.n}/${reading.d}`] : []),
-          ]) {
-            if (fits.has(num)) continue;
-            const [n, d] = num.split('/'),
-              spellings = new Set([
+        async function readStrips(
+          name: 'numberReader' | 'cornerReader',
+          config: ReaderConfig,
+          regions: number[][],
+        ) {
+          const tensor = await prepare(
+            crop.uri,
+            { width: 384, height: 48, gray: true, preserveAspect: true, regions },
+            name,
+          );
+          const output = (await infer(name, tensor))[0];
+          return { output, reads: decodeCTC(output.values, output.shape, config.charset) };
+        }
+        const compact = (value: string) => value.replace(/[^A-Z0-9]/gi, '').toUpperCase();
+        const numberPasses = splitRegions(taggedNumberRegions(numberConfig));
+        const firstNumbers = await readStrips('numberReader', numberConfig, numberPasses.quick);
+        const numberOutputs = [firstNumbers.output];
+        let reading = voteNumber(firstNumbers.reads, numberConfig.denominators ?? []);
+        // Four agreeing central crops naming a visual candidate settle the number; their votes are
+        // scaled to the full grid so ranking thresholds keep their meaning. Otherwise the remaining
+        // crops are read and merged, which is exactly the original full-grid reading.
+        const quickAgrees =
+          !!reading &&
+          reading.votes >= 4 &&
+          (reading.d
+            ? unique.includes(reading.text)
+            : !!reading.code &&
+              w.matches.some((m) => compact(m.row.number ?? '') === compact(reading!.code!)));
+        if (quickAgrees)
+          reading = {
+            ...reading!,
+            votes: Math.round((reading!.votes * numberPasses.total) / numberPasses.quick.length),
+          };
+        else if (numberPasses.rest.length) {
+          const rest = await readStrips('numberReader', numberConfig, numberPasses.rest);
+          numberOutputs.push(rest.output);
+          reading = voteNumber(
+            [...firstNumbers.reads, ...rest.reads],
+            numberConfig.denominators ?? [],
+          );
+        }
+        const fits = new Map<string, number>();
+        if (unique.length >= 2)
+          await timed('Score du numéro', async () => {
+            const groups: Array<{ num: string; spellings: string[] }> = [];
+            for (const num of [
+              ...unique,
+              ...(reading?.n && reading.d ? [`${reading.n}/${reading.d}`] : []),
+            ]) {
+              if (groups.some((group) => group.num === num)) continue;
+              const [n, d] = num.split('/');
+              groups.push({
                 num,
-                `${n.padStart(d.length, '0')}/${d}`,
-                ...w.matches
-                  .filter((m) => numberOf(m.row.number ?? '') === num)
-                  .map((m) => m.row.number!),
-              ]);
-            let ll = -Infinity;
-            const scorers = [...spellings].map((text) =>
-              createCtcTargetScorer(probabilities, text, numberConfig.charset),
-            );
-            for (let b = 0; b < numberOutput.shape[0]; b++) {
-              for (const score of scorers) ll = Math.max(ll, score(b));
-              if (b % 32 === 31) {
-                check();
-                await new Promise<void>((resolve) => setTimeout(resolve, 0));
+                spellings: [
+                  ...new Set([
+                    num,
+                    `${n.padStart(d.length, '0')}/${d}`,
+                    ...w.matches
+                      .filter((m) => numberOf(m.row.number ?? '') === num)
+                      .map((m) => m.row.number!),
+                  ]),
+                ],
+              });
+            }
+            // Best likelihood over every strip of every pass, as over the original single batch.
+            const best = groups.map(() => -Infinity);
+            for (const numberOutput of numberOutputs) {
+              if (io.native.scoreCtcTargets) {
+                const scores = await io.native.scoreCtcTargets(
+                  numberOutput.uri,
+                  numberOutput.shape,
+                  numberConfig.charset,
+                  groups.map((group) => group.spellings),
+                );
+                scores.forEach((score, index) => (best[index] = Math.max(best[index], score)));
+                continue;
+              }
+              let lastYield = Date.now();
+              const probabilities = prepareCtcProbabilities(
+                numberOutput.values,
+                numberOutput.shape,
+              );
+              for (const [index, { spellings }] of groups.entries()) {
+                const scorers = spellings.map((text) =>
+                  createCtcTargetScorer(probabilities, text, numberConfig.charset),
+                );
+                for (let b = 0; b < numberOutput.shape[0]; b++) {
+                  for (const score of scorers) best[index] = Math.max(best[index], score(b));
+                  // Each timer yield can cost a frame; yield by elapsed time, not by strip count.
+                  if (Date.now() - lastYield > 50) {
+                    check();
+                    await new Promise<void>((resolve) => setTimeout(resolve, 0));
+                    lastYield = Date.now();
+                  }
+                }
               }
             }
-            fits.set(num, Math.round(ll * 1000) / 1000);
-          }
-        }
+            groups.forEach((group, index) =>
+              fits.set(group.num, Math.round(best[index] * 1000) / 1000),
+            );
+          });
         const fitBest = Math.max(-Infinity, ...unique.map((n) => fits.get(n) ?? -Infinity));
         const abstain =
           !!reading?.d &&
@@ -486,10 +852,7 @@ export function createPhotoRecognizer(
           (fits.get(reading.text) ?? -Infinity) >= fitBest + 1;
         const pickScores = new Map<string, number>();
         if (pack.pickerIndex && w.matches.length > 1) {
-          if (!pickerRows)
-            pickerRows = await io.readJson<Array<{ print: string; group: string }>>(
-              path(packRootUri, pack.pickerIndex.rows),
-            );
+          const pickerRows = (await pickerRowsFor(ctx))!;
           const group = pickerRows.find((row) => row.print === printKey(w.matches[0].row))?.group;
           if (group) {
             const tensor = await prepare(
@@ -507,11 +870,13 @@ export function createPhotoRecognizer(
               Uint8Array.from(pickerRows, (row) => (row.group === group ? 1 : 0)),
             );
             temporary.add(pickMask);
-            const nearest = await io.native.searchIndex(
-              path(packRootUri, pack.pickerIndex.embeddings),
-              Array.from(f),
-              pickMask,
-              100,
+            const nearest = await timed('Recherche des variantes', () =>
+              io.native.searchIndex(
+                path(packRootUri, pack.pickerIndex!.embeddings),
+                Array.from(f),
+                pickMask,
+                100,
+              ),
             );
             for (const hit of nearest) {
               const key = pickerRows[hit.index].print;
@@ -568,55 +933,61 @@ export function createPhotoRecognizer(
         }
         w.matches.sort((a, b) => b.score - a.score);
         // Corner evidence differentiates Chinese scripts and Spanish variants without collapsing their identities.
-        const cornerTensor = await prepare(
-          crop.uri,
-          {
-            width: 384,
-            height: 48,
-            gray: true,
-            preserveAspect: true,
-            regions: cornerRegions(cornerConfig),
-          },
-          'cornerReader',
-        );
-        const cornerOutput = (await infer('cornerReader', cornerTensor))[0];
-        const cornerReads = decodeCTC(
-          cornerOutput.values,
-          cornerOutput.shape,
-          cornerConfig.charset,
-        );
-        const counts = new Map<string, number>();
-        for (const r of cornerReads)
-          if (/[A-Z]/.test(r.text) && !r.text.includes('/'))
-            counts.set(r.text, (counts.get(r.text) ?? 0) + 1);
-        const cornerRead = [...counts].sort((a, b) => b[1] - a[1])[0];
-        if (cornerRead && cornerRead[1] >= 5) {
-          const printedMark = cornerRead[0].match(/\s([A-Z]+)$/)?.[1];
-          const markedLanguage = printedMark
-            ? cornerConfig.marks?.[printedMark]
-            : Object.entries(cornerConfig.joined_marks ?? {}).find(([mark]) =>
-                cornerRead[0].endsWith(mark),
-              )?.[1];
-          const languagesFound = new Set(
-            w.matches
-              .filter(
-                (m) =>
-                  cornerConfig.codes?.[m.row.set ?? ''] === cornerRead[0] &&
-                  languageCode(m.row.language ?? m.row.catalog ?? '') === markedLanguage,
-              )
-              .map((m) => languageCode(m.row.language ?? m.row.catalog ?? '')),
+        // With a confident classifier and every candidate in that language it can only confirm it.
+        const cornerUseful =
+          !languageGuess ||
+          w.matches.some(
+            (m) => languageCode(m.row.language ?? m.row.catalog ?? '') !== languageGuess!.language,
           );
-          if (languagesFound.size === 1) {
-            const language = [...languagesFound][0];
-            const candidate = w.matches.find(
-              (m) => languageCode(m.row.language ?? m.row.catalog ?? '') === language,
+        if (cornerUseful) {
+          const cornerPasses = splitRegions(taggedCornerRegions(cornerConfig));
+          const tally = (reads: Array<{ text: string }>) => {
+            const counts = new Map<string, number>();
+            for (const r of reads)
+              if (/[A-Z]/.test(r.text) && !r.text.includes('/'))
+                counts.set(r.text, (counts.get(r.text) ?? 0) + 1);
+            return [...counts].sort((a, b) => b[1] - a[1])[0];
+          };
+          const firstCorner = await readStrips('cornerReader', cornerConfig, cornerPasses.quick);
+          let cornerRead = tally(firstCorner.reads);
+          // Same two-pass rule as the number reader; counts are scaled to the full grid.
+          if (cornerRead && cornerRead[1] >= 4)
+            cornerRead = [
+              cornerRead[0],
+              Math.round((cornerRead[1] * cornerPasses.total) / cornerPasses.quick.length),
+            ];
+          else if (cornerPasses.rest.length) {
+            const rest = await readStrips('cornerReader', cornerConfig, cornerPasses.rest);
+            cornerRead = tally([...firstCorner.reads, ...rest.reads]);
+          }
+          if (cornerRead && cornerRead[1] >= 5) {
+            const printedMark = cornerRead[0].match(/\s([A-Z]+)$/)?.[1];
+            const markedLanguage = printedMark
+              ? cornerConfig.marks?.[printedMark]
+              : Object.entries(cornerConfig.joined_marks ?? {}).find(([mark]) =>
+                  cornerRead[0].endsWith(mark),
+                )?.[1];
+            const languagesFound = new Set(
+              w.matches
+                .filter(
+                  (m) =>
+                    cornerConfig.codes?.[m.row.set ?? ''] === cornerRead[0] &&
+                    languageCode(m.row.language ?? m.row.catalog ?? '') === markedLanguage,
+                )
+                .map((m) => languageCode(m.row.language ?? m.row.catalog ?? '')),
             );
-            if (candidate && candidate.similarity >= (w.matches[0]?.similarity ?? 0) - 0.06) {
-              if (!languageGuess || languageGuess.language === language)
-                languageGuess = { language, confidence: 1 };
-              else {
-                languageGuess = undefined;
-                warnings.push('La lecture du code et la langue détectée divergent.');
+            if (languagesFound.size === 1) {
+              const language = [...languagesFound][0];
+              const candidate = w.matches.find(
+                (m) => languageCode(m.row.language ?? m.row.catalog ?? '') === language,
+              );
+              if (candidate && candidate.similarity >= (w.matches[0]?.similarity ?? 0) - 0.06) {
+                if (!languageGuess || languageGuess.language === language)
+                  languageGuess = { language, confidence: 1 };
+                else {
+                  languageGuess = undefined;
+                  warnings.push('La lecture du code et la langue détectée divergent.');
+                }
               }
             }
           }
@@ -644,19 +1015,22 @@ export function createPhotoRecognizer(
               m.row.name?.toLowerCase() === top?.row.name?.toLowerCase(),
           )
           .slice(0, 5);
-        const verified = await io.verify({
-          cropUri: crop.uri,
-          candidates: siblings.map((m) => {
-            const relative = pack.references?.[m.row.handle] ?? pack.references?.[printKey(m.row)];
-            return {
-              handle: m.row.handle,
-              referenceUri: relative ? path(packRootUri, relative) : undefined,
-              holo:
-                /holo/i.test(m.row.default_finish ?? m.row.rarity ?? '') &&
-                !/reverse/i.test(m.row.default_finish ?? ''),
-            };
+        const verified = await timed('Vérification des références', () =>
+          io.verify({
+            cropUri: crop.uri,
+            candidates: siblings.map((m) => {
+              const relative =
+                pack.references?.[m.row.handle] ?? pack.references?.[printKey(m.row)];
+              return {
+                handle: m.row.handle,
+                referenceUri: relative ? path(packRootUri, relative) : undefined,
+                holo:
+                  /holo/i.test(m.row.default_finish ?? m.row.rarity ?? '') &&
+                  !/reverse/i.test(m.row.default_finish ?? ''),
+              };
+            }),
           }),
-        });
+        );
         if (Object.keys(verified.scores).length >= 2) {
           const maximum = Math.max(...Object.values(verified.scores));
           for (const m of w.matches)
@@ -707,10 +1081,23 @@ export function createPhotoRecognizer(
         });
       }
       check();
-      return { cards, width: detection.width, height: detection.height };
+      if (!debug) return { cards, width: detection.width, height: detection.height };
+      const totalMs = Date.now() - startedAt;
+      const measured = [...stages.values()].reduce((sum, entry) => sum + entry.ms, 0);
+      const timings: RecognitionTimings = {
+        totalMs,
+        warmup,
+        stages: [
+          ...[...stages].map(([stage, entry]) => ({ stage, ...entry })),
+          { stage: 'Autres calculs', ms: Math.max(0, totalMs - measured), count: 1 },
+        ].sort((a, b) => b.ms - a.ms),
+      };
+      return { cards, width: detection.width, height: detection.height, timings };
     } finally {
+      await io.native.releaseImageCache?.().catch(() => {});
       for (const uri of temporary) await io.remove(uri).catch(() => {});
       busy = false;
     }
   };
+  return Object.assign(recognize, { warm });
 }

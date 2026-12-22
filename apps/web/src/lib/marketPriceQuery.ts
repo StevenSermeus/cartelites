@@ -3,6 +3,16 @@ import type {
   MarketPriceQuery,
   MarketPriceSource,
 } from '../../../../packages/domain/src/marketPrices';
+import type { CatalogueReference } from '../../../../packages/domain/src/cardCatalogue';
+import {
+  marketCondition,
+  researchProductUrl as cardmarketProductUrl,
+} from '../../../../packages/domain/src/marketResearch';
+export {
+  marketCondition,
+  marketConditions,
+  researchProductUrl as cardmarketProductUrl,
+} from '../../../../packages/domain/src/marketResearch';
 export type MarketIdentity = {
   name: string;
   series?: string;
@@ -10,6 +20,10 @@ export type MarketIdentity = {
   language?: string;
   gradingCompany?: string;
   gradingGrade?: string;
+  condition?: string;
+  catalogueReference?: CatalogueReference;
+  productType?: 'card' | 'sealed' | 'other';
+  tcg?: 'pokemon' | 'riftbound' | 'other';
 };
 export const marketIdentityKey = (item: MarketIdentity) =>
   JSON.stringify([
@@ -19,6 +33,8 @@ export const marketIdentityKey = (item: MarketIdentity) =>
     item.language,
     item.gradingCompany,
     item.gradingGrade,
+    item.condition,
+    item.catalogueReference,
   ]);
 export const marketQuery = (item: MarketIdentity) =>
   [item.name, item.identifier, item.gradingCompany, item.gradingGrade]
@@ -45,29 +61,10 @@ export function buildMarketQuery(
     grade: item.gradingGrade,
     collectorNumber: item.identifier,
     setName: item.series,
+    ...(source === 'cardmarket' ? { condition: marketCondition(item.condition) } : {}),
   };
 }
 
-/** A product URL is an identity choice, never a source endpoint supplied to the browser. */
-export function cardmarketProductUrl(value: string): string {
-  let url: URL;
-  try {
-    url = new URL(value.trim());
-  } catch {
-    throw new Error('Collez une URL de fiche produit Cardmarket valide.');
-  }
-  if (
-    url.protocol !== 'https:' ||
-    !['cardmarket.com', 'www.cardmarket.com'].includes(url.hostname) ||
-    url.username ||
-    url.password ||
-    url.port ||
-    !/^\/[a-z]{2}\/[^/]+\/Products\/.+/.test(url.pathname)
-  )
-    throw new Error('Utilisez une fiche produit https://www.cardmarket.com/…/Products/…');
-  url.hash = '';
-  return url.toString();
-}
 export function selectMarketProduct(query: MarketPriceQuery, productUrl: string): MarketPriceQuery {
   if (query.source !== 'cardmarket')
     throw new Error('Le choix de produit concerne uniquement Cardmarket.');

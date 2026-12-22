@@ -21,6 +21,49 @@ public enum CardCorpusPhotoGeometry {
           let cg=CGImageSourceCreateThumbnailAtIndex(source,0,[kCGImageSourceCreateThumbnailFromImageAlways:true,kCGImageSourceCreateThumbnailWithTransform:true,kCGImageSourceThumbnailMaxPixelSize:4096,kCGImageSourceShouldCacheImmediately:true] as CFDictionary) else {throw fail("Cannot decode image")}
     return UIImage(cgImage:cg,scale:1,orientation:.up)
   }
+  // A scan warps and crops the same photo a dozen times; decoding a 12 MP photo each time dominated
+  // preprocessing. The scan releases these decoded images when it finishes.
+  private static let decodedLock = NSLock()
+  private static var decoded: [(key: String, image: UIImage)] = []
+  // Rectified crops are only read back by this module during the same scan; encoding and
+  // decoding them as PNG cost tens of milliseconds per crop. Keyed by their unique file name.
+  private static var warped: [String: UIImage] = [:]
+  static func cached(_ path: String) throws -> UIImage {
+    let url = try local(path)
+    decodedLock.lock()
+    if let image = warped[url.lastPathComponent] { decodedLock.unlock(); return image }
+    decodedLock.unlock()
+    let attributes = try FileManager.default.attributesOfItem(atPath: url.path)
+    let key = "\(url.path)|\((attributes[.size] as? NSNumber)?.intValue ?? -1)|\((attributes[.modificationDate] as? Date)?.timeIntervalSince1970 ?? 0)"
+    decodedLock.lock()
+    if let index = decoded.firstIndex(where: { $0.key == key }) {
+      let entry = decoded.remove(at: index); decoded.append(entry); decodedLock.unlock()
+      return entry.image
+    }
+    decodedLock.unlock()
+    let image = try load(path)
+    decodedLock.lock(); defer { decodedLock.unlock() }
+    decoded.removeAll { $0.key == key }
+    decoded.append((key, image))
+    if decoded.count > 3 { decoded.removeFirst() }
+    return image
+  }
+  static func warpedImage(_ uri: String) -> UIImage? {
+    guard let url = try? local(uri) else { return nil }
+    decodedLock.lock(); defer { decodedLock.unlock() }
+    return warped[url.lastPathComponent]
+  }
+  // Memory pressure only drops decoded photos, which are re-read from disk; the crops of a scan
+  // in progress exist nowhere else and are released when that scan ends.
+  public static func releaseMemory() {
+    decodedLock.lock(); defer { decodedLock.unlock() }
+    decoded.removeAll()
+  }
+  public static func releaseScan() {
+    decodedLock.lock(); defer { decodedLock.unlock() }
+    decoded.removeAll()
+    warped.removeAll()
+  }
   static func output(_ ext: String) throws -> URL {
     let folder=FileManager.default.urls(for:.cachesDirectory,in:.userDomainMask)[0].appendingPathComponent("cardcorpus-images")
     try FileManager.default.createDirectory(at:folder,withIntermediateDirectories:true)
@@ -28,7 +71,7 @@ public enum CardCorpusPhotoGeometry {
   }
   public static func warp(_ path:String,_ corners:[[Double]],_ width:Int,_ height:Int) throws -> [String:Any] {
     guard corners.count==4,corners.allSatisfy({$0.count==2 && $0.allSatisfy(\.isFinite)}),width>0,height>0,width<=2048,height<=2048 else {throw fail("Invalid card corners")}
-    let image=try load(path)
+    let image=try cached(path)
     guard let cg=image.cgImage else {throw fail("Cannot decode image")}
     let source=CIImage(cgImage:cg)
     func point(_ i:Int)->CIVector {CIVector(x:corners[i][0],y:Double(cg.height)-corners[i][1])}
@@ -36,11 +79,12 @@ public enum CardCorpusPhotoGeometry {
     guard corrected.extent.width>0,corrected.extent.height>0,let result=warpContext.createCGImage(corrected,from:corrected.extent) else {throw fail("Cannot rectify image")}
     let format=UIGraphicsImageRendererFormat();format.scale=1;format.opaque=true
     let rendered=UIGraphicsImageRenderer(size:CGSize(width:width,height:height),format:format).image{_ in UIImage(cgImage:result).draw(in:CGRect(x:0,y:0,width:width,height:height))}
-    let target=try output("png");guard let data=rendered.pngData() else {throw fail("Cannot write rectified image")};try data.write(to:target)
+    let target=try output("png")
+    decodedLock.lock();warped[target.lastPathComponent]=rendered;decodedLock.unlock()
     return ["uri":target.absoluteString,"width":width,"height":height]
   }
   public static func prepare(_ path:String,_ options:[String:Any]) throws -> [String:Any] {
-    let image=try load(path);let sw=Int(image.size.width),sh=Int(image.size.height)
+    let image=try cached(path);let sw=Int(image.size.width),sh=Int(image.size.height)
     let parsed=try CardCorpusImageOptions.parse(options,sourceWidth:sw,sourceHeight:sh)
     let detector=parsed.detector,gray=parsed.gray,channels=parsed.channels
     let width=parsed.width,height=parsed.height,nw=parsed.resizedWidth,nh=parsed.resizedHeight

@@ -1,11 +1,13 @@
 import { ReceiptSigning } from '../features/documents/ReceiptSigning';
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router';
 import {
-  exchangeLinePayload,
+  exchangeComplement,
+  exchangeLinesPayload,
   exchangeDraftLine,
   emptyExchangeLine,
   exchangeTotals,
+  updateExchangeDraftLine,
   type Exchange,
   type ExchangeDraftLine,
   type ExchangeLine,
@@ -57,6 +59,7 @@ export function ExchangesPage() {
   const [direction, setDirection] = useState<Exchange['direction']>(initial?.direction ?? 'none');
   const [cash, setCash] = useState(moneyDraft(initial?.cashCents ?? 0)),
     [bank, setBank] = useState(moneyDraft(initial?.bankCents ?? 0));
+  const [paymentEdited, setPaymentEdited] = useState(!!initial);
   const [review, setReview] = useState<Payload | null>(null),
     [error, setError] = useState('');
   const [cursors, setCursors] = useState<string[]>([]);
@@ -72,6 +75,32 @@ export function ExchangesPage() {
     { search, status: 'available', size: '10' },
     !review && !operation.frozen,
   );
+  const total = (rows: ExchangeDraftLine[]) => {
+    try {
+      return exchangeLinesPayload(rows).reduce((sum, row) => sum + row.valueCents, 0);
+    } catch {
+      return null;
+    }
+  };
+  const givenValue = total(outgoing),
+    receivedValue = total(incoming);
+  useEffect(() => {
+    if (paymentEdited || givenValue === null || receivedValue === null) return;
+    const expected = exchangeComplement(givenValue, receivedValue);
+    setDirection(expected.direction);
+    setCash(moneyDraft(expected.cents));
+    setBank('0.00');
+  }, [givenValue, receivedValue, paymentEdited]);
+  let paymentGap: number | null = null;
+  try {
+    if (givenValue !== null && receivedValue !== null) {
+      const paid = direction === 'none' ? 0 : moneyInput(cash) + moneyInput(bank);
+      paymentGap =
+        givenValue +
+        (direction === 'paid' ? paid : 0) -
+        (receivedValue + (direction === 'received' ? paid : 0));
+    }
+  } catch {}
   function prepare() {
     setError('');
     try {
@@ -81,8 +110,8 @@ export function ExchangesPage() {
       const payload = {
         representative: companyClient ? representative : undefined,
         sellerId,
-        outgoing: outgoing.map(exchangeLinePayload),
-        incoming: incoming.map(exchangeLinePayload),
+        outgoing: exchangeLinesPayload(outgoing),
+        incoming: exchangeLinesPayload(incoming),
         direction,
         cashCents: direction === 'none' ? 0 : moneyInput(cash),
         bankCents: direction === 'none' ? 0 : moneyInput(bank),
@@ -111,6 +140,7 @@ export function ExchangesPage() {
     setDirection('none');
     setCash('0.00');
     setBank('0.00');
+    setPaymentEdited(false);
     setParams({ id: result.id });
     history.reload();
     stock.reload();
@@ -142,7 +172,7 @@ export function ExchangesPage() {
     value: string,
   ) =>
     (side === 'outgoing' ? setOutgoing : setIncoming)((lines) =>
-      lines.map((l, i) => (i === index ? { ...l, [field]: value } : l)),
+      lines.map((l, i) => (i === index ? updateExchangeDraftLine(l, field, value) : l)),
     );
   const lines = (side: 'outgoing' | 'incoming') =>
     (side === 'outgoing' ? outgoing : incoming).map((line, index) => (
@@ -206,7 +236,7 @@ export function ExchangesPage() {
             <Input
               inputMode="decimal"
               disabled={!!line.estimate}
-              value={line.estimate ? tradeDisplay(line) : line.value}
+              value={line.estimate ? tradeDisplay(incoming, index) : line.value}
               onChange={(e) => update(side, index, 'value', e.target.value)}
             />
           </label>
@@ -400,6 +430,7 @@ export function ExchangesPage() {
                           productType: item.productType ?? 'card',
                           series: item.series ?? '',
                           identifier: item.identifier ?? '',
+                          unitPriceCents: item.askingPriceCents ?? undefined,
                           value:
                             item.askingPriceCents == null ? '' : moneyDraft(item.askingPriceCents),
                         },
@@ -433,11 +464,25 @@ export function ExchangesPage() {
       </fieldset>
       <fieldset disabled={operation.frozen || !!review} className="exchange-panel">
         <h2>3. Complément de paiement</h2>
+        <p>
+          Je donne : {givenValue === null ? 'Valeurs à compléter' : formatMoney(givenValue)} · Je
+          reçois : {receivedValue === null ? 'Valeurs à compléter' : formatMoney(receivedValue)}
+        </p>
+        {givenValue !== null && receivedValue !== null && (
+          <p>
+            {givenValue === receivedValue
+              ? 'Les paniers sont équilibrés, aucun complément nécessaire.'
+              : `Complément attendu : ${formatMoney(Math.abs(givenValue - receivedValue))} ${givenValue > receivedValue ? 'à recevoir' : 'à verser'}.`}
+          </p>
+        )}
         <label>
           Sens du complément
           <select
             value={direction}
-            onChange={(e) => setDirection(e.target.value as Exchange['direction'])}
+            onChange={(e) => {
+              setPaymentEdited(true);
+              setDirection(e.target.value as Exchange['direction']);
+            }}
           >
             <option value="none">Aucun complément</option>
             <option value="received">Je reçois de l’argent</option>
@@ -448,13 +493,38 @@ export function ExchangesPage() {
           <div className="exchange-fields">
             <label>
               Espèces (€)
-              <Input inputMode="decimal" value={cash} onChange={(e) => setCash(e.target.value)} />
+              <Input
+                inputMode="decimal"
+                value={cash}
+                onChange={(e) => {
+                  setPaymentEdited(true);
+                  setCash(e.target.value);
+                }}
+              />
             </label>
             <label>
               Virement (€)
-              <Input inputMode="decimal" value={bank} onChange={(e) => setBank(e.target.value)} />
+              <Input
+                inputMode="decimal"
+                value={bank}
+                onChange={(e) => {
+                  setPaymentEdited(true);
+                  setBank(e.target.value);
+                }}
+              />
             </label>
           </div>
+        )}
+        {paymentGap !== null && paymentGap !== 0 && (
+          <p role="alert">
+            Écart restant : {formatMoney(Math.abs(paymentGap))} — ajustez le complément ou les
+            valeurs de trade.
+          </p>
+        )}
+        {paymentEdited && (
+          <Button type="button" variant="outline" onClick={() => setPaymentEdited(false)}>
+            Reprendre le complément attendu
+          </Button>
         )}
         <p>
           Les montants saisis seront enregistrés comme effectivement payés ou reçus à la validation.
@@ -520,9 +590,9 @@ export function ExchangesPage() {
     </section>
   );
 }
-function tradeDisplay(line: ExchangeDraftLine) {
+function tradeDisplay(rows: ExchangeDraftLine[], index: number) {
   try {
-    return moneyDraft(exchangeLinePayload(line).valueCents);
+    return moneyDraft(exchangeLinesPayload(rows)[index].valueCents);
   } catch {
     return '';
   }

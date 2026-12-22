@@ -1,7 +1,7 @@
 import { dashboardFinanceTables } from '../shared/dashboardFinance';
 import { exchangeStoredLine } from './exchangeValidators';
 import { cashbookTables } from '../shared/cashbookSchema';
-import { marketTables } from '../shared/marketCapture';
+import { marketTables, cardmarketRefreshTables } from '../shared/marketCapture';
 import { catalogTables } from '../shared/catalogSchema';
 import { catalogueReference, productCatalogue } from '../shared/catalogueReference';
 import { activityTables } from '../shared/itemActivity';
@@ -27,6 +27,7 @@ export default defineSchema({
     cashCents: v.number(), bankCents: v.number(),
   }).index('by_owner_operation', ['ownerId', 'operationId']).index('by_date', ['occurredAt']).index('by_seller', ['sellerId']),
   ...marketTables,
+  ...cardmarketRefreshTables,
   ...catalogTables,
   ...activityTables,
   gradingCompanies: defineTable({

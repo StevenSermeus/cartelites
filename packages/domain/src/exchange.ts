@@ -55,6 +55,10 @@ export function exchangeTotals(
     if (!lines.length || lines.length > 100)
       throw Error('Ajoutez entre 1 et 100 articles de chaque côté.');
     let total = 0;
+    const discounts = new Map<
+      number,
+      { percent: number; estimate: number; value: number; perLine: boolean }
+    >();
     for (const line of lines) {
       if (
         !line.name.trim() ||
@@ -73,16 +77,28 @@ export function exchangeTotals(
         throw Error('Taux de TVA invalide.');
       if (line.askingPriceCents !== undefined) amount(line.askingPriceCents);
       if (line.estimatedValueCents !== undefined) {
-        amount(line.estimatedValueCents);
-        if (
-          line.discountPercent === undefined ||
-          discountedTradeValue(line.estimatedValueCents, line.discountPercent) !== line.valueCents
-        )
+        if (line.discountPercent === undefined)
           throw Error('La décote ne correspond pas à la valeur de trade.');
+        const lineValue = discountedTradeValue(line.estimatedValueCents, line.discountPercent);
+        const key = Math.round(line.discountPercent * 100);
+        const group = discounts.get(key) ?? {
+          percent: line.discountPercent,
+          estimate: 0,
+          value: 0,
+          perLine: true,
+        };
+        group.estimate = amount(group.estimate + line.estimatedValueCents);
+        group.value = amount(group.value + line.valueCents);
+        group.perLine &&= lineValue === line.valueCents;
+        discounts.set(key, group);
       } else if (line.discountPercent !== undefined)
         throw Error('Renseignez la valeur estimée avant la décote.');
       total = amount(total + line.valueCents);
     }
+    // The discount applies to the lot total; per-line rounding is still accepted from older app builds.
+    for (const group of discounts.values())
+      if (!group.perLine && discountedTradeValue(group.estimate, group.percent) !== group.value)
+        throw Error('La décote ne correspond pas à la valeur de trade.');
     return total;
   };
   const given = sum(outgoing),
@@ -93,12 +109,40 @@ export function exchangeTotals(
     (direction === 'none' ? payment !== 0 : payment === 0)
   )
     throw Error('Vérifiez le sens du complément.');
-  if (
-    amount(given + (direction === 'paid' ? payment : 0)) !==
-    amount(received + (direction === 'received' ? payment : 0))
-  )
-    throw Error('Les valeurs de trade doivent être équilibrées avec le complément.');
+  const gap =
+    amount(given + (direction === 'paid' ? payment : 0)) -
+    amount(received + (direction === 'received' ? payment : 0));
+  if (gap !== 0)
+    throw Error(
+      `Écart de ${euros(Math.abs(gap))} : les valeurs de trade doivent être équilibrées avec le complément.`,
+    );
   return { given, received, payment };
+}
+const euros = (cents: number) => `${(cents / 100).toFixed(2).replace('.', ',')} €`;
+/** Complement the shop must receive (positive) or pay (negative) to balance both baskets. */
+export function exchangeComplement(givenCents: number, receivedCents: number) {
+  const cents = givenCents - receivedCents;
+  return {
+    direction: (cents > 0 ? 'received' : cents < 0 ? 'paid' : 'none') as Exchange['direction'],
+    cents: Math.abs(cents),
+  };
+}
+/** Largest remainder split of `total` proportionally to positive weights, ties in input order. */
+function allocateCents(total: number, weights: number[]) {
+  const sum = weights.reduce((n, w) => n + BigInt(w), 0n);
+  const parts = weights.map((w, index) => {
+    const numerator = BigInt(total) * BigInt(w);
+    return { index, cents: Number(numerator / sum), remainder: numerator % sum };
+  });
+  let remaining = total - parts.reduce((n, p) => n + p.cents, 0);
+  for (const part of [...parts].sort((a, b) =>
+    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
+  )) {
+    if (!remaining) break;
+    part.cents++;
+    remaining--;
+  }
+  return parts.map((p) => p.cents);
 }
 /** Largest remainder allocation, with stable input-order ties and no lost cents. */
 export function allocateExchangeCost(
@@ -118,20 +162,11 @@ export function allocateExchangeCost(
   // Never create negative inventory cost: excess cash is tracked separately as realized gain.
   const transferredCostCents = Math.max(0, adjusted),
     realizedGainCents = Math.max(0, -adjusted);
-  const total = weights.reduce((n, w) => n + BigInt(w), 0n);
-  const parts = weights.map((w, index) => {
-    const numerator = BigInt(transferredCostCents) * BigInt(w);
-    return { index, cost: Number(numerator / total), remainder: numerator % total };
-  });
-  let remaining = transferredCostCents - parts.reduce((n, p) => n + p.cost, 0);
-  for (const part of [...parts].sort((a, b) =>
-    a.remainder === b.remainder ? a.index - b.index : a.remainder > b.remainder ? -1 : 1,
-  )) {
-    if (!remaining) break;
-    part.cost++;
-    remaining--;
-  }
-  return { costs: parts.map((p) => p.cost), transferredCostCents, realizedGainCents };
+  return {
+    costs: allocateCents(transferredCostCents, weights),
+    transferredCostCents,
+    realizedGainCents,
+  };
 }
 export function discountedTradeValue(estimate: number, discount: number) {
   amount(estimate);
@@ -162,6 +197,9 @@ export type ExchangeDraftLine = {
   productType: 'card' | 'sealed' | 'other';
   series: string;
   identifier: string;
+  /** Stock unit price: the lot value follows the quantity until the value is edited by hand. */
+  unitPriceCents?: number;
+  valueEdited?: boolean;
 };
 export const emptyExchangeLine = (): ExchangeDraftLine => ({
   name: '',
@@ -199,10 +237,49 @@ export function exchangeLinePayload(line: ExchangeDraftLine): ExchangeLine {
     identifier: line.identifier.trim(),
   };
 }
+/** Payloads for a whole basket: lines sharing a discount get the discount of their summed estimate. */
+export function exchangeLinesPayload(lines: ExchangeDraftLine[]): ExchangeLine[] {
+  const payload = lines.map(exchangeLinePayload);
+  const groups = new Map<number, number[]>();
+  payload.forEach((line, index) => {
+    if (line.estimatedValueCents === undefined) return;
+    const key = Math.round(line.discountPercent! * 100);
+    groups.set(key, [...(groups.get(key) ?? []), index]);
+  });
+  for (const indexes of groups.values()) {
+    const estimates = indexes.map((i) => payload[i].estimatedValueCents!);
+    if (indexes.length < 2 || estimates.some((n) => n === 0)) continue;
+    const total = discountedTradeValue(
+      amount(estimates.reduce((a, b) => a + b, 0)),
+      payload[indexes[0]].discountPercent!,
+    );
+    allocateCents(total, estimates).forEach((valueCents, j) => {
+      payload[indexes[j]] = { ...payload[indexes[j]], valueCents };
+    });
+  }
+  return payload;
+}
+export function updateExchangeDraftLine<T extends ExchangeDraftLine>(
+  line: T,
+  field: keyof ExchangeDraftLine,
+  value: string,
+): T {
+  if (field === 'value') return { ...line, value, valueEdited: true };
+  if (field === 'quantity' && line.unitPriceCents !== undefined && !line.valueEdited) {
+    const quantity = Number(value);
+    if (/^\d+$/.test(value.trim()) && quantity >= 1) {
+      const cents = quantity * line.unitPriceCents;
+      if (Number.isSafeInteger(cents))
+        return { ...line, quantity: value, value: moneyDraft(cents) };
+    }
+  }
+  return { ...line, [field]: value };
+}
 export function exchangeDraftLine(line: ExchangeLine): ExchangeDraftLine {
   return {
     ...emptyExchangeLine(),
     ...line,
+    valueEdited: true,
     quantity: String(line.quantity),
     value: moneyDraft(line.valueCents),
     asking: line.askingPriceCents === undefined ? '' : moneyDraft(line.askingPriceCents),

@@ -142,8 +142,10 @@ public final class CardCorpusCameraView: ExpoView, AVCaptureVideoDataOutputSampl
       guard self.capture == nil else { promise.reject("CAPTURE_BUSY", "A photo is already pending"); return }
       self.capture = promise
       let settings = AVCapturePhotoSettings(format: [AVVideoCodecKey: AVVideoCodecType.jpeg])
-      settings.photoQualityPrioritization = .quality
-      settings.isHighResolutionPhotoEnabled = true
+      // Recognition decodes at most 4096 px, which a standard 12 MP photo already covers;
+      // high-resolution and quality-first processing only lengthen the shutter.
+      settings.photoQualityPrioritization = .balanced
+      settings.isHighResolutionPhotoEnabled = false
       self.captureID = settings.uniqueID
       self.photos.capturePhoto(with: settings, delegate: self)
     }

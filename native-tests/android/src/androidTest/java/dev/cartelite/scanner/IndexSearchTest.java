@@ -53,6 +53,9 @@ public class IndexSearchTest {
       assertEquals(2, hits.size());
       assertEquals(rows - 2, hits.get(0).get("index")); assertEquals(rows - 1, hits.get(1).get("index"));
       assertEquals(.9, (Double)hits.get(0).get("similarity"), 1e-6);
+      List<List<Map<String,Object>>> batch = IndexSearch.searchBatch(index, Arrays.asList(Arrays.asList(2.0, 0.0), Arrays.asList(0.0, 1.0)), mask, 2);
+      assertEquals(hits, batch.get(0));
+      assertEquals(IndexSearch.search(index, Arrays.asList(0.0, 1.0), mask, 2), batch.get(1));
       allowed[3] = 2;
       try (FileOutputStream stream = new FileOutputStream(mask)) { stream.write(allowed); }
       assertThrows(java.io.IOException.class, () -> IndexSearch.search(index, Arrays.asList(1.0, 0.0), mask, 2));

@@ -1,13 +1,30 @@
 import { createContext, useContext, useEffect, useId, useRef, type ReactNode } from 'react';
+import { AppState } from 'react-native';
 import { useNavigation } from '@react-navigation/native';
 import type { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import * as Crypto from 'expo-crypto';
 import { createScannerSessions } from '../../data/scannerSession';
 import type { ScanSelection } from './scanSelection';
 import type { RootStack } from '../../navigation/types';
+import { warmScanner } from './recognitionWarmup';
+import { useScannerLanguages } from './useScannerLanguages';
 const Context = createContext<ReturnType<typeof createScannerSessions> | null>(null);
 export function ScannerProvider({ children }: { children: ReactNode }) {
   const sessions = useRef(createScannerSessions()).current;
+  const languages = useScannerLanguages();
+  useEffect(() => {
+    if (!languages.ready) return;
+    const warm = () => void warmScanner(languages.selected).catch(() => undefined);
+    // After the first screen settles, so start-up rendering keeps priority.
+    const timer = setTimeout(warm, 1500);
+    const listener = AppState.addEventListener('change', (state) => {
+      if (state === 'active') warm();
+    });
+    return () => {
+      clearTimeout(timer);
+      listener.remove();
+    };
+  }, [languages.ready, languages.selected]);
   return <Context.Provider value={sessions}>{children}</Context.Provider>;
 }
 export function useScannerSessions() {

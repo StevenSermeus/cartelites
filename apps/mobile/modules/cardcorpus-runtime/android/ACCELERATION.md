@@ -18,8 +18,12 @@ The implementation was also checked against the actual 1.32.0 `classes.jar` APIs
 
 ## Reuse and bounded memory
 
-A shape-specific LRU retains at most two sessions and at most 128 MiB of **source
-model bytes**. This is not a bound on total native memory: optimizer buffers,
+A shape-specific LRU retains at most eight sessions and at most 512 MiB of **source
+model bytes**, so the six networks of a photo scan stay resident instead of being
+recreated for every card. `warmModel` creates a session and runs one zero tensor
+ahead of the first scan; trim-memory callbacks release sessions, the mapped index
+and decoded photos. CPU sessions are no longer profiled; provider profiling only
+runs when NNAPI was requested. This is not a bound on total native memory: optimizer buffers,
 compiled drivers, tensors and allocator arenas also consume memory. A single
 model larger than the budget runs uncached. Keys include canonical path, model
 size/mtime, input shape/name and mode. Cache replacement closes native sessions.

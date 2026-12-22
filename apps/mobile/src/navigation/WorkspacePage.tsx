@@ -1,3 +1,4 @@
+import { Text } from 'react-native';
 import { ExchangesPage } from '../pages/ExchangesPage';
 import { CashbookPage } from '../pages/CashbookPage';
 import { CapitalPage } from '../pages/CapitalPage';
@@ -53,6 +54,8 @@ export function WorkspacePage({ id }: { id: PageId }) {
       return <DocumentsPage id={id} />;
     case 'exports':
       return <ExportsPage id={id} />;
+    case 'cardmarket':
+      return <SectionLayout id={id}><Text>Les comptes et diagnostics Cardmarket se configurent depuis les réglages de l’application web.</Text></SectionLayout>;
     case 'settings':
     case 'account':
     case 'signature':

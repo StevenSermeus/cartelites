@@ -1,4 +1,4 @@
-import { File, Paths } from 'expo-file-system';
+import { Directory, File, Paths } from 'expo-file-system';
 import NativeRuntime from './index';
 import { createPhotoRecognizer, type PhotoInput, type PhotoRecognition } from './recognitionEngine';
 import { verifyPhoto } from './verifyPhoto';
@@ -9,10 +9,23 @@ export type {
   ScanCandidate,
 } from './recognitionEngine';
 let recognizer: ReturnType<typeof createPhotoRecognizer> | undefined;
-export async function recognizePhoto(input: PhotoInput): Promise<PhotoRecognition> {
+function getRecognizer() {
   if (!NativeRuntime)
     throw Error('Le moteur natif est absent. Installez une version compilée de Cartelite.');
-  recognizer ??= createPhotoRecognizer({
+  if (recognizer) return recognizer;
+  // Masks now outlive a scan; files left by a previous process are never reused.
+  try {
+    for (const item of new Directory(Paths.cache).list())
+      if (
+        item instanceof File &&
+        item.name.startsWith('cardcorpus-') &&
+        (item.name.endsWith('.mask') || item.name.endsWith('.f32'))
+      )
+        item.delete();
+  } catch {
+    /* Stale cache files only cost space. */
+  }
+  recognizer = createPhotoRecognizer({
     native: NativeRuntime,
     readJson: async <T>(uri: string) => JSON.parse(await new File(uri).text()) as T,
     readBytes: async (uri) => new File(uri).bytes(),
@@ -45,5 +58,17 @@ export async function recognizePhoto(input: PhotoInput): Promise<PhotoRecognitio
     },
     verify: verifyPhoto,
   });
-  return recognizer(input);
+  return recognizer;
+}
+export async function recognizePhoto(input: PhotoInput): Promise<PhotoRecognition> {
+  return getRecognizer()(input);
+}
+/** Preloads everything a scan needs so the first capture does not pay session and index setup. */
+export async function warmRecognizer(input: {
+  packRootUri: string;
+  languages: string[];
+  coreml?: boolean;
+}) {
+  if (!NativeRuntime) return;
+  await getRecognizer().warm(input);
 }

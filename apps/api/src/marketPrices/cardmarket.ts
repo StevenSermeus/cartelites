@@ -24,18 +24,26 @@ export function cardmarketProductUrl(value: string): string {
   } catch {
     throw new ProviderError('schema');
   }
+  const numericProduct =
+    url.searchParams.getAll('idProduct').length === 1 &&
+    /^[1-9]\d*$/.test(url.searchParams.get('idProduct') ?? '') &&
+    [...url.searchParams.keys()].length === 1 &&
+    /^\/[a-z]{2}\/Pokemon\/Products\/?$/.test(url.pathname);
+  const slugProduct =
+    !url.search &&
+    /^\/[a-z]{2}\/[A-Za-z][A-Za-z0-9]*\/Products\/(?:Singles|Cards)\/[^/]+\/[^/]+\/?$/.test(url.pathname);
   if (
     url.origin !== ORIGIN ||
     url.username ||
     url.password ||
-    url.search ||
     url.hash ||
-    !/^\/[a-z]{2}\/[A-Za-z][A-Za-z0-9]*\/Products\/(?:Singles|Cards)\/[^/]+\/[^/]+\/?$/.test(url.pathname) ||
+    !(numericProduct || slugProduct) ||
     /%2f|%5c/i.test(url.pathname)
   )
     throw new ProviderError('schema');
   return url.toString();
 }
+function sameProduct(a:string,b:string) { const x=new URL(a), y=new URL(b); const xi=x.searchParams.get('idProduct'), yi=y.searchParams.get('idProduct'); return xi||yi ? xi!==null&&xi===yi : x.pathname.replace(/\/$/,'')===y.pathname.replace(/\/$/,''); }
 export function cardmarketSearchUrl(query: MarketPriceQuery) {
   const url = query.productUrl
     ? new URL(cardmarketProductUrl(query.productUrl))
@@ -122,11 +130,7 @@ export function normalizeCardmarket(
     } catch {
       throw new ProviderError('schema');
     }
-    if (
-      new URL(actual).pathname.replace(/\/$/, '') !==
-      new URL(productUrl).pathname.replace(/\/$/, '')
-    )
-      throw new ProviderError('schema');
+    if (!sameProduct(actual,productUrl)) throw new ProviderError('schema');
   }
   const heading = $('h1').first(),
     title = heading.clone().find('small').remove().end().text().trim(),

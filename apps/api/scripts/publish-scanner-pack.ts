@@ -1,4 +1,5 @@
-/** Usage: node --env-file=/secure/production.env --import tsx scripts/publish-scanner-pack.ts /path/to/pack */
+/** Usage: node --env-file=/secure/production.env --import tsx scripts/publish-scanner-pack.ts /path/to/pack [--no-activate]
+ * --no-activate uploads and verifies the release without moving latest.json. */
 import { createHash } from 'node:crypto';
 import { createReadStream } from 'node:fs';
 import { publishScannerPack, type PackObjectStore } from '../src/storage/publishScannerPack.js';
@@ -66,7 +67,7 @@ const store: PackObjectStore = {
   },
 };
 try {
-  const result = await publishScannerPack(folder, store, progress => console.log(JSON.stringify(progress)), { publicBaseUrl: process.env.SCANNER_PACK_PUBLIC_BASE_URL });
+  const result = await publishScannerPack(folder, store, progress => console.log(JSON.stringify(progress)), { publicBaseUrl: process.env.SCANNER_PACK_PUBLIC_BASE_URL, activate: !process.argv.includes('--no-activate') });
   console.log(JSON.stringify({ published: true, ...result }));
 } catch (error) {
   console.error(error instanceof Error ? error.message : 'Publication failed');

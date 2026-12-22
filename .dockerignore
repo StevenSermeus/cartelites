@@ -12,6 +12,8 @@ node_modules
 **/.env
 **/.env.*
 .env*
+**/.cardmarket-profile
+**/.cardmarket-profiles
 coverage
 *.sqlite*
 *.db*

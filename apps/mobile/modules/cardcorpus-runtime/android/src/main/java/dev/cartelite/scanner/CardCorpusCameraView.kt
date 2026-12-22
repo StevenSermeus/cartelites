@@ -90,7 +90,7 @@ class CardCorpusCameraView(context: Context, appContext: AppContext) : ExpoView(
         val p=future.get(); provider=p
         val rotation=display.rotation
         val pv=Preview.Builder().setTargetRotation(rotation).build()
-        val cap=ImageCapture.Builder().setTargetRotation(rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MAXIMIZE_QUALITY).setJpegQuality(95).build()
+        val cap=ImageCapture.Builder().setTargetRotation(rotation).setCaptureMode(ImageCapture.CAPTURE_MODE_MINIMIZE_LATENCY).setJpegQuality(95).build()
         val an=ImageAnalysis.Builder().setTargetRotation(rotation).setTargetResolution(Size(640,480)).setBackpressureStrategy(ImageAnalysis.STRATEGY_KEEP_ONLY_LATEST).build()
         pv.setSurfaceProvider(preview.surfaceProvider)
         previewUseCase=pv; capture=cap; analysis=an

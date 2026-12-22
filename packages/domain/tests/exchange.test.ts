@@ -5,7 +5,10 @@ import {
   discountedTradeValue,
   exchangeTotals,
   exchangeLinePayload,
+  exchangeLinesPayload,
+  exchangeComplement,
   emptyExchangeLine,
+  updateExchangeDraftLine,
 } from '../src/exchange';
 const line = (valueCents: number) => ({ name: 'Carte', quantity: 1, valueCents });
 test('trade value is independent from the historical cost and resale target', () => {
@@ -77,5 +80,72 @@ test('optional discount computes trade value without changing resale price', () 
         0,
       ),
     /décote/,
+  );
+});
+test('a shared discount applies to the lot total instead of rounding every card up', () => {
+  const cards = (count: number, estimate: string, discount: string) =>
+    Array.from({ length: count }, () => ({
+      ...emptyExchangeLine(),
+      name: 'Carte',
+      estimate,
+      discount,
+    }));
+  const ten = exchangeLinesPayload(cards(10, '1.25', '30'));
+  assert.equal(
+    ten.reduce((n, l) => n + l.valueCents, 0),
+    875,
+  );
+  assert.ok(ten.every((l) => l.valueCents === 87 || l.valueCents === 88));
+  assert.equal(
+    exchangeLinesPayload(cards(20, '0.15', '50')).reduce((n, l) => n + l.valueCents, 0),
+    150,
+  );
+  const mixed = exchangeLinesPayload([
+    ...cards(2, '1.25', '30'),
+    ...cards(1, '10', '20'),
+    { ...emptyExchangeLine(), name: 'Carte', value: '3' },
+  ]);
+  assert.deepEqual(
+    mixed.map((l) => l.valueCents),
+    [88, 87, 800, 300],
+  );
+  assert.deepEqual(exchangeTotals([line(1625)], mixed, 'received', 350, 0), {
+    given: 1625,
+    received: 1275,
+    payment: 350,
+  });
+  const legacy = cards(2, '1.25', '30').map(exchangeLinePayload);
+  assert.equal(exchangeTotals([line(176)], legacy, 'none', 0, 0).received, 176);
+  assert.throws(
+    () =>
+      exchangeTotals(
+        [line(176)],
+        [
+          { ...legacy[0], valueCents: 89 },
+          { ...legacy[1], valueCents: 87 },
+        ],
+        'none',
+        0,
+        0,
+      ),
+    /décote/,
+  );
+});
+test('stock lot value follows the quantity until the value is edited by hand', () => {
+  const booster = { ...emptyExchangeLine(), name: 'Booster', unitPriceCents: 500, value: '5.00' };
+  const three = updateExchangeDraftLine(booster, 'quantity', '3');
+  assert.equal(exchangeLinePayload(three).valueCents, 1500);
+  const cleared = updateExchangeDraftLine(three, 'quantity', '');
+  assert.equal(updateExchangeDraftLine(cleared, 'quantity', '2').value, '10.00');
+  const manual = updateExchangeDraftLine(three, 'value', '12');
+  assert.equal(updateExchangeDraftLine(manual, 'quantity', '4').value, '12');
+});
+test('expected complement and balance errors state the remaining gap', () => {
+  assert.deepEqual(exchangeComplement(1237, 1000), { direction: 'received', cents: 237 });
+  assert.deepEqual(exchangeComplement(1000, 1237), { direction: 'paid', cents: 237 });
+  assert.deepEqual(exchangeComplement(1000, 1000), { direction: 'none', cents: 0 });
+  assert.throws(
+    () => exchangeTotals([line(1237)], [line(1000)], 'received', 200, 0),
+    /Écart de 0,37 €/,
   );
 });
